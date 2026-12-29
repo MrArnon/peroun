@@ -1,19 +1,20 @@
 # Plan 9 verification (1.0.0 release)
 
-The gates, measurements and browser checks are filled in from `lane/p9-int`; the rows marked
-**TBD** wait for the dry run, the tag and the release workflow.
+The gates, measurements and browser checks are filled in from `lane/p9-int`, the release rows
+from the dry run, the tag and the release workflow.
 
 - Date: 2026-12-28 to 2026-12-29
 - Machine: a macOS arm64 machine; Linux in the `cargo xtask linux` container and on the hosted
   runner; the Windows build through `cargo xtask windows-check`, and the Windows-only tests on the
   hosted Windows runner; the demo build in the test browser driver's headless engine, served with
   the framework's served page policy, with no visible browser and no app window
-- Commit range: `v0.12.0..lane/p9-int`, holding Plan 4b (merged into `main` at `7f82f3f`, gates
-  recorded at `0715d3f`) and Plan 9 (its own commits are `git log 26bf67d..lane/p9-int`), from the
+- Commit range: `v0.12.0..v1.0.0`, holding Plan 4b (merged into `main` at `7f82f3f`, gates
+  recorded at `0715d3f`) and Plan 9 (its own commits are `git log 26bf67d..v1.0.0`), from the
   design (`71f8e47`, on `lane/p9-design`, with its review rounds `b01774b` and `c8e5dc8`) through
   the probe (`lane/p9-s1`), the interfaces (`lane/p9-0`), lanes A to F, the final-review fix wave
   (`lane/p9-fx-core`, `lane/p9-fx-ui`) and the verification lanes, merged at `lane/p9-int`
-  (`2baa3a4`, where the gates below ran); the release commit is recorded after the tag
+  (`2baa3a4`, where the gates below ran); the Linux gate fix `a571d9c` (merged `55f3abb`), the release
+  commit `2e95af7` and the control config fix `dd22055`, tagged `v1.0.0` on `release/1.0.0`
 - Plan: [plan-9-release-1-0.md](../plans/plan-9-release-1-0.md); spec:
   [release 1.0](../specs/2027-01-04-release-1-0.md); tasks P9-S1 and P9-T02 to P9-T16 under the
   umbrella [P9-T01](../tasks/P9-T01-release-1-0.md), with
@@ -173,9 +174,9 @@ line tables only now, as CI's do (R17, `a571d9c`).
 | `EditorView` / `TasksPanel` / `SearchPanel` / `TranscriptView` / `CodeView` | 16 / 6 / 5 / 2 / 18 KiB | 12,267 / 1,991 / 2,176 / 1,018 / 5,367 B; CSS of `EditorView`, `SearchPanel`, `CodeView` 1,245 / 777 / 1,433 B | 13,851 / 3,295 / 2,203 / 1,050 / 9,011 B; CSS 1,553 / 785 / 1,726 B |
 | Lazy chunks without a budget | none | — | None: `bundle budget` passed, its two shared budgets (`agentsShared`, `configShared`) not built |
 | `target/release/peroun` (macOS arm64), file size only, never run | none | 16,030,032 B, built from 0.12.0's release commit (`eb5e0c0`) | 17,798,128 B (+1,768,096 B, +11.0 %) on `2baa3a4`: Plan 4b's 17,715,456 B plus 82,672 B (+0.5 %) for Plan 9 |
-| `peroun-reader`, per target | none | — | 2,785,536 B macOS arm64 on `2baa3a4` (the same as Plan 4b's); the other targets **TBD** from the release workflow |
-| Installers, per target | none | The v0.12.0 release's files: `.dmg` 10,092,994 B (aarch64), 10,801,690 B (x64); `.deb` 12,608,928 B (arm64), 13,040,202 B (amd64); `.rpm` 12,616,739 B (aarch64), 13,044,127 B (x86_64); `.AppImage` 88,189,448 B (aarch64), 90,561,016 B (amd64); Windows `-setup.exe` 8,227,857 B, `.msi` 11,894,784 B, portable `.zip` 11,983,463 B | **TBD** from the release workflow |
-| `app_tree_has_no_parquet`, per target | — | — | Holds on `2baa3a4` for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc` (`cargo tree -p peroun -e features --locked --target <triple>`: no `parquet`, no `peroun-reader` (only `peroun-reader-protocol`), no `peroun-tables` feature `parquet` or `reader`); the gate's `gate_4b::app_tree_has_no_parquet` passed; the release workflow's own check is **TBD** |
+| `peroun-reader`, per target | none | — | 2,785,536 B macOS arm64 on `2baa3a4` (the same as Plan 4b's); released: 2,787,472 B macOS arm64 (in the aarch64 `.dmg`), 2,954,328 B Linux x64 and 3,327,688 B Linux arm64 (in the `.deb` files), 3,250,176 B `peroun-reader.exe` in the portable Windows archive, all from the published v1.0.0 files |
+| Installers, per target | none | The v0.12.0 release's files: `.dmg` 10,092,994 B (aarch64), 10,801,690 B (x64); `.deb` 12,608,928 B (arm64), 13,040,202 B (amd64); `.rpm` 12,616,739 B (aarch64), 13,044,127 B (x86_64); `.AppImage` 88,189,448 B (aarch64), 90,561,016 B (amd64); Windows `-setup.exe` 8,227,857 B, `.msi` 11,894,784 B, portable `.zip` 11,983,463 B | `.dmg` 12,852,267 B (aarch64), 13,766,171 B (x64); `.deb` 15,586,510 B (arm64), 16,090,520 B (amd64); `.rpm` 15,596,503 B (aarch64), 16,096,947 B (x86_64); `.AppImage` 90,937,864 B (aarch64), 93,415,928 B (amd64); Windows `-setup.exe` 10,606,210 B, `.msi` 14,835,712 B, portable `.zip` 14,982,062 B (the published v1.0.0 files) |
+| `app_tree_has_no_parquet`, per target | — | — | Holds on `2baa3a4` for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc` (`cargo tree -p peroun -e features --locked --target <triple>`: no `parquet`, no `peroun-reader` (only `peroun-reader-protocol`), no `peroun-tables` feature `parquet` or `reader`); the gate's `gate_4b::app_tree_has_no_parquet` passed; the release workflow runs no check of its own (`release.yml` has no tree step), so the gate's test is the check |
 
 The bundle sizes are gzip -9 of the files the gate's `bundle budget` step wrote to
 `target/ui-dist` on `2baa3a4`; the gate's own encoder prints the initial chunk as 168.8 KB. The
@@ -382,11 +383,11 @@ nested repositories' marks.
 
 | Step | Result |
 | --- | --- |
-| Dry run on `release-dry/1.0.0` | **TBD**: every build row, the Windows installer check, the files and sizes |
-| `release/1.0.0` pushed, `v1.0.0` tagged on it | **TBD** |
-| Release workflow publishes "Peroun 1.0.0", with `peroun-reader` in each installer, `peroun-reader.exe` in the portable Windows archive, the document types in the macOS bundle and the "Open with" hook in the Windows installers | **TBD** |
-| The release is a pre-release and not the latest; `releases/latest` still answers v0.12.0 | **TBD** |
-| Attestations | **TBD** |
+| Dry run on `release-dry/1.0.0` | Pass on `2e95af7`: macOS, Linux x64, Linux arm64 and Windows built, the Windows installer check passed, publishing skipped; files `.dmg` 12,852,285 / 13,766,174 B, `.deb` 15,586,522 / 16,090,506 B, `.rpm` 15,596,496 / 16,096,944 B, `.AppImage` 90,937,864 / 93,415,928 B, `.msi` 14,831,616 B, `-setup.exe` 10,606,929 B, portable `.zip` 14,980,318 B. The full check on `2e95af7` then failed only `page_policy_control_matches_the_config` (the control config must equal `tauri.conf.json`, version included); `dd22055` bumps the fixture and the check passed (568.4 s). The dry run stands for `dd22055` (ruling R18: the change is a test fixture, in no bundle). Branch deleted |
+| `release/1.0.0` pushed, `v1.0.0` tagged on it | `release/1.0.0` pushed at `dd22055`; annotated tag `v1.0.0` on it. The first three release runs got no hosted macOS runner ("not acquired by Runner of type hosted", a capacity shortage on macOS arm64); every other build passed, publishing was skipped and no release existed, so the tag was deleted and pushed again on the same commit, as [publishing.md](../publishing.md) says. The fourth run (52506692327) built every row |
+| Release workflow publishes "Peroun 1.0.0", with `peroun-reader` in each installer, `peroun-reader.exe` in the portable Windows archive, the document types in the macOS bundle and the "Open with" hook in the Windows installers | Published 2026-12-29: "Peroun 1.0.0" with 11 files and `SHA256SUMS`. The checksums of the aarch64 `.dmg`, both `.deb` files and the portable `.zip` match. The aarch64 bundle reports 1.0.0, holds `peroun-reader` and declares 29 document types at rank `Alternate`; the `.deb` files hold `usr/bin/peroun-reader`; the portable archive holds `peroun-reader.exe`; the Windows installer check passed in the build job |
+| The release is a pre-release and not the latest; `releases/latest` still answers v0.12.0 | `prerelease: true`, not a draft; `releases/latest` answers `v0.12.0` |
+| Attestations | The API lists one build provenance attestation for the aarch64 `.dmg`'s digest |
 | The remote `main`, the tap, the bucket and the README's download links | Stay on 0.12.0 (the release rule) |
 
 ## The owner's steps after the merge

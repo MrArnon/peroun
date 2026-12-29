@@ -2,8 +2,8 @@
 
 Released in 1.0.0, not 0.13.0: 0.13.0 was never tagged, and Plan 4b ships with Plan 9 in one
 release ([plan-9.md](plan-9.md)), whose verification round runs this plan's checks unchanged. The
-gates and measurements are filled in from merged `main`; the rows marked **TBD** wait for the
-1.0.0 release run.
+gates and measurements are filled in from merged `main`, the release rows from the 1.0.0 release
+run.
 
 - Date: 2026-12-28
 - Machine: a macOS arm64 machine; Linux in the `cargo xtask linux` container and on
@@ -176,9 +176,9 @@ rulings, in short:
 | `NotebookView` / `PdfView` / `ViewerView` / `SettingsView` / `ImageView` | 10 / 11 / 7 / 4 / 5 KiB (from 6 / 8 / 6 / 3 / 4) | 1,581 / 4,295 / 4,709 / 2,907 / 2,134 B | 3,211 / 6,097 / 4,876 / 3,256 / 2,150 B; CSS of the first two 541 / 931 B → 1,027 / 1,262 B |
 | Other changed or new chunks | their budgets | `library` 898 B, `editorShared` 1,074 + 546 B, `dropping` 1,431 B | `library` 1,133 B (of 2 KiB), `editorShared` 1,361 + 543 B (of 6 KiB), a new 509 B `viewerShared` part (of 8 KiB), `dropping` 463 B (its gestures moved to `tabDrag`); every other chunk within 16 B, the chunk-name hashes it holds |
 | `target/release/peroun` (macOS arm64) | none | 16,030,032 B, built from 0.12.0's release commit (`eb5e0c0`) | 17,715,456 B (+1,685,424 B, +10.5 %) on `7f82f3f`; the 168 character maps are 1,167,747 B raw and 951,138 B as brotli -q 9 per file, matching P4-S2's 951,011 B packed and 957,696 B app growth |
-| `peroun-reader`, per target from the release workflow | none | — | 2,785,536 B macOS arm64, `cargo build --release -p peroun-reader` on `7f82f3f`; the other targets **TBD** from the release workflow (P4-S2 M2: 3,200,816 B macOS arm64, 3,347,536 B Linux aarch64; the runner: 2,884,840 B Linux x64) |
-| Installers, per target | none | The v0.12.0 release's files: `.dmg` 10,092,994 B (aarch64), 10,801,690 B (x64); `.deb` 12,608,928 B (arm64), 13,040,202 B (amd64); `.rpm` 12,616,739 B (aarch64), 13,044,127 B (x86_64); `.AppImage` 88,189,448 B (aarch64), 90,561,016 B (amd64); Windows `-setup.exe` 8,227,857 B, `.msi` 11,894,784 B, portable `.zip` 11,983,463 B | **TBD** from the release workflow |
-| `app_tree_has_no_parquet`, per target | — | — | Holds on `7f82f3f` for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc` (`cargo tree -p peroun -e features --target <triple>`: no `parquet`, no `peroun-reader`, no `peroun-tables` feature `parquet` or `reader`); the gate's `app_tree_has_no_parquet` test passed; the release workflow's own check is **TBD** |
+| `peroun-reader`, per target from the release workflow | none | — | 2,785,536 B macOS arm64, `cargo build --release -p peroun-reader` on `7f82f3f`; released: 2,787,472 B macOS arm64 (in the aarch64 `.dmg`), 2,954,328 B Linux x64 and 3,327,688 B Linux arm64 (in the `.deb` files), 3,250,176 B `peroun-reader.exe` in the portable Windows archive, all from the published v1.0.0 files (P4-S2 M2: 3,200,816 B macOS arm64, 3,347,536 B Linux aarch64; the runner: 2,884,840 B Linux x64) |
+| Installers, per target | none | The v0.12.0 release's files: `.dmg` 10,092,994 B (aarch64), 10,801,690 B (x64); `.deb` 12,608,928 B (arm64), 13,040,202 B (amd64); `.rpm` 12,616,739 B (aarch64), 13,044,127 B (x86_64); `.AppImage` 88,189,448 B (aarch64), 90,561,016 B (amd64); Windows `-setup.exe` 8,227,857 B, `.msi` 11,894,784 B, portable `.zip` 11,983,463 B | `.dmg` 12,852,267 B (aarch64), 13,766,171 B (x64); `.deb` 15,586,510 B (arm64), 16,090,520 B (amd64); `.rpm` 15,596,503 B (aarch64), 16,096,947 B (x86_64); `.AppImage` 90,937,864 B (aarch64), 93,415,928 B (amd64); Windows `-setup.exe` 10,606,210 B, `.msi` 14,835,712 B, portable `.zip` 14,982,062 B (the published v1.0.0 files) |
+| `app_tree_has_no_parquet`, per target | — | — | Holds on `7f82f3f` for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc` (`cargo tree -p peroun -e features --target <triple>`: no `parquet`, no `peroun-reader`, no `peroun-tables` feature `parquet` or `reader`); the gate's `app_tree_has_no_parquet` test passed; the release workflow runs no check of its own (`release.yml` has no tree step), so the gate's test is the check |
 
 The bundle sizes are gzip -9 of the files `vite build app/ui` writes when run from the repository
 root, as the gate runs it (0.12.0 on `e0c840e`, Plan 4b on `7f82f3f`, the same bytes as the gate's
@@ -390,9 +390,9 @@ this list, not repeated beside it.
 
 | Step | Result |
 | --- | --- |
-| Dry run on `release-dry/1.0.0` | **TBD** |
-| Release workflow publishes "Peroun 1.0.0" on `release/1.0.0` (tag `v1.0.0`), as a pre-release and not the latest, with `peroun-reader` in each installer and `peroun-reader.exe` in the portable Windows archive | **TBD** |
-| Attestations | **TBD** |
+| Dry run on `release-dry/1.0.0` | Pass; see [plan-9.md](plan-9.md#release) |
+| Release workflow publishes "Peroun 1.0.0" on `release/1.0.0` (tag `v1.0.0`), as a pre-release and not the latest, with `peroun-reader` in each installer and `peroun-reader.exe` in the portable Windows archive | Published as a pre-release, not the latest; see [plan-9.md](plan-9.md#release) |
+| Attestations | The API lists one build provenance attestation for the aarch64 `.dmg`'s digest |
 | The tap, the bucket and the README's download links | Stay on 0.12.0 until the owner merges `release/1.0.0` (the release rule); the owner's steps are in [plan-9.md](plan-9.md#the-owners-steps-after-the-merge) |
 
 ## Open: maintainer
