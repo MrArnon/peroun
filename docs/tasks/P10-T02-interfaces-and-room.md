@@ -181,10 +181,17 @@ this task, so lane B imports them while lane D owns the file.
   inherited value never reaches the core's other children. Tests: `every_pty_gets_its_tab_id`
   (all three kinds, each its own id) and `children_of_the_core_never_inherit_the_tab_id`.
 - Stubs: `app/src-tauri/src/notify_channel.rs` (`start` does nothing),
-  `app/src-tauri/src/config/notify_hooks.rs` (`notify_hooks_preview` and `notify_hooks_apply`
-  and `notify_others_set(on)` registered, answering `NOT_AVAILABLE`),
+  `app/src-tauri/src/config/notify_hooks.rs` (`notify_hooks_preview`, `notify_hooks_apply`,
+  `notify_hooks_state` and `notify_others_set(on)` registered, answering `NOT_AVAILABLE`),
   `app/ui/src/workspace/terminalNotify.ts` (lazy; `start`
   returns a no-op) and `app/ui/src/workspace/TerminalNotifySettings.tsx` (lazy; renders nothing).
+- Core wire (real; `lib.rs` and `state.rs` freeze after this task): `AppState` holds
+  `notify_others: Arc<AtomicBool>`, loaded from `notify.json` in the config folder (`{ "others":
+  bool }`, absent or unreadable is off; lane M's `notify_others_set` writes it); `setup` spawns a
+  thread, as `start_viewer_threads` does, that calls `notify_channel::start(data_dir, known_tab,
+  others, emit)` with `known_tab` asking `PtyHub` for the id and `emit` sending
+  `terminal-attention { tab, kind }` to the window. Tests: `the_others_flag_is_read_at_start`
+  (absent, unreadable, on), `the_channel_starts_off_the_start_up_path`.
 - Wires: `Workspace.tsx` loads `terminalNotify.ts` after the first paint and handles the store's
   `terminalAttention { tab, kind }` action (real: the tab's marker, the status bar's counts, cleared
   when the tab is shown); `SettingsView.tsx` renders `TerminalNotifySettings` in its Notifications

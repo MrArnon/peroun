@@ -26,6 +26,7 @@ Lane M, after P10-T22. Spec: Section 20, Decisions 50 to 52. The tests mock the 
   leaves the switch off. Turning it off shows the removal's preview the same way. The switch reads
   its state from the agent's settings each time the view opens (the entries are there or not). A
   second switch, "Also from other terminals" (off), shown under the first, is kept by the core.
+  Both read `notifyHooksState()` when the view opens; the second calls `notifyOthersSet(on)`.
 - **Attention** (`terminalNotify.ts`, loaded after the first paint by P10-T02's wire): on
   `terminal-attention`, dispatches `terminalAttention { tab, kind }` and calls `notifyAttention`
   with "Terminal: `<tab title>` needs you" (`waiting`) or "Terminal: `<tab title>` finished"
@@ -41,6 +42,7 @@ Lane M, after P10-T22. Spec: Section 20, Decisions 50 to 52. The tests mock the 
 export const notifyHooksPreview: (on: boolean) => Promise<Preview>;   // agentsApi.ts (P10-T02)
 export const notifyHooksApply: (previewId: string) => Promise<void>;
 export const notifyOthersSet: (on: boolean) => Promise<void>;
+export const notifyHooksState: () => Promise<{ on: boolean; others: boolean }>;
 export function onTerminalAttention(cb: (e: { tab: string | null;
   kind: "waiting" | "finished" }) => void): () => void;
 type WorkspaceAction = /* … */ | { type: "terminalAttention"; tab: string;

@@ -36,6 +36,12 @@ The owner asked that an agent run in a terminal tab notifies like a session.
   `kind` one of the two; `tab` one of the pty ids Peroun opened (`PtyHub::list`), or null; past
   `NOTIFY_RATE_MAX` a second, calls are dropped. A valid call emits `terminal-attention { tab,
   kind }`; a null tab only when "Also from other terminals" is on (the core keeps the switch).
+  The socket's path is checked against the system's limit (104 bytes on macOS, 108 on Linux);
+  past it, the channel and the helper both use `peroun-<uid>/n.sock` under the system's temporary
+  folder, made and checked the same way (the folder the user's own, 0700, not a link).
+- **The switches' state** (`notify_hooks_state`): `on` when both of Peroun's entries are in the
+  agent's user settings, `others` from the core's flag. `notify_others_set(on)` sets the flag and
+  writes `notify.json` whole (a temporary file renamed over it), so it outlives a restart.
 - **The hook entries** (`notify_hooks_preview(on)`, `notify_hooks_apply(previewId)`): on, two
   entries in the agent's user settings through Plan 8's hook editor, in the shape P10-S1 E10 ruled:
   event `Notification` and event `Stop`, each one command hook `"<absolute helper path>" waiting`
@@ -57,12 +63,16 @@ pub struct Call { pub kind: Kind, pub tab: Option<String> }
 pub fn encode(call: &Call) -> String;
 pub fn decode(line: &[u8]) -> Option<Call>;
 pub fn channel_path(data_dir: &Path) -> PathBuf;              // the socket, or the pipe name
+pub fn channel_path_with(data_dir: &Path, temp: &Path, uid: u32, max: usize) -> PathBuf;
 // app/src-tauri/src/notify_channel.rs
 pub fn start(data_dir: &Path, known_tab: Arc<dyn Fn(&str) -> bool + Send + Sync>,
     others: Arc<AtomicBool>, emit: Arc<dyn Fn(Call) + Send + Sync>) -> std::io::Result<Stop>;
 // app/src-tauri/src/config/notify_hooks.rs
 pub fn notify_hooks_preview_with(deps: &ConfigDeps<'_>, helper: &Path, on: bool)
     -> Result<Preview, String>;
+#[derive(Serialize)] pub struct HooksState { pub on: bool, pub others: bool }
+pub fn notify_hooks_state_with(deps: &ConfigDeps<'_>, helper: &Path, others: bool)
+    -> Result<HooksState, String>;
 ```
 
 ## Tests
@@ -74,12 +84,15 @@ in a temporary folder), `the_helper_exits_zero_without_peroun`, `the_helper_prin
 Rust, `app/src-tauri/tests/notify_channel.rs`: `the_channel_is_the_user_s_only` (Unix: modes 0700
 and 0600), `the_channel_refuses_unknown_kinds_and_tabs`, `the_channel_caps_size_time_and_rate`
 (256 and 257 bytes; 20 and 21 calls in a second, an injected clock),
-`other_terminals_count_only_when_allowed`; `#[cfg(windows)]` on the hosted runner
+`other_terminals_count_only_when_allowed`, `a_long_data_folder_falls_back_to_a_short_socket`
+(103, 104 and 105 bytes through `channel_path_with`), `the_others_switch_outlives_a_restart`;
+`#[cfg(windows)]` on the hosted runner
 `the_pipe_admits_only_the_user`.
 
 Rust, `app/src-tauri/tests/notify_hooks.rs`, settings under item 17's isolated home:
 `hook_entries_preview_exactly_two`, `off_removes_only_peroun_s_entries` (other hooks byte for
-byte), `a_moved_helper_is_still_found_and_removed`, `read_only_levels_are_refused`.
+byte), `a_moved_helper_is_still_found_and_removed`, `read_only_levels_are_refused`,
+`the_state_reports_both_switches` (none, one and both entries; the flag on and off).
 
 ## Steps
 
