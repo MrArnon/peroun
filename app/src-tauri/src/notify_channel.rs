@@ -1,16 +1,22 @@
 //! The local channel through which agents in terminals ask for the owner's attention.
 
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-/// Listens for the helper's calls until the app ends. `known_tab` says whether a tab id is one of
-/// Peroun's terminals; `others` is "Also from other terminals"; `emit(tab, kind)` tells the page.
+use peroun_notify::Call;
+
+/// Ends the channel when dropped.
+pub struct Stop;
+
+/// Listens for the helper's calls. `known_tab` says whether a tab id is one of Peroun's
+/// terminals; `others` is "Also from other terminals"; `emit` tells the page.
 pub fn start(
-    data_dir: PathBuf,
-    known_tab: impl Fn(&str) -> bool + Send + 'static,
+    data_dir: &Path,
+    known_tab: Arc<dyn Fn(&str) -> bool + Send + Sync>,
     others: Arc<AtomicBool>,
-    emit: impl Fn(&str, &str) + Send + 'static,
-) {
+    emit: Arc<dyn Fn(Call) + Send + Sync>,
+) -> std::io::Result<Stop> {
     let _ = (data_dir, known_tab, others, emit);
+    Ok(Stop)
 }

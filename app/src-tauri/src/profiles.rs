@@ -355,9 +355,18 @@ fn isolate(kind: &ProfileKind, settings: &mut Map<String, Value>) {
 
 /// Dev location of the key helper: next to the app executable. A bundled build supplies its own.
 pub fn key_helper_path() -> Result<PathBuf, String> {
+    helper_path("peroun-key")
+}
+
+/// Dev location of the notify helper, found as the key helper is.
+pub fn notify_helper_path() -> Result<PathBuf, String> {
+    helper_path("peroun-notify")
+}
+
+fn helper_path(name: &str) -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or("cannot locate the app directory")?;
-    Ok(dir.join(format!("peroun-key{}", std::env::consts::EXE_SUFFIX)))
+    Ok(dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
 }
 
 pub struct ProfileStore {

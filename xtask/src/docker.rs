@@ -4,6 +4,10 @@ use std::path::{Path, PathBuf};
 use crate::check::{Outcome, cmd, run};
 
 const LINUX_IMAGE: &str = "peroun-linux";
+const LINUX_TARGET_VOLUME: &str = "peroun-linux-target";
+/// Past this the Linux gate's build volume is removed and the next build starts cold.
+pub const LINUX_TARGET_VOLUME_MAX: u64 = 40_000_000_000;
+const COLD_BUILD: &str = "The Linux build volume passed 40 GB; starting a cold build";
 const CACHE_DIRS: &[&str] = &[
     "/work/target",
     "/work/node_modules",
@@ -71,7 +75,7 @@ fn host_user(_root: &Path) -> Result<Option<String>, String> {
 
 fn linux_volumes() -> Vec<String> {
     [
-        ("peroun-linux-target", "/work/target"),
+        (LINUX_TARGET_VOLUME, "/work/target"),
         ("peroun-linux-node-modules", "/work/node_modules"),
         ("peroun-linux-ui-node-modules", "/work/app/ui/node_modules"),
         ("peroun-linux-cargo-registry", "/cache/cargo/registry"),
@@ -127,6 +131,9 @@ pub fn linux_run_args(root: &Path, user: Option<&str>, git_dir: Option<&Path>) -
         // Two test builds and two coverage builds with full debug info fill the VM's disk, as in CI.
         "CARGO_PROFILE_DEV_DEBUG=line-tables-only",
         "CARGO_PROFILE_TEST_DEBUG=line-tables-only",
+        // The real Trash and the cross-device rename run only in the container and on CI.
+        "PEROUN_SYSTEM_TRASH_TESTS=1",
+        "PEROUN_LINUX_GATE=1",
     ] {
         args.extend(["-e".to_string(), env.to_string()]);
     }
@@ -142,6 +149,70 @@ pub fn linux_run_args(root: &Path, user: Option<&str>, git_dir: Option<&Path>) -
         .map(String::from),
     );
     args
+}
+
+/// The size `docker system df -v` gives the volume `name`, in bytes.
+pub fn volume_size(df: &str, name: &str) -> Option<u64> {
+    let mut in_volumes = false;
+    for line in df.lines() {
+        if line.trim_end().ends_with("space usage:") || line.starts_with("Build cache") {
+            in_volumes = line.starts_with("Local Volumes");
+            continue;
+        }
+        let words: Vec<&str> = line.split_whitespace().collect();
+        if in_volumes && words.first() == Some(&name) {
+            return words.last().and_then(|size| bytes(size));
+        }
+    }
+    None
+}
+
+// Docker's sizes: a decimal number and a unit of powers of 1,000.
+fn bytes(size: &str) -> Option<u64> {
+    let unit_at = size.find(|c: char| c.is_ascii_alphabetic())?;
+    let (number, unit) = size.split_at(unit_at);
+    let scale: u64 = match unit {
+        "B" => 1,
+        "kB" | "KB" => 1_000,
+        "MB" => 1_000_000,
+        "GB" => 1_000_000_000,
+        "TB" => 1_000_000_000_000,
+        _ => return None,
+    };
+    let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
+    let mut value = whole.parse::<u64>().ok()?.checked_mul(scale)?;
+    let mut place = scale;
+    for digit in fraction.chars() {
+        place /= 10;
+        value = value.checked_add(u64::from(digit.to_digit(10)?) * place)?;
+    }
+    Some(value)
+}
+
+/// Removes the Linux build volume by its exact name once it passes the cap; answers the line to
+/// show when it did. `docker` runs one docker command and answers what it printed.
+pub fn cap_linux_volume(
+    docker: &mut dyn FnMut(&[&str]) -> Result<String, String>,
+) -> Result<Option<String>, String> {
+    let df = docker(&["system", "df", "-v"])?;
+    match volume_size(&df, LINUX_TARGET_VOLUME) {
+        Some(size) if size > LINUX_TARGET_VOLUME_MAX => {
+            docker(&["volume", "rm", LINUX_TARGET_VOLUME])?;
+            Ok(Some(COLD_BUILD.to_string()))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn docker_output(root: &Path, args: &[&str]) -> Result<String, String> {
+    let out = cmd(root, "docker", args)
+        .output()
+        .map_err(|e| format!("could not start docker: {e}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
 }
 
 /// Hands the cache volumes, which earlier runs may have filled as root, to `user`.
@@ -160,6 +231,11 @@ fn own_volumes(root: &Path, user: &str) -> Result<(), String> {
 /// host-native npm packages never mix with the container's.
 pub fn linux(root: &Path) -> Result<(), String> {
     build_image(root, LINUX_IMAGE, "linux.Dockerfile")?;
+    match cap_linux_volume(&mut |args| docker_output(root, args)) {
+        Ok(Some(line)) => println!("{line}"),
+        Ok(None) => {}
+        Err(e) => println!("could not check the Linux build volume: {e}"),
+    }
     let user = host_user(root)?;
     if let Some(user) = &user {
         own_volumes(root, user)?;

@@ -118,6 +118,14 @@ const STEPS: &[Step] = &[
         run: references_step,
     },
     Step {
+        name: "agent tests",
+        fast: true,
+        run: |root| match crate::agent_tests::check(root) {
+            Ok(()) => Outcome::Pass,
+            Err(msg) => Outcome::Fail(msg),
+        },
+    },
+    Step {
         name: "image pins",
         fast: true,
         run: |root| findings_step(crate::pins::scan(root)),

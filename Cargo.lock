@@ -3113,6 +3113,7 @@ dependencies = [
  "peroun-git",
  "peroun-index",
  "peroun-lsp",
+ "peroun-notify",
  "peroun-paths",
  "peroun-pty",
  "peroun-reader-protocol",
@@ -3234,6 +3235,10 @@ dependencies = [
  "tempfile",
  "url",
 ]
+
+[[package]]
+name = "peroun-notify"
+version = "1.0.0"
 
 [[package]]
 name = "peroun-paths"

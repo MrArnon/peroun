@@ -15,6 +15,9 @@ const SDK: &str = "@anthropic-ai/claude-agent-sdk";
 /// The keychain helper binaries of `peroun-secrets` that ship beside the app.
 pub const HELPERS: [&str; 2] = ["peroun-key", "peroun-mcp-env"];
 
+/// The helper an agent's hook in a terminal runs to ask for the owner's attention.
+pub const NOTIFY_HELPER: &str = "peroun-notify";
+
 /// The reader program, built in its own invocation so the app never builds Parquet.
 pub const READER: &str = "peroun-reader";
 
@@ -80,16 +83,18 @@ pub fn prepare(root: &Path, triple: Option<&str>) -> Result<(), String> {
         fs::copy(&helper, &dest).map_err(|e| format!("{}: {e}", helper.display()))?;
         println!("staged {}", dest.display());
     }
-    let reader = build_reader(root, &triple, release)?.join(format!("{READER}{suffix}"));
-    let dest = stage.join(format!("{READER}-{triple}{suffix}"));
-    fs::copy(&reader, &dest).map_err(|e| format!("{}: {e}", reader.display()))?;
-    println!("staged {}", dest.display());
+    for name in [NOTIFY_HELPER, READER] {
+        let built = build_reader(root, name, &triple, release)?.join(format!("{name}{suffix}"));
+        let dest = stage.join(format!("{name}-{triple}{suffix}"));
+        fs::copy(&built, &dest).map_err(|e| format!("{}: {e}", built.display()))?;
+        println!("staged {}", dest.display());
+    }
     Ok(())
 }
 
-/// Returns the folder that holds the built reader.
-fn build_reader(root: &Path, triple: &str, release: bool) -> Result<PathBuf, String> {
-    let mut args = vec!["build", "--locked", "-p", READER, "--target", triple];
+/// Builds one program on its own; returns the folder that holds it.
+fn build_reader(root: &Path, name: &str, triple: &str, release: bool) -> Result<PathBuf, String> {
+    let mut args = vec!["build", "--locked", "-p", name, "--target", triple];
     if release {
         args.push("--release");
     }

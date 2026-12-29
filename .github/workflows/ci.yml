@@ -104,6 +104,8 @@ jobs:
 
       - name: Quality gate
         shell: bash
+        env:
+          PEROUN_SYSTEM_TRASH_TESTS: "1"
         run: |
           set -o pipefail
           if ! cargo xtask check 2>&1 | tee "${RUNNER_TEMP}/gate.log"; then

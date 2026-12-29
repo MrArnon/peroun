@@ -74,7 +74,7 @@ pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport,
 pub use peroun_pty::PtySpec;
 pub use profiles::{
     AccountSignIn, Models, Profile, ProfileKind, ProfileStore, keep_env, key_helper_path,
-    settings_for,
+    notify_helper_path, settings_for,
 };
 pub use pty::{
     Emit, PtyEvent, PtyHub, PtyInfo, Quoting, ResumeError, Runs, quoting_for, resume_spec,
@@ -188,22 +188,28 @@ pub fn run() {
             }));
             extensions::commands::start_ticks(app.handle().clone());
             let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-            let (asked, told) = (app.handle().clone(), app.handle().clone());
+            let (asked, told, kept) = (
+                app.handle().clone(),
+                app.handle().clone(),
+                app.handle().clone(),
+            );
             let channel_dir = app_data.clone();
             std::thread::spawn(move || {
-                notify_channel::start(
-                    channel_dir,
-                    move |tab| {
-                        asked
-                            .try_state::<AppState>()
-                            .is_some_and(|s| s.ptys().has(tab))
-                    },
-                    notify_others,
-                    move |tab, kind| {
-                        let attention = serde_json::json!({ "tab": tab, "kind": kind });
-                        let _ = told.emit("terminal-attention", attention);
-                    },
-                );
+                let known_tab = std::sync::Arc::new(move |tab: &str| {
+                    asked
+                        .try_state::<AppState>()
+                        .is_some_and(|s| s.ptys().has(tab))
+                });
+                let emit = std::sync::Arc::new(move |call: peroun_notify::Call| {
+                    let attention =
+                        serde_json::json!({ "tab": call.tab, "kind": call.kind.as_str() });
+                    let _ = told.emit("terminal-attention", attention);
+                });
+                if let Ok(stop) =
+                    notify_channel::start(&channel_dir, known_tab, notify_others, emit)
+                {
+                    kept.manage(stop);
+                }
             });
             app.manage(state::config_state(&app_data, &config_dir));
             config::watch::start(app.handle());

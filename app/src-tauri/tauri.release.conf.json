@@ -10,6 +10,7 @@
     "externalBin": [
       "../../target/bundle-prep/peroun-key",
       "../../target/bundle-prep/peroun-mcp-env",
+      "../../target/bundle-prep/peroun-notify",
       "../../target/bundle-prep/peroun-reader"
     ],
     "resources": {

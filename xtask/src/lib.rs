@@ -1,5 +1,6 @@
 //! Repository tooling behind `cargo xtask`.
 
+pub mod agent_tests;
 pub mod apt;
 pub mod brand;
 pub mod budget;
