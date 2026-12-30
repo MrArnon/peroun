@@ -143,3 +143,20 @@ fn schema_mismatch_is_rebuilt() {
     assert_eq!(rows[0].id, "migrated");
     assert!(!table_exists(&db, "keep_me"));
 }
+
+#[test]
+fn the_state_names_its_index_and_keeps_each_projects_folder_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let own = tmp.path().join("projects");
+    let account = tmp.path().join("account-projects");
+    let db = tmp.path().join("index.db");
+    let state = AppState::new(&db, &[("inherit".to_string(), own.clone())]).unwrap();
+    assert_eq!(state.index_path(), Some(db));
+
+    let file = account.join("-fake-proj").join("fake.jsonl");
+    assert_eq!(state.connection_of(&file), "inherit");
+    state.add_root("acct-fake-1", &account);
+    state.add_root("acct-fake-2", &account);
+    assert_eq!(state.connection_of(&file), "acct-fake-1");
+    assert_eq!(state.connection_of(&own.join("x.jsonl")), "inherit");
+}
