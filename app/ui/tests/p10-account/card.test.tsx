@@ -47,7 +47,7 @@ vi.mock("../../src/agents/agentsApi", () => ({
 }));
 vi.mock("../../src/profiles/accountApi", async () => (await import("./helpers")).accountApiMock());
 
-await import("../../src/api");
+const api = await import("../../src/api");
 const AccountSignIn = (await import("../../src/profiles/AccountSignIn")).default;
 
 const opener = { open: vi.fn() };
@@ -73,7 +73,12 @@ const push = (sessionKey: string, event: Record<string, unknown>) =>
 const chat = (key: string) =>
   render(
     <TerminalOpener.Provider value={opener}>
-      <ChatView sessionKey={key} title="Fake chat" cwd="/fake/work" />
+      <ChatView
+        sessionKey={key}
+        title="Fake chat"
+        cwd="/fake/work"
+        onStartAgain={() => void api.agentStart({ cwd: "/fake/work" } as never)}
+      />
     </TerminalOpener.Provider>,
   );
 
@@ -169,8 +174,9 @@ test("first_run_opens_the_choices_in_the_card", async () => {
 
 test("first_run_sends_the_kept_message_after_sign_in", async () => {
   let onSignedIn = card("inherit");
+  let choice = await screen.findByRole("button", { name: CHOICES[0].label });
   await act(async () => {
-    fireEvent.click(await screen.findByRole("button", { name: CHOICES[0].label }));
+    fireEvent.click(choice);
   });
   await emit({ loginId: LOGIN_ID, phase: "url", url: "https://example.invalid/fake" });
   await flush();
@@ -181,8 +187,9 @@ test("first_run_sends_the_kept_message_after_sign_in", async () => {
 
   resetAccount();
   onSignedIn = card("inherit");
+  choice = await screen.findByRole("button", { name: CHOICES[0].label });
   await act(async () => {
-    fireEvent.click(await screen.findByRole("button", { name: CHOICES[0].label }));
+    fireEvent.click(choice);
   });
   await emit({ loginId: LOGIN_ID, phase: "failed", message: "Fake login ended early" });
   await waitText("Fake login ended early");
@@ -194,8 +201,9 @@ test("first_run_sends_the_kept_message_after_sign_in", async () => {
   chat("k-kept");
   push("k-kept", { kind: "promptsReturned", prompts: [{ text: KEPT }] });
   push("k-kept", accountRequired("inherit"));
+  choice = await screen.findByRole("button", { name: CHOICES[0].label });
   await act(async () => {
-    fireEvent.click(await screen.findByRole("button", { name: CHOICES[0].label }));
+    fireEvent.click(choice);
   });
   const before = calls.length;
   expect(restartsSince(0).filter((c) => JSON.stringify(c.args).includes(KEPT))).toEqual([]);
