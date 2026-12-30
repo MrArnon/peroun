@@ -558,8 +558,12 @@ impl ProfileStore {
         let _g = self.guard();
         let p = self.find(id)?;
         self.require_secret_for(&p)?;
-        if let ProfileKind::Gateway { base_url } = &p.kind {
-            check_base_url(base_url)?;
+        match &p.kind {
+            ProfileKind::Gateway { base_url } => check_base_url(base_url)?,
+            ProfileKind::Account { .. } => {
+                self.account_folder(&p.id)?;
+            }
+            _ => {}
         }
         let helper = if needs_secret(&p.kind) {
             safe_helper(key_helper)?
@@ -874,6 +878,35 @@ mod tests {
                 ..gateway("g")
             };
             assert!(s.save(p, None).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn an_account_start_fails_when_its_folder_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let p = Profile {
+            kind: ProfileKind::Account {
+                sign_in: AccountSignIn::Subscription,
+            },
+            ..gateway("acct-fake-1")
+        };
+        s.save(p, None).unwrap();
+        let helper = dir.path().join("peroun-key");
+        assert!(s.settings_for_start("acct-fake-1", &helper).is_ok());
+        let folder = s.account_dir("acct-fake-1").unwrap();
+        fs::remove_dir(&folder).unwrap();
+        fs::write(&folder, "").unwrap();
+        let err = s.settings_for_start("acct-fake-1", &helper).unwrap_err();
+        assert_eq!(err, TEXT_FOLDER_REFUSED);
+        #[cfg(unix)]
+        {
+            let elsewhere = dir.path().join("elsewhere");
+            fs::create_dir(&elsewhere).unwrap();
+            fs::remove_file(&folder).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &folder).unwrap();
+            let err = s.settings_for_start("acct-fake-1", &helper).unwrap_err();
+            assert_eq!(err, TEXT_FOLDER_REFUSED);
         }
     }
 
