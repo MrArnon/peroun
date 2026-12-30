@@ -104,7 +104,7 @@ test("late_live_status_after_closed_leaves_no_problem", async () => {
   ready("k1", "/work/alpha", [{ name: "docs", status: "failed" }]);
   expect(
     await activity().findByRole("button", {
-      name: "Plugins and MCP, 1 problem",
+      name: "Plugins and MCP: docs failed in 1 session",
     }),
   ).toBeInTheDocument();
 

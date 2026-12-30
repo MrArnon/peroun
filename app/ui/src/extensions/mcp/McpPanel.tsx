@@ -23,6 +23,7 @@ import { useAnnounce } from "../parts/announce";
 import { McpAddForm } from "./McpAddForm";
 import { McpDetails } from "./McpDetails";
 import { McpList, TOOLBAR } from "./McpList";
+import { ProblemRows } from "./ProblemRows";
 import { badgeFor, type Check, checks, folderKey, type RemoveOutcome } from "./status";
 import { useLive } from "./useLive";
 
@@ -291,23 +292,26 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
   }
 
   return (
-    <McpList
-      folderKey={key}
-      check={check}
-      checking={checking === key}
-      nowMs={nowMs}
-      live={live.rows}
-      interval={settings?.intervalMinutes ?? null}
-      backTo={backTo}
-      onCheck={checkNow}
-      onAdd={() => setView({ kind: "add" })}
-      onInterval={saveInterval}
-      onDetails={(name) => {
-        quietOpen.current = false;
-        setView({ kind: "details", name });
-      }}
-      onSignIn={signIn}
-      onRemove={(name, scope, inKeychain) => remove(name, scope, inKeychain)}
-    />
+    <>
+      <ProblemRows servers={check?.servers ?? null} jobs={jobs} />
+      <McpList
+        folderKey={key}
+        check={check}
+        checking={checking === key}
+        nowMs={nowMs}
+        live={live.rows}
+        interval={settings?.intervalMinutes ?? null}
+        backTo={backTo}
+        onCheck={checkNow}
+        onAdd={() => setView({ kind: "add" })}
+        onInterval={saveInterval}
+        onDetails={(name) => {
+          quietOpen.current = false;
+          setView({ kind: "details", name });
+        }}
+        onSignIn={signIn}
+        onRemove={(name, scope, inKeychain) => remove(name, scope, inKeychain)}
+      />
+    </>
   );
 }

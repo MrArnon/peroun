@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { LiveSession } from "../../api";
-import { agentMcpReconnect, agentMcpToggle, extSessionsInFolder, type McpLive } from "../api";
+import { recheckAll, reconnectEverywhere } from "../../workspace/mcpRecheck";
+import { agentMcpToggle, extSessionsInFolder, type McpLive } from "../api";
 import type { Jobs } from "../parts/jobs";
 import { StatusShape } from "../parts/StatusShape";
 import { lastSegment, liveStatus, STATUS } from "./status";
@@ -63,6 +64,7 @@ export function FolderSection({
       jobs.toast(`Could not turn ${name} ${off ? "on" : "off"} in this folder.`, "error");
     }
     await askOne(key);
+    recheckAll();
     setBusy(false);
   };
 
@@ -94,7 +96,7 @@ type SessionsProps = {
   askOne: (key: string) => Promise<void>;
 };
 
-export function SessionsSection({ name, sessions, rows, jobs, askOne }: SessionsProps) {
+export function SessionsSection({ name, sessions, rows, jobs }: SessionsProps) {
   const lines = sessions.flatMap((s) => {
     const row = rows.get(s.key)?.find((r) => r.name === name);
     return row ? [{ session: s, row }] : [];
@@ -112,12 +114,8 @@ export function SessionsSection({ name, sessions, rows, jobs, askOne }: Sessions
   const reconnect = async (key: string) => {
     if (busy.has(key)) return;
     mark(key, true);
-    try {
-      await agentMcpReconnect(key, name);
-    } catch {
+    if (!(await reconnectEverywhere(name, key)))
       jobs.toast(`Could not reconnect ${name}.`, "error");
-    }
-    await askOne(key);
     mark(key, false);
   };
 

@@ -44,7 +44,12 @@ const KEY: Record<State, Key> = {
   },
   "mcp-add-program": { role: "textbox", options: { name: "Variable name 1" } },
   "mcp-add-web": { role: "textbox", options: { name: "Header name 1" } },
-  "problem-marker": { role: "button", options: { name: "Plugins and MCP, 2 problems" } },
+  "problem-marker": {
+    role: "button",
+    options: {
+      name: "Plugins and MCP: build-cache failed in 1 session, issue-tracker needs sign-in in 1 session",
+    },
+  },
   "available-long": {
     role: "list",
     options: { name: "Available plugins" },
