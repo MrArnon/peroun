@@ -71,7 +71,7 @@ const signedOut: AccountStatus = { state: "signedOut", kind: null, routed: null 
 
 const limit = (
   window: PlanLimit["window"],
-  usedPercent: number,
+  usedPercent: number | null,
   resetsAt: number,
   seenAt: number,
   status: PlanLimit["status"] = "allowed",
@@ -91,12 +91,19 @@ export const lowLimits = (now: number): PlanLimit[] => [
   limit("sevenDay", 41, now + 3 * 24 * HOUR, now - 2 * MINUTE),
 ];
 
-/** The weekly limit reached, with a model's own week and extra usage beside it. */
+/** The weekly limit reached; a model's own week comes without a share, as the agent sends it. */
 export const reachedLimits = (now: number): PlanLimit[] => [
   limit("fiveHour", 22, now + 4 * HOUR, now - 5 * MINUTE),
   limit("sevenDay", 100, now + 2 * 24 * HOUR, now - 5 * MINUTE, "reached"),
-  limit("sevenDayModel", 63, now + 2 * 24 * HOUR, now - 5 * MINUTE, "allowed", "demo-large"),
-  limit("overage", 12, now + 6 * 24 * HOUR, now - 5 * MINUTE, "allowed", "weekly"),
+  limit("sevenDayModel", null, now + 2 * 24 * HOUR, now - 5 * MINUTE, "allowed", "demo-large"),
+  limit(
+    "overage",
+    12,
+    now + 6 * 24 * HOUR,
+    now - 5 * MINUTE,
+    "allowed",
+    "seven_day_overage_included",
+  ),
 ];
 
 export const PLAN_ACCESS: AgentEvent = { kind: "planAccess", access: "plan", plan: "demo plan" };

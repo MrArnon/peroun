@@ -164,7 +164,7 @@ const STATES: Partial<Record<Release11State, () => void>> = {
     expect(rows.map((r) => r.textContent?.split(" · ")[0])).toEqual([
       "5-hour 78% left",
       "Weekly limit reached",
-      "Weekly, demo-large 37% left",
+      "Weekly, demo-large Not reported yet",
       "Extra usage, weekly 88% left",
     ]);
   },
