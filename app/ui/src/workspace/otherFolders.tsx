@@ -114,6 +114,7 @@ export default function OtherFolders({
   all?: readonly SessionRow[];
 }) {
   const [open, setOpen] = useState(false);
+  const [refused, setRefused] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (toGroup) {
@@ -172,11 +173,14 @@ export default function OtherFolders({
             aria-label={`Show all sessions of ${OTHER_FOLDERS}`}
             onClick={() => {
               const nav = box.current?.closest("nav");
-              if (showOtherFolders(mine.map((s) => s.id))) toGroup = { nav };
+              const done = showOtherFolders(mine.map((s) => s.id));
+              setRefused(!done);
+              if (done) toGroup = { nav };
             }}
           >
             Show all
           </button>
+          {refused ? <p role="alert">Peroun could not save this change.</p> : null}
         </div>
       ) : null}
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
