@@ -66,7 +66,7 @@ const KEY: Record<Release11State, Key> = {
   },
   "p10-account-sign-in": {
     role: "button",
-    options: { name: "Open again" },
+    options: { name: "Open the page again" },
     text: "Your agent settings send every run to gateway.example.test",
   },
   "p10-terminal-notify": { role: "button", options: { name: /1 need you/ }, text: "Needs you" },

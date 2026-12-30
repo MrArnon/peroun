@@ -76,7 +76,7 @@ async function accountSignIn() {
     document.querySelector<HTMLElement>('[role="dialog"] .account-choices'),
   );
   (await until(() => dialog.querySelector<HTMLButtonElement>("button"))).click();
-  await until(() => button("Open again"));
+  await until(() => button("Open the page again"));
 }
 
 async function terminalNotify() {
