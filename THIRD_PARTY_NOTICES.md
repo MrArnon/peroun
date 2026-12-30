@@ -5927,7 +5927,7 @@ Copyright © 2020-2024 Unicode, Inc.
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ```
 
-#### zbus 5.19.0
+#### zbus 5.19.2
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zbus/>
@@ -5937,7 +5937,7 @@ Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ```
 
-#### zbus 6.9.0
+#### zbus 6.11.0
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zbus/>
@@ -5957,7 +5957,7 @@ Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ```
 
-#### zbus_macros 5.19.0
+#### zbus_macros 5.19.2
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zbus/>
@@ -5967,7 +5967,7 @@ Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ```
 
-#### zbus_macros 6.9.0
+#### zbus_macros 6.11.0
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zbus/>
@@ -5997,7 +5997,7 @@ Authors: Zeeshan Ali Khan <zeeshanak@gnome.org>
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ```
 
-#### zbus_utils 6.2.0
+#### zbus_utils 6.2.1
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zbus/>
@@ -6139,7 +6139,7 @@ Copyright (c) 2014 Mathijs van de Nes
 Authors: David Tolnay <dtolnay@gmail.com>
 ```
 
-#### zocket 0.2.1
+#### zocket 0.3.0
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zocket>
@@ -6160,7 +6160,7 @@ Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
 Copyright 2011 Google Inc.
 ```
 
-#### zruntime 0.2.5
+#### zruntime 0.3.1
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zruntime>
@@ -6213,7 +6213,7 @@ Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 ```
 
-#### zvariant 5.15.1
+#### zvariant 5.15.2
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zbus/>
@@ -6253,7 +6253,7 @@ Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 Authors: Zeeshan Ali Khan <zeeshanak@gnome.org>, turbocooler <turbocooler@cocaine.ninja>
 ```
 
-#### zvariant_utils 4.2.0
+#### zvariant_utils 4.2.1
 
 - License: MIT
 - Source: <https://github.com/z-galaxy/zbus/>
@@ -14361,9 +14361,10 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-The broadcast channel (`src/broadcast.rs`), its tests (`src/tests/broadcast.rs`) and its
-benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
-(https://github.com/smol-rs/async-broadcast), under the license above and this notice:
+The broadcast channel (`src/broadcast/` and `src/sync/broadcast.rs`), its tests
+(`src/tests/broadcast.rs`) and its benchmark (`benches/broadcast.rs`) come from the
+async-broadcast crate (https://github.com/smol-rs/async-broadcast), under the license above and
+this notice:
 ````
 
 #### License text 77
