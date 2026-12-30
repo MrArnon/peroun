@@ -1,0 +1,1 @@
+- A terminal moved to another split or tab keeps its screen and shows its colours while it loads.

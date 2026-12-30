@@ -4,10 +4,18 @@ import { resolvedTheme, terminalTheme } from "./theme";
 
 // Starts with the app, apart from the first chunk, so a terminal opens without waiting for it.
 const wiring = import("./terminalAttach");
-wiring.catch(() => {});
+let wired: Awaited<typeof wiring> | undefined;
+wiring.then(
+  (m) => {
+    wired = m;
+  },
+  () => {},
+);
 
-// A terminal kept off screen for a moment, so a move can take it up again.
-export function releaseTerminal(_ptyId: string): void {}
+// A closed tab's terminal goes at once instead of waiting in the park.
+export function releaseTerminal(ptyId: string): void {
+  wired?.release(ptyId);
+}
 
 export function TerminalTab({ ptyId, exited }: { ptyId: string; exited?: number | null }) {
   const host = useRef<HTMLDivElement>(null);
@@ -24,12 +32,14 @@ export function TerminalTab({ ptyId, exited }: { ptyId: string; exited?: number 
           teardown = attach(
             el,
             ptyId,
-            new Terminal({
-              cursorBlink: true,
-              fontSize: 13,
-              theme: terminalTheme(resolvedTheme()),
+            () => ({
+              term: new Terminal({
+                cursorBlink: true,
+                fontSize: 13,
+                theme: terminalTheme(resolvedTheme()),
+              }),
+              fit: new FitAddon(),
             }),
-            new FitAddon(),
             seed.current,
           );
       })
@@ -40,5 +50,11 @@ export function TerminalTab({ ptyId, exited }: { ptyId: string; exited?: number 
     };
   }, [ptyId]);
 
-  return <div className="terminal" ref={host} />;
+  return (
+    <div
+      className="terminal"
+      ref={host}
+      style={{ background: terminalTheme(resolvedTheme()).background }}
+    />
+  );
 }

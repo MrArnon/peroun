@@ -25,7 +25,8 @@ export const webviewMock = () => ({
   }),
 });
 
-export const RATIO = 2;
+// At one device pixel per CSS pixel every system hands the same drop position.
+export const RATIO = 1;
 export const PATHS = ["/fake/drop/alpha.ts", "/fake/drop/beta.md"];
 
 const PANE_BOXES: Box[] = [

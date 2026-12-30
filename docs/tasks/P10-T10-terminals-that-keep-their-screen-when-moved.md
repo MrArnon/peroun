@@ -79,3 +79,9 @@ P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
 
 - **Tests (P8).** The park keeps buffer, renderer and colours with no redraw; read the screen after
   one frame (WebKit paints the first frame late).
+
+## Record
+
+- **Room.** By the gate's encoder the first chunk is 167,592 B, 98 B over the base's 167,494 B,
+  which leaves 52 B of lane E's 150 B for P10-T11. The lazy `terminalAttach` chunk is 1,279 B of
+  its 3 KiB.

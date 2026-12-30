@@ -48,8 +48,36 @@ fn this_os() -> peroun_paths::Os {
 }
 
 pub fn quoting_for(program: &Path, os: peroun_paths::Os, runs: Runs) -> Quoting {
-    let _ = (program, os, runs);
-    Quoting::Posix
+    let windows = os == peroun_paths::Os::Windows;
+    if runs == Runs::Agent {
+        return if windows {
+            Quoting::Dquote
+        } else {
+            Quoting::Posix
+        };
+    }
+    let full = program.to_string_lossy();
+    // A Windows program path may use either separator, whatever the host.
+    let name = if windows {
+        full.rsplit(['/', '\\']).next().unwrap_or_default()
+    } else {
+        full.rsplit('/').next().unwrap_or_default()
+    };
+    if windows {
+        let lower = name.to_ascii_lowercase();
+        let stem = lower.strip_suffix(".exe").unwrap_or(&lower);
+        return match stem {
+            "pwsh" | "powershell" => Quoting::Powershell,
+            "cmd" => Quoting::Cmd,
+            _ => Quoting::Plain,
+        };
+    }
+    match name {
+        "sh" | "bash" | "zsh" | "dash" | "ksh" | "mksh" | "ash" => Quoting::Posix,
+        "fish" => Quoting::Fish,
+        "pwsh" | "powershell" => Quoting::Powershell,
+        _ => Quoting::Plain,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,6 +142,97 @@ struct Gate {
     exit: Option<Option<i32>>,
     // Kept after the exit event is delivered so a reloaded UI can still see the code.
     exited: Option<i32>,
+    #[cfg(windows)]
+    startup: Startup,
+}
+
+// ConPTY asks for the cursor position before its child runs and waits for the answer, which no
+// terminal gives while nothing is attached; the core answers it and keeps it from the screen.
+#[cfg(any(windows, test))]
+mod cursor_query {
+    pub(super) const QUERY: &[u8] = b"\x1b[6n";
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(super) const ANSWER: &[u8] = b"\x1b[1;1R";
+    // The query is ConPTY's first output, so only reads that start in the first KiB are searched.
+    const LOOK: usize = 1024;
+
+    #[derive(Default)]
+    pub(super) struct Scan {
+        seen: usize,
+        held: Vec<u8>,
+        done: bool,
+    }
+
+    impl Scan {
+        /// The bytes to pass on, and whether the start-up query was among them.
+        pub(super) fn feed(&mut self, bytes: Vec<u8>) -> (Vec<u8>, bool) {
+            if self.done {
+                return (bytes, false);
+            }
+            self.seen += bytes.len();
+            let mut all = std::mem::take(&mut self.held);
+            all.extend_from_slice(&bytes);
+            if let Some(at) = all.windows(QUERY.len()).position(|w| w == QUERY) {
+                self.done = true;
+                all.drain(at..at + QUERY.len());
+                return (all, true);
+            }
+            if self.seen >= LOOK {
+                self.done = true;
+                return (all, false);
+            }
+            let keep = (1..QUERY.len())
+                .rev()
+                .find(|&n| all.ends_with(&QUERY[..n]))
+                .unwrap_or(0);
+            self.held = all.split_off(all.len() - keep);
+            (all, false)
+        }
+
+        pub(super) fn done(&self) -> bool {
+            self.done
+        }
+
+        /// Ends the scan, giving back the bytes held as a possible start of the query.
+        #[cfg_attr(not(windows), allow(dead_code))]
+        pub(super) fn finish(&mut self) -> Vec<u8> {
+            self.done = true;
+            std::mem::take(&mut self.held)
+        }
+    }
+}
+
+#[cfg(windows)]
+#[derive(Default)]
+struct Startup {
+    scan: cursor_query::Scan,
+    answer: Option<SyncSender<Vec<u8>>>,
+}
+
+#[cfg(windows)]
+fn answer_startup_query(g: &mut Gate, bytes: Vec<u8>) -> Vec<u8> {
+    let (bytes, found) = g.startup.scan.feed(bytes);
+    if found
+        && let Some(answer) = g.startup.answer.take()
+        && let Err(e) = answer.try_send(cursor_query::ANSWER.to_vec())
+    {
+        eprintln!("[pty] warning: could not answer the pseudo-console's cursor query: {e}");
+    }
+    if g.startup.scan.done() {
+        g.startup.answer = None;
+    }
+    bytes
+}
+
+#[cfg(windows)]
+fn startup_tail(g: &mut Gate) -> Vec<u8> {
+    g.startup.answer = None;
+    g.startup.scan.finish()
+}
+
+#[cfg(not(windows))]
+fn startup_tail(_: &mut Gate) -> Vec<u8> {
+    Vec::new()
 }
 
 struct Entry {
@@ -192,6 +311,16 @@ impl PtyHub {
             !name.eq_ignore_ascii_case(TERMINAL_TAB_VAR) && !name.eq_ignore_ascii_case(SESSION_VAR)
         });
         spec.env.push((TERMINAL_TAB_VAR.to_string(), id.clone()));
+        let (writes, queue) = sync_channel::<Vec<u8>>(WRITE_QUEUE);
+        #[cfg(windows)]
+        let gate = Arc::new(Mutex::new(Gate {
+            startup: Startup {
+                answer: Some(writes.clone()),
+                ..Startup::default()
+            },
+            ..Gate::default()
+        }));
+        #[cfg(not(windows))]
         let gate = Arc::new(Mutex::new(Gate::default()));
         let (out_gate, out_emit, out_id) = (Arc::clone(&gate), Arc::clone(&emit), id.clone());
         let (exit_gate, exit_emit, exit_id) = (Arc::clone(&gate), Arc::clone(&emit), id.clone());
@@ -199,6 +328,11 @@ impl PtyHub {
             spec,
             move |bytes| {
                 let mut g = lock(&out_gate);
+                #[cfg(windows)]
+                let bytes = answer_startup_query(&mut g, bytes);
+                if bytes.is_empty() {
+                    return;
+                }
                 if g.attached {
                     drop(g);
                     out_emit(data_event(&out_id, &bytes));
@@ -208,18 +342,24 @@ impl PtyHub {
             },
             move |code| {
                 let mut g = lock(&exit_gate);
+                let tail = startup_tail(&mut g);
                 // PtyInfo.exited has no room for an unknown code, so it is reported as -1.
                 g.exited = Some(code.unwrap_or(-1));
                 if g.attached {
                     drop(g);
+                    if !tail.is_empty() {
+                        exit_emit(data_event(&exit_id, &tail));
+                    }
                     exit_emit(PtyEvent::Exit { id: exit_id, code });
                 } else {
+                    if g.backlog.len() < BACKLOG_MAX {
+                        g.backlog.extend_from_slice(&tail);
+                    }
                     g.exit = Some(code);
                 }
             },
         )?;
         let pty = Arc::new(pty);
-        let (writes, queue) = sync_channel::<Vec<u8>>(WRITE_QUEUE);
         let target: Weak<Pty> = Arc::downgrade(&pty);
         std::thread::Builder::new()
             .name("peroun-pty-write".into())
@@ -386,6 +526,62 @@ mod tests {
             took < std::time::Duration::from_millis(2500),
             "took {took:?}"
         );
+    }
+
+    fn feed_all(chunks: &[&[u8]]) -> (Vec<u8>, usize) {
+        let mut scan = cursor_query::Scan::default();
+        let (mut out, mut found) = (Vec::new(), 0);
+        for chunk in chunks {
+            let (bytes, hit) = scan.feed(chunk.to_vec());
+            out.extend(bytes);
+            found += usize::from(hit);
+        }
+        out.extend(scan.finish());
+        (out, found)
+    }
+
+    #[test]
+    fn startup_query_is_answered_once_and_kept_from_the_screen_at_every_split() {
+        let cases: [(&[u8], &[u8], usize); 4] = [
+            (b"\x1b[?9001h\x1b[6nhi\x1b[6n", b"\x1b[?9001hhi\x1b[6n", 1),
+            (
+                b"a\x1b[31m\x1b\x1b[\x1b[6\x1b[6nb",
+                b"a\x1b[31m\x1b\x1b[\x1b[6b",
+                1,
+            ),
+            (b"plain\x1b[", b"plain\x1b[", 0),
+            (b"x\x1b", b"x\x1b", 0),
+        ];
+        for (input, want, hits) in cases {
+            for at in 0..=input.len() {
+                let (head, tail) = input.split_at(at);
+                assert_eq!(
+                    feed_all(&[head, tail]),
+                    (want.to_vec(), hits),
+                    "{input:?} split at {at}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn late_query_belongs_to_the_program() {
+        let mut scan = cursor_query::Scan::default();
+        assert!(!scan.feed(vec![b'x'; 1024]).1);
+        assert!(scan.done());
+        assert_eq!(scan.feed(b"\x1b[6n".to_vec()), (b"\x1b[6n".to_vec(), false));
+    }
+
+    #[test]
+    fn a_held_prefix_is_released_when_the_budget_ends() {
+        let mut first = vec![b'x'; 1020];
+        first.extend_from_slice(b"\x1b[6");
+        let (out, found) = feed_all(&[&first, b"n"]);
+        assert_eq!((out.len(), found), (1020, 1));
+        let mut scan = cursor_query::Scan::default();
+        assert_eq!(scan.feed(first.clone()).0, vec![b'x'; 1020]);
+        assert_eq!(scan.feed(b"y".to_vec()), (b"\x1b[6y".to_vec(), false));
+        assert!(scan.done());
     }
 
     #[test]

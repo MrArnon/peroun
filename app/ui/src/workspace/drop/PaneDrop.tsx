@@ -23,15 +23,16 @@ export function PaneDropTarget({ paneId, onOpen }: PaneDropProps) {
   useEffect(() => {
     let off: (() => void) | undefined;
     let gone = false;
-    // The native positions are physical pixels; a message box inside the pane keeps its drop.
+    // Positions are CSS pixels, but device pixels on Windows. A message box or a visible
+    // terminal inside the pane keeps its drop.
     const inPane = (p: { x: number; y: number }) => {
       const pane = ref.current?.parentElement;
-      const s = window.devicePixelRatio || 1;
+      const s = /Win/.test(navigator.userAgent) ? devicePixelRatio : 1;
       const [x, y] = [p.x / s, p.y / s];
       return (
         !!pane &&
         hits(pane, x, y) &&
-        ![...pane.querySelectorAll(".composer-box")].some((box) => hits(box, x, y))
+        ![...pane.querySelectorAll(".composer-box, .terminal")].some((box) => hits(box, x, y))
       );
     };
     import("@tauri-apps/api/webview")

@@ -43,10 +43,11 @@ vi.mock("../src/api", () => ({
   getTranscript: () => Promise.resolve([]),
 }));
 
-import { TerminalTab } from "../src/TerminalTab";
+import { releaseTerminal, TerminalTab } from "../src/TerminalTab";
 import { TranscriptView } from "../src/TranscriptView";
 
 beforeEach(() => {
+  releaseTerminal("pty-1");
   h.terminals.length = 0;
   h.dataListeners.length = 0;
   h.ptyWrite.mockReset();

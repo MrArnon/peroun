@@ -101,3 +101,9 @@ P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
   pixels on Windows: divide by `devicePixelRatio` on Windows only, in `terminalDrop.ts` and in
   `workspace/drop/PaneDrop.tsx` (this lane's file; today's division misplaces pane drops on 2×
   displays). Insert through the terminal object's `paste`, which honours bracketed paste.
+
+## Record
+
+- **Room.** By the gate's encoder the first chunk is 167,637 B, 45 B over the base's 167,592 B,
+  inside the 52 B lane E had left. The registry loads apart from the `terminalAttach` chunk, so the
+  first chunk does not list it among that chunk's preloads; the chunk is 2,540 B of its 3 KiB.
