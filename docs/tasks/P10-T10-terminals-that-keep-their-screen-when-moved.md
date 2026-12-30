@@ -2,10 +2,10 @@
 id: P10-T10
 title: "Terminals that keep their screen when moved"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 6eb0c86a9ff528a6be77f1e0b2d6aa57e98b64c4
+feat_commit: beed3877cfa53589011fe247068ac1fe88fae270
 ---
 
 # P10-T10: Terminals that keep their screen when moved

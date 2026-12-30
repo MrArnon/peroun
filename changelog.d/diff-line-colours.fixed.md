@@ -1,2 +1,0 @@
-- Added and removed lines in a diff are coloured across their whole length at any window size.
-- The Changes view's diff starts at the left when the file, the side or its width changes.

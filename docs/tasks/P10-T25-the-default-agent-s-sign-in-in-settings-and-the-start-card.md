@@ -2,10 +2,10 @@
 id: P10-T25
 title: "The default agent's sign-in in Settings and the start card"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T24]
-test_commit: null
-feat_commit: null
+test_commit: 866e8ac87397c3683f4c66a37c92cf6d5ee8ea58
+feat_commit: c235c4efa6e844821a7c7f2e48d876229705a041
 ---
 
 # P10-T25: The default agent's sign-in in Settings and the start card

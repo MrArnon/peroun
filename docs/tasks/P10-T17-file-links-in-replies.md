@@ -2,10 +2,10 @@
 id: P10-T17
 title: "File links in replies"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 8547a4268c7b9f368709495aac761d062d0bf909
+feat_commit: 0fd3b60f8e305eb5b85ac2c9c5eb24e3207447e6
 ---
 
 # P10-T17: File links in replies

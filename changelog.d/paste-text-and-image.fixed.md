@@ -1,1 +1,0 @@
-- Pasting text together with an image keeps the text, unless it is only the files' names.

@@ -2,10 +2,10 @@
 id: P10-T03
 title: "Staging and discarding in the core"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 6c00b3bb007f5ac833ced06a66cff52bc5b13c13
+feat_commit: 32feef3cc39f6e96c9d966016c42a36e3d15a4b5
 ---
 
 # P10-T03: Staging and discarding in the core

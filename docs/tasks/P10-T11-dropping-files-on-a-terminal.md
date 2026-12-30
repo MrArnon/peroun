@@ -2,10 +2,10 @@
 id: P10-T11
 title: "Dropping files on a terminal"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T10]
-test_commit: null
-feat_commit: null
+test_commit: 351e122b54e7f2e045aacce6db5762b59268bf19
+feat_commit: c334bd489d9449d5c7be2420883578aaa2c817ae
 ---
 
 # P10-T11: Dropping files on a terminal

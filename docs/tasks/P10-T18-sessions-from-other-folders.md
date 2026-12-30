@@ -2,10 +2,10 @@
 id: P10-T18
 title: "Sessions from other folders"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 44a5e84cc7ff9b19646b669dedc19f1ad70531da
+feat_commit: dfadb9499160b4fca55b5e49765e2c1c6a8df15d
 ---
 
 # P10-T18: Sessions from other folders

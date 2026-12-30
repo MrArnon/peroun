@@ -2,10 +2,10 @@
 id: P10-T15
 title: "The message box and the model list"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 21a4cd8530ad6d0fbd6ba8698bf57853eb07aa23
+feat_commit: 1407694fa2ae6ffa3b3b71ba2ae44b6c2a1a2e1d
 ---
 
 # P10-T15: The message box and the model list

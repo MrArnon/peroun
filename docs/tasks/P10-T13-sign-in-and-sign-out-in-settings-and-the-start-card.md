@@ -2,10 +2,10 @@
 id: P10-T13
 title: "Sign-in and sign-out in Settings and the start card"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 4551abbda2c5ef7c944689e677ab815b04dd6075
+feat_commit: 849a3737ced609ba2243ac12f065aa21a3ae3033
 ---
 
 # P10-T13: Sign-in and sign-out in Settings and the start card

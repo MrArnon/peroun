@@ -2,10 +2,10 @@
 id: P10-T07
 title: "The commit box, branches, push and pull in the Changes view"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T06]
-test_commit: null
-feat_commit: null
+test_commit: 4223d6eb1a60576066ee57cf0b1f9c5f071ca653
+feat_commit: d9e47d59524cd143591a3bc0c629caaa33087bac
 ---
 
 # P10-T07: The commit box, branches, push and pull in the Changes view

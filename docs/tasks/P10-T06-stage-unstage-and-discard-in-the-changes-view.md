@@ -2,10 +2,10 @@
 id: P10-T06
 title: "Stage, unstage and discard in the Changes view"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T05]
-test_commit: null
-feat_commit: null
+test_commit: 97286a0ac79877f7b554b6f5f95391ee3ae139af
+feat_commit: b2da09c8dbe5fc004ae0f9d44e1d0e28bf23b256
 ---
 
 # P10-T06: Stage, unstage and discard in the Changes view

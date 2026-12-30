@@ -2,10 +2,10 @@
 id: P10-T22
 title: "The notify helper, its channel and the hook entries"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 85611cf26b455652d401a913de546f6412e917ef
+feat_commit: 31df6245bfa8fd8e7ef80b671263795f99f26c20
 ---
 
 # P10-T22: The notify helper, its channel and the hook entries

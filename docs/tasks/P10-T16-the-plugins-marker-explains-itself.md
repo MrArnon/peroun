@@ -2,10 +2,10 @@
 id: P10-T16
 title: "The plugins marker explains itself"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: af474f209dcd8f14acb22ed2d4f0d61d63b93d90
+feat_commit: 1c64d5c47635f32ad11b54c38ebd345232d3df31
 ---
 
 # P10-T16: The plugins marker explains itself

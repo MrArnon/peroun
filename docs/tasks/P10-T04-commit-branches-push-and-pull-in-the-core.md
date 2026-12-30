@@ -2,10 +2,10 @@
 id: P10-T04
 title: "Commit, branches, push and pull in the core"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T03]
-test_commit: null
-feat_commit: null
+test_commit: f9d965c728ca0e811db31ac919519cae359b95eb
+feat_commit: d7f0df4a8dd5238deeea71c48971749ae69b4d00
 ---
 
 # P10-T04: Commit, branches, push and pull in the core

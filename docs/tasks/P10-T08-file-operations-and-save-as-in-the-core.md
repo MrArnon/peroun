@@ -2,10 +2,10 @@
 id: P10-T08
 title: "File operations and Save As in the core"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 25916e78f0a5e6c4a126bfa617ecb1f0a3e5b15c
+feat_commit: b7f8346b7bcf93036f91ca8ed67d97474fb0623d
 ---
 
 # P10-T08: File operations and Save As in the core

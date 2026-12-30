@@ -2,10 +2,10 @@
 id: P10-T12
 title: "Sign-in state, sign-in and sign-out in the sidecar and the core"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 22f7df6446865a279c91e8e007b0c1844fa5f7b8
+feat_commit: 98792448b66005b33064676399ad360305ec1df1
 ---
 
 # P10-T12: Sign-in state, sign-in and sign-out in the sidecar and the core

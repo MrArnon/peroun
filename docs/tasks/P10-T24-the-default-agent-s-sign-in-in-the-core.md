@@ -2,10 +2,10 @@
 id: P10-T24
 title: "The default agent's sign-in in the core"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 905669b58f615ee39afb178391f99626d358ddc7
+feat_commit: 66d625323b6e843b743dcfb0f3f2eed8a7c50f08
 ---
 
 # P10-T24: The default agent's sign-in in the core

@@ -7,6 +7,97 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-30
+
+### Added
+
+- Settings → Connections shows whether the default agent is signed in, with its kind, and signs
+  it in or out from a panel, without a terminal: pick the account, finish in the browser, and the
+  panel closes. The start card offers the same panel, and a first session that is not signed in
+  shows the choices right away, then sends the first message once signed in.
+- A new connection kind, "Subscription account" or "Organization account (SSO)", for owners whose
+  own settings send every run elsewhere, keeps its own sign-in in its own private folder and
+  starts with none of your own agent settings.
+- One connection can be the default: Connections marks it, "Make default" changes it, and New
+  session starts on it.
+- Settings → Agents shows each agent's sign-in state and signs in or out of it, through the
+  agent's own method or a terminal tab, after Peroun shows the exact command.
+- A session that asks to sign in offers "Sign in in a terminal" for agents that sign in that
+  way, and starts again when it finishes.
+- Create, rename, move and delete files and folders from the file tree: by its menu, by keys,
+  by a drag onto a folder or from a "Move to…" list. Nothing is replaced, `.git` folders and agent
+  configuration files are left alone, open tabs and unsaved text follow a rename or a move, and a
+  deletion goes to the system's Trash.
+- Save As writes the editor's text where the system's save dialog answers, and the tab follows it.
+- The chat view shows the plan limit with the least left next to the message box, warns in
+  words and colour when it is nearly used or reached, and opens a list of every limit (5-hour,
+  weekly, per-model and extra usage) with its reset time; Settings → Connections shows each
+  connection's last values, or "Usage-based: no plan limit". They come from what the agent
+  already reports after each reply, with no request of Peroun's own.
+- Slash commands also match by their descriptions: a command whose description holds every word
+  typed is listed after the name matches.
+- The Changes view commits (with amend, "Stage all and commit" and "Commit and push"), switches
+  and creates branches, including a remote's, and pushes, publishes, pulls and fetches; hooks run
+  as git runs them and a push never forces.
+- A step that runs longer than two seconds can be stopped; a failure names its hook, and a needed
+  sign-in or a diverged branch says what to do and offers a terminal.
+- The Changes view stages, unstages and discards files, lists and hunks, by button, menu or key;
+  a discarded version goes to the system's Trash first.
+- A conflict can be marked as resolved, and a failed step shows git's output a click away.
+- Each running task chip has a stop button beside it.
+- Dropping files on a terminal inserts their paths, quoted for its shell.
+- A name holding a control character is refused instead of reaching the terminal.
+- A file dropped on a split lands where it was dropped on high-density displays.
+- An agent running in one of Peroun's terminal tabs can tell Peroun it waits or has finished: a
+  small helper, run by two hook entries in the agent's user settings, sends one short line over a
+  channel only the user can reach, and never prints or holds up the agent.
+- The two hook entries are shown before they are written, and turning them off takes out only
+  Peroun's own entries, also after an update moved the helper.
+- Settings → Notifications can also notify for agent sessions in terminals: the switch shows the
+  two hook entries, the file they go in and its backup before anything is written, and a second
+  switch lets other terminals notify too.
+- A terminal tab whose agent waits or has finished is marked "Needs you" or "Finished", counted in
+  the status bar, and raises a notice with the tab's title and state only; Show opens the tab.
+- Settings, Chat: "Show tool details unfolded" opens every tool row; each turn with tool rows has
+  "Unfold all tool details".
+
+### Changed
+
+- Once a default connection is kept, the connections file takes a new shape that 1.0 releases
+  cannot read, so going back to a 1.0 release lists no connections.
+- Sessions from temporary, removed or unopened folders share one collapsed "Other folders" group
+  at the end of the session list, each showing its folder's name; a session stays in the group of
+  the folder it started in.
+- Hide a session from the list from its menu, or the whole "Other folders" group with "Hide all";
+  "Show hidden sessions" at the end of the list shows them again. Nothing is deleted.
+- Peroun's own agent tests run under a temporary home, so they no longer add to your history.
+
+### Fixed
+
+- Added and removed lines in a diff are coloured across their whole length at any window size.
+- The Changes view's diff starts at the left when the file, the side or its width changes.
+- File links in replies open: labelled Markdown links, `file://` addresses and `~/` paths, in
+  any folder Peroun knows, with the path in the tooltip; a link outside them says so.
+- The message box row fits narrow panes: below 300 px the mode pill shows its icon, the effort
+  levels move into the model menu and the row stays on one line; the box also measures its height
+  when its width changes or its tab is shown.
+- The model list shows as soon as the agent answers, with a model or effort picked before then
+  shown as pending until the agent applies it.
+- Pasting text together with an image keeps the text, unless it is only the files' names.
+- The plan card says how to send feedback: its button reads "Send and keep planning" once you
+  type, and Enter sends.
+- The Plugins and MCP marker names the servers that failed or need sign-in, opens the MCP servers
+  tab, and clears once they connect again.
+- The MCP servers tab lists problems in open sessions first, including servers a plugin or the
+  agent added, and Reconnect reaches every session that has the problem.
+- A merged release now becomes the latest release by itself, so the release badge and the latest
+  download page follow the newest version.
+- A terminal moved to another split or tab keeps its screen and shows its colours while it loads.
+
+### Security
+
+- On Linux, a message on the session bus can no longer stop Peroun's notifications or use up its memory.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

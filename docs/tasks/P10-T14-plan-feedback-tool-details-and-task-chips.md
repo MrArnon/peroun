@@ -2,10 +2,10 @@
 id: P10-T14
 title: "Plan feedback, tool details and task chips"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: acdba2e8ec7ff10de17d97f15a3e47512d9311f4
+feat_commit: 71e7fcde4318ba1e5fc8f0ddda82f25fecb5237f
 ---
 
 # P10-T14: Plan feedback, tool details and task chips

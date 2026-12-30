@@ -2,10 +2,10 @@
 id: P10-T27
 title: "Plan limits from the agent's reports"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T26]
-test_commit: null
-feat_commit: null
+test_commit: 409550c978d15a0db5d20bcd334622f2a2fd71e8
+feat_commit: d28055362856cab6f35fa2decfee66ee1c20c260
 ---
 
 # P10-T27: Plan limits from the agent's reports

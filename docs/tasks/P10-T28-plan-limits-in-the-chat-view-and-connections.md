@@ -2,10 +2,10 @@
 id: P10-T28
 title: "Plan limits in the chat view and Connections"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T27]
-test_commit: null
-feat_commit: null
+test_commit: 2bf4b25bdef62ec1c09cc90314f0b579c261a6b7
+feat_commit: f7cc4b92f0e4dcbcedbbd7f175d0a1ca71deaeb3
 ---
 
 # P10-T28: Plan limits in the chat view and Connections

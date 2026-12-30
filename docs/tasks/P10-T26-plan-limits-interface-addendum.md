@@ -2,10 +2,10 @@
 id: P10-T26
 title: "Plan limits interface addendum"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02, P10-S2]
-test_commit: null
-feat_commit: null
+test_commit: 6e42d731823e110118ed88595741d56d45bdcbe5
+feat_commit: a8f3b809ee20be47bf64d85da546d698c98ac7c8
 ---
 
 # P10-T26: Plan limits interface addendum

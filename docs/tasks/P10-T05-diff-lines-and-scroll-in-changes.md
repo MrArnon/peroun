@@ -2,10 +2,10 @@
 id: P10-T05
 title: "Diff lines and scroll in Changes"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 0feac80dfa407347486ce021a5c65e31b2d7bc1e
+feat_commit: d712c05ce7b07226e771b7b010cdf80b620aac62
 ---
 
 # P10-T05: Diff lines and scroll in Changes

@@ -2,10 +2,10 @@
 id: P10-T23
 title: "Terminal attention and the settings switches"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T22]
-test_commit: null
-feat_commit: null
+test_commit: 225da5a7e18f4911615f407a8172d04e9a9e58a6
+feat_commit: 9a8e0c2c0ffe36dd1ab7117e498d6994505c3705
 ---
 
 # P10-T23: Terminal attention and the settings switches

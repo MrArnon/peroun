@@ -2,10 +2,10 @@
 id: P10-T09
 title: "File operations in the tree and Save As in the editor"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-T02]
-test_commit: null
-feat_commit: null
+test_commit: 8142da1e952b05bb1af48a8e8adb3aa4b512288b
+feat_commit: 3270b41caec9051ec069eb799fc13a47b548ea56
 ---
 
 # P10-T09: File operations in the tree and Save As in the editor
