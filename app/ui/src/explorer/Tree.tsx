@@ -1,8 +1,10 @@
 import {
+  Fragment,
   type KeyboardEvent,
   type MouseEvent,
   memo,
   type PointerEvent,
+  type ReactNode,
   useEffect,
   useId,
   useRef,
@@ -13,6 +15,20 @@ import { WORDS } from "./marks";
 import type { Item, Row } from "./rows";
 
 const TYPE_AHEAD_MS = 500;
+
+export type FileAct = "file" | "folder" | "rename" | "move" | "delete";
+
+// With Alt the letter is read from its key's place: Option makes N a dead key on macOS.
+function actOf(e: KeyboardEvent, mac: boolean): FileAct | null {
+  const plain = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+  if (e.code === "KeyN" && e.altKey && !e.ctrlKey && e.metaKey === mac)
+    return e.shiftKey ? "folder" : "file";
+  if (e.key === "F2" && plain) return "rename";
+  if (e.key === "Delete" && plain) return "delete";
+  if (mac && e.key === "Backspace" && e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey)
+    return "delete";
+  return null;
+}
 
 export function plainName(name: string): string {
   let out = name;
@@ -127,14 +143,22 @@ type Props = {
   onRetry: (rel: string) => void;
   // `held` stays true until the press is released or cancelled.
   onPress?: (it: Item, press: globalThis.PointerEvent, held: () => boolean) => void;
+  onAct?: (act: FileAct, it: Item) => void;
+  mac?: boolean;
+  // A name field in place of the row at `rel`, or after it (at the top for "").
+  field?: { rel: string; replace: boolean; node: ReactNode } | null;
+  // Focuses the item at `rel` once it is shown; a new `n` asks again.
+  focus?: { rel: string; n: number } | null;
 };
 
 export function Tree(props: Props) {
-  const { rows, selected, onSelect, onToggle, onOpen, onMenu, onRetry, onPress } = props;
+  const { rows, selected, onSelect, onToggle, onOpen, onMenu, onRetry, onPress, field, focus } =
+    props;
   const list = useRef<HTMLDivElement>(null);
   const press = useRef(0);
   const focusSelected = useRef(false);
   const typed = useRef({ text: "", at: 0 });
+  const focused = useRef(0);
   const items = rows.filter((r): r is Item => r.type === "item");
   const current = items.findIndex((it) => it.rel === selected);
 
@@ -142,6 +166,15 @@ export function Tree(props: Props) {
     if (!focusSelected.current) return;
     focusSelected.current = false;
     list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+  });
+
+  useEffect(() => {
+    if (!focus || focus.n === focused.current) return;
+    const i = items.findIndex((it) => it.rel === focus.rel);
+    const el = list.current?.querySelector<HTMLElement>(`[data-index="${i}"]`);
+    if (i < 0 || !el) return;
+    focused.current = focus.n;
+    el.focus();
   });
 
   const go = (i: number) => {
@@ -175,10 +208,18 @@ export function Tree(props: Props) {
     }
   };
 
+  // The owner's own input wins over a focus request still waiting for its row.
+  const drop = () => {
+    if (focus) focused.current = focus.n;
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
+    drop();
     const it = items[current] as Item | undefined;
     const k = e.key;
-    if (k === "ArrowDown") go(current + 1);
+    const fileAct = it && props.onAct ? actOf(e, props.mac ?? false) : null;
+    if (fileAct && it) props.onAct?.(fileAct, it);
+    else if (k === "ArrowDown") go(current + 1);
     else if (k === "ArrowUp") go(current < 0 ? 0 : current - 1);
     else if (k === "Home") go(0);
     else if (k === "End") go(items.length - 1);
@@ -214,6 +255,7 @@ export function Tree(props: Props) {
       className="explorer-tree"
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
+        drop();
         const it = itemOf(e);
         if (e.button !== 0 || !it || !onPress) return;
         const n = ++press.current;
@@ -232,6 +274,7 @@ export function Tree(props: Props) {
       onClick={(e) => {
         const it = itemOf(e);
         if (!it) return;
+        typed.current.text = "";
         onSelect(it.rel);
         if (it.open !== null && (e.target as Element).closest("[data-twisty]")) {
           onToggle(it.rel, !it.open);
@@ -249,12 +292,20 @@ export function Tree(props: Props) {
         onMenu(it, { x: e.clientX, y: e.clientY });
       }}
     >
+      {field?.rel === "" && !field.replace && field.node}
       {rows.map((r) => {
         if (r.type === "item") {
           index += 1;
           const stop = current < 0 ? index === 0 : index === current;
-          return (
+          const line = (
             <Line key={r.key} it={r} index={index} selected={index === current} tabStop={stop} />
+          );
+          if (field?.rel !== r.rel) return line;
+          return (
+            <Fragment key={r.key}>
+              {!field.replace && line}
+              {field.node}
+            </Fragment>
           );
         }
         return (

@@ -1,3 +1,4 @@
+import { withMarks } from "../../changes/visible";
 import { mentionText } from "../../chat/mentions/mentionToken";
 import { TREE_DRAG_START_PX } from "../../releaseLimits";
 import type { OpenFile } from "../../viewer/openFile";
@@ -13,7 +14,8 @@ export type DropTarget =
       onInsert: (text: string) => void;
     }
   | { el: HTMLElement; kind: "pane"; paneId: number }
-  | { el: HTMLElement; kind: "terminal"; onInsert: (text: string) => void };
+  | { el: HTMLElement; kind: "terminal"; onInsert: (text: string) => void }
+  | { el: HTMLElement; kind: "folder"; rel: string; onMove: (rel: string) => void };
 
 type DragItem = { path: string; kind: "file" | "folder"; name: string };
 
@@ -32,6 +34,10 @@ function relativeTo(cwd: string | undefined, path: string): string {
 function action(t: DropTarget | undefined, item: DragItem, shift: boolean): string {
   if (t?.kind === "box") return shift ? "Insert as @mention" : "Attach";
   if (t?.kind === "pane") return item.kind === "file" ? "Open here" : "Folders do not open here";
+  if (t?.kind === "folder") {
+    const name = t.rel.slice(t.rel.lastIndexOf("/") + 1);
+    return `Move to ${t.rel ? withMarks(name) : "the top folder"}`;
+  }
   return t ? "Insert path" : "";
 }
 
@@ -53,7 +59,7 @@ export function startTreeDrag(
     const hit = document.elementFromPoint(x, y);
     if (!hit) return undefined;
     const all = deps.targets().filter((t) => t.el.contains(hit));
-    return all.find((t) => t.kind === "box") ?? all[0];
+    return all.find((t) => t.kind === "box") ?? all.find((t) => t.kind === "folder") ?? all[0];
   };
 
   const show = () => {
@@ -73,7 +79,7 @@ export function startTreeDrag(
     label.className = "tree-drag";
     label.setAttribute("role", "status");
     const name = document.createElement("strong");
-    name.textContent = item.name;
+    name.textContent = withMarks(item.name);
     doing = document.createElement("span");
     label.append(name, doing);
     document.body.append(label);
@@ -124,6 +130,7 @@ export function startTreeDrag(
     } else if (t?.kind === "pane" && item.kind === "file") {
       deps.openFile(item.path, { edit: true, pane: t.paneId });
     } else if (t?.kind === "terminal") t.onInsert(item.path);
+    else if (t?.kind === "folder") t.onMove(t.rel);
   }
 
   function key(e: KeyboardEvent) {
