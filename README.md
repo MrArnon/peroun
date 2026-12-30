@@ -17,35 +17,53 @@ fast and stays light. Everything stays on your machine.
 
 - **Every session in one place.** All your agent sessions from all your projects, grouped by
   project, with subagent sessions nested under their parent. Full-text search covers titles,
-  prompts and file names.
-- **Readable transcripts.** Every tool call starts as one folded row that opens to its details; in
-  the chat a file change shows its line counts ("+12 −3") and opens to its diff. File paths are
-  links to the files.
+  prompts and file names. Sessions from temporary, removed or unopened folders wait in one
+  collapsed "Other folders" group at the end, and any session can be hidden from the list without
+  deleting it.
+- **Readable transcripts.** Every tool call starts as one folded row that opens to its details, or
+  unfolded with "Show tool details unfolded" in Settings; one action unfolds or folds every tool
+  detail of a turn. In the chat a file change shows its line counts ("+12 −3") and opens to its
+  diff. File paths are links to the files, and so are file links in replies: labelled links,
+  `file://` addresses and `~/` paths open in Peroun when the file is in a folder it knows.
 - **Chat with live sessions.** Replies stream in; permission requests, questions and plans are
-  answered from cards in the chat. Pick the model, effort and mode from the message box, even
-  before the agent has started: your picks apply as soon as it is ready, before your first
-  message. Slash commands are suggested as you type, matched by any part of their names, and a
-  context line shows how full the context window is.
+  answered from cards in the chat, and feedback typed on a plan goes back with "Send and keep
+  planning" or Enter. Pick the model, effort and mode from the message box, even before the agent
+  has started: your picks apply as soon as it is ready, before your first message, and the model
+  list shows as soon as the agent answers. Slash commands are suggested as you type, matched by
+  any part of their names or by their descriptions, and a context line shows how full the context
+  window is. The message box keeps to one row even in four narrow panes.
+- **Plan limits.** On a subscription, the chat shows the plan limit with the least left beside the
+  message box, warns when one is nearly used or reached, and lists every limit with its reset
+  time. They come from what the agent already reports after each reply, never from a request of
+  Peroun's; usage-based access says "Usage-based: no plan limit".
 - **Other agents.** Run any installed agent program that speaks the Agent Client Protocol in the
   same chat. Pick it in the new session dialog: one of the seven Peroun finds by their command,
   listed in Settings → Agents with the tool that installs each, or one you add with its own
   arguments. Peroun asks once before a program first runs. Its replies, tool calls with diffs,
   plans, permission requests, sign-in, modes, models and options show in the chat, and its own
-  session list appears in the sidebar, ready to resume.
+  session list appears in the sidebar, ready to resume. Settings → Agents shows whether each agent
+  is signed in and signs it in or out, through the agent's own method or in a terminal tab after
+  Peroun shows the exact command.
 - **Images, files and mentions.** Attach images, files and folders by dropping them on the
-  message box, dragging them from the file tree, pasting a screenshot or picking them; type `@`,
-  or hold Shift while you drag from the tree, to mention any file or folder of the session's
-  folder. Images can be previewed before you send.
+  message box, dragging them from the file tree, pasting a screenshot or picking them; a paste of
+  text with an image keeps both. Type `@`, or hold Shift while you drag from the tree, to mention
+  any file or folder of the session's folder. Images can be previewed before you send.
 - **Queue, rewind and fork.** Keep writing while the agent works: messages queue up, can be
   edited or removed, and go out when the turn ends. From any message you sent, rewind the files to
   how they were before it, or fork the conversation into a new tab and send the message again
   differently.
 - **Change review.** A Changes tab lists the files a session touched, or every change in its
-  folder, with a diff against the last commit. Hidden and right-to-left characters show as visible
-  marks.
+  folder, with a diff against the last commit whose line colours span the longest line. Hidden and
+  right-to-left characters show as visible marks.
+- **Source control in Changes.** Stage, unstage and discard by file or by hunk; commit or amend,
+  with "Stage all and commit" and "Commit and push"; switch and create branches, a remote's too;
+  push, publish, pull and fetch with the commits ahead and behind. Git runs as it does in your
+  terminal: your hooks run, a failing hook is named with its output, your own credential helpers
+  sign in, and a push never forces. A discard sends the old version to the system's Trash first,
+  and a step that takes longer than two seconds can be stopped.
 - **Background tasks at a glance.** A bar above the message box shows each running helper agent,
   shell command, workflow and monitor with a live time, and how many finished; a click opens the
-  tasks panel at that task, where you can stop it.
+  tasks panel at that task, and the stop button beside a chip stops it.
 - **File viewers.** Open a file from a chat link at its line, from the file tree or the Changes
   view, with File → Open File…, by dropping it on a pane or from another app, in a read-only tab:
   code with syntax colours, find and its changes against the last commit, inline or side by side
@@ -72,8 +90,12 @@ fast and stays light. Everything stays on your machine.
   tree, quick open or a search result, and change it with multiple cursors, find and replace, the
   viewer's syntax colours and its changes against the last commit. ⌘S or Ctrl+S saves the whole
   file at once, in its own encoding and line ends, and never over a change made on disk since you
-  opened it: the editor shows what changed and lets you choose. Peroun asks before it closes or
-  quits with unsaved text.
+  opened it: the editor shows what changed and lets you choose. Save As writes the text to a new
+  file and the tab follows it. Peroun asks before it closes or quits with unsaved text.
+- **Files and folders.** Create, rename, move and delete files and folders from the file tree, by
+  its menu, by keys, by a drag onto a folder or from a "Move to…" list. Nothing is ever replaced,
+  open tabs and unsaved text follow a rename or a move, and a delete asks first and goes to the
+  system's Trash.
 - **Find and understand code.** A file tree with git marks, where a repository nested in the folder
   is marked from its own history; quick open by name (⌘P or Ctrl+P), and search in files with
   match case, whole word and regular expressions. The Changes view shows staged and not staged
@@ -81,8 +103,11 @@ fast and stays light. Everything stays on your machine.
   servers you installed, for Python, HTML, CSS, JavaScript, TypeScript, JSON, C#, Rust, C and
   C++, and start only in folders you turn them on for.
 - **Sessions and keys.** Rename, pin, archive and mark sessions unread, and filter the list by
-  what needs you, what runs, unread, pinned or archived. Open a terminal in a session's folder,
-  cycle the mode with Shift+Tab, move between sessions with Ctrl+Tab and reopen a closed tab.
+  what needs you, what runs, unread, pinned or archived. Cycle the mode with Shift+Tab, move
+  between sessions with Ctrl+Tab and reopen a closed tab.
+- **Terminals.** Open a terminal in a session's folder. Files dropped on it, from the tree or from
+  your file manager, type their paths quoted for its shell, and a terminal moved to another pane
+  keeps its screen and colours.
 - **Side by side.** Up to four panes, each with its own tabs; drag the line between two panes, or
   use the arrow keys, to resize them, and the sizes stay with the layout. Drop a file from the tree
   on a pane to open it there. A session can run in its own git worktree, with branch names from
@@ -91,14 +116,21 @@ fast and stays light. Everything stays on your machine.
 - **Knows when you are needed.** Each session shows whether it needs you, has finished or has
   failed, and a system notification tells you while Peroun is in the background. Turn on "Also
   notify while Peroun is in front" to hear about sessions out of view, with a notice inside the
-  window too.
+  window too. With "Also notify for agent sessions in terminals", an agent run in one of Peroun's
+  terminal tabs marks the tab and notifies when it waits or finishes, through two hook entries
+  Peroun shows you before it writes them.
 - **Connection profiles.** Use your agent's own settings as they are, or a profile with an API
-  key, a gateway or a cloud provider. Keys live in the system keychain.
+  key, a gateway or a cloud provider. Keys live in the system keychain. Settings → Connections
+  shows whether the agent is signed in and signs it in or out from a panel that runs the agent's
+  own sign-in and finishes in your browser; a "Subscription account" or "Organization account
+  (SSO)" connection keeps its own sign-in, and one connection can be the default for new sessions.
+  A first session that is not signed in offers the sign-in in place of an error.
 - **Plugins and MCP servers.** Browse, install, turn on or off and update your agent's plugins
   and their marketplaces, for yourself everywhere or for one folder. Add MCP servers as a local
-  program or a web address, check their status and sign in where a server asks. The values a
-  server needs stay in the system keychain, and Peroun asks before it installs a plugin,
-  adds a program to run or sets a health command.
+  program or a web address, check their status and sign in where a server asks. The marker on the
+  Plugins and MCP icon names the servers that failed, opens their tab, and clears once they
+  reconnect. The values a server needs stay in the system keychain, and Peroun asks before it
+  installs a plugin, adds a program to run or sets a health command.
 - **Agent configuration.** See your agent's settings, hooks, instructions, helper agents,
   commands, skills and output styles at every level, for yourself everywhere or for one folder,
   with the level each value comes from. Change them through forms or in the editor: every change
@@ -119,13 +151,19 @@ fast and stays light. Everything stays on your machine.
 
 ![A table in the file viewer, filtered by two columns, light theme](docs/images/viewer-light.png)
 
+![The Changes view with the commit box, the branch menu open, two commits to push and one to
+pull, and a commit hook's output, light theme](docs/images/source-control-light.png)
+
+![A terminal tab moved to the second pane, its coloured prompt kept, light theme](docs/images/terminal-light.png)
+
 ## Prerequisites
 
 - **Node.js 22 or later**, which runs Peroun's agent bridge. Peroun looks for `node` on your
   `PATH`, on your login shell's `PATH`, and in the folders that common Node.js version managers
   use.
-- **A supported AI agent command-line tool**, installed and signed in on this machine. Peroun
-  starts it for you and never stores your login; if it finds none, it tells you where it looked.
+- **A supported AI agent command-line tool**, installed on this machine and signed in, by itself
+  or from Settings → Connections, which runs its own sign-in. Peroun starts it for you and never
+  stores your login; if it finds none, it tells you where it looked.
   Other agent programs that speak the Agent Client Protocol run too, each after you allow it once.
 
 ## Install

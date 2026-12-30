@@ -46,6 +46,8 @@ speaks the Agent Client Protocol to other agent programs.
 | `peroun-config` | The agent's configuration levels and locations, the scan of its files, settings parsed with spans and edited in place, shape and front matter checks, hooks, code and guard keys, and masking | 8 |
 | Configuration view | The config write rule, previews, backups, turned-off hooks, test-runs, native confirmations and restart notices in the core (`app/src-tauri/src/config/`); the view, forms, hook editor and review dialog in `app/ui/src/config/` | 8 |
 | Release 1.0 parts | Files from outside (`outside.rs`), "Open with…" (`open_with.rs`) and tree attaches (`attachments/tree.rs`) in the core; the pending options in the sidecar; the tasks bar, pane dividers, tree drags, the open-with menu and in-window notices in `app/ui` | 9 |
+| `peroun-notify` | The `peroun-notify` helper an agent's hook runs in a terminal tab, and the one-line format and limits the core's channel reads | 10 |
+| Release 1.1 parts | Source control steps (`editor/scm.rs` over `peroun-git`'s `stage`, `step`, `commit`, `branch` and `sync`), file operations and Save As (`editor/files.rs`, `editor/save.rs` over `peroun-edit::files`), the consent module (`editor/consent.rs`), sign-in (`agents/signin.rs`, `agents/account.rs`), the notify channel and hook entries (`notify_channel.rs`, `config/notify_hooks.rs`) and the session folders' states (`session_folders.rs`) in the core; account requests and plan limits in the sidecar; source control, file actions, parked terminals and drops, the plugin watcher, file links, other folders, terminal attention and plan limits in `app/ui` | 10 |
 
 ## Release bundles
 
@@ -739,6 +741,92 @@ What Plan 9 added for 1.0.0. The design and its decisions are in the
   (with the tree's `ContextMenu`), `outside` 1 KiB; `webview` grew to 4 KiB with the window
   module, `notify` to 2 KiB, `SettingsView` to 5 KiB. The first chunk's cap for the plan was
   173,610 B, with no net growth.
+
+## Release 1.1
+
+What Plan 10 added for 1.1.0. The design and its decisions are in the
+[release 1.1 spec](specs/2027-01-05-release-1-1.md); the probes' facts are in
+[spike S13](spikes/s13-release-1-1-probe.md) and [spike S14](spikes/s14-plan-limits-probe.md).
+
+- **The step runner.** Every git step that changes a repository goes through `peroun-git`'s
+  `run_step` (`step.rs`): an argument list, never a shell, in the repository's top folder, with
+  the runner's switches (`GIT_TERMINAL_PROMPT=0`, no askpass, no pager, `LC_ALL=C`, the
+  redirecting variables removed, `GIT_EDITOR=true`), in its own process group (`process-wrap`'s
+  session wrapper on Unix) or job object (Windows), so a stop or a time limit ends git with every
+  hook and helper it started. Stage, unstage and discard get `STEP_TIME` (120 s); commit, switch,
+  push, pull and fetch `LONG_STEP_TIME` (600 s); the last `STEP_OUTPUT_MAX` (131,072 B) of both
+  streams is kept and masked. `editor/scm.rs` holds one step per repository (a second answers
+  "Git is busy"), registers it by id so `git_step_cancel` can stop it, notes the step's runnable
+  hooks first (`hooks_present`) so a failure names the hook git did not, and maps sign-in lines to
+  "sign in from a terminal". Push, pull and fetch run with standard input closed and
+  `SSH_ASKPASS_REQUIRE=never`; no step adds a force flag, `--no-verify` or a `core.hooksPath`;
+  every read runs with `GIT_NO_LAZY_FETCH=1`. A hunk step runs the side's diff again, takes the
+  hunk whose id ([Hunk id](../CONTEXT.md)) the view showed and feeds exactly its bytes to `git
+  apply`. After each step the page calls `repoChanged`, and the tree and the Changes view
+  refresh.
+- **The Trash.** `peroun_edit::files::Trash` has one production form, `SystemTrash`, over the
+  `trash` crate: on macOS through `NsFileManager` (no automation prompt, no "Put Back"), on
+  Windows through the Recycle Bin on a thread of its own in a single-threaded apartment (an item
+  it cannot keep stays where it is), on Linux the freedesktop Trash with its `.trashinfo`. A link
+  goes as a link. A discard sends the current file, or for a hunk a copy, to the Trash before git
+  changes anything, and a tree delete moves the item there; without a Trash both are refused.
+  Renames and moves never replace: `renameat2(RENAME_NOREPLACE)` on Linux, `RENAME_EXCL` on
+  macOS, and on Windows a hard link then a removal for a file ([ADR 0020](adr/0020-file-operations-and-the-trash.md)).
+  `editor/files.rs` checks every path inside a known folder, refuses `.git` components and the
+  agent's configuration paths, and never moves or deletes a known or session folder, or deletes
+  a nested repository.
+- **The consent module.** `editor/consent.rs`'s `EditConsent` is the one native question before a
+  delete, a discard and a sign-in terminal (and the sign-out asks the same way): the system's own
+  dialog, "Cancel" first, its text built in the core (at most `MAX_SHOWN_NAMES`, 10, names, then
+  "and N more"), and a text too long to show whole is refused. Production passes `NativeConsent`;
+  tests pass `FakeConsent`, which records each question. The webview cannot answer it.
+- **Sign-in.** `agents/signin.rs` asks an other agent's `auth/status` and runs its own method or
+  `logout` on a short-lived sidecar process; a terminal method runs only the consented program
+  with the method the core recorded from the session's latest `authRequired`, after the question
+  shows its command word for word. For the default agent `agents/account.rs` runs its own `auth`
+  commands in a hidden pty under the connection's folder, keeps the output in memory only (64 KiB,
+  never logged), recognises only the prompts P10-S1 recorded and otherwise falls back to a
+  terminal tab; an account connection's folder is `<app data>/accounts/<id>/` (0700), passed as
+  the agent's configuration folder to every run of it.
+- **The latest-release job.** `.github/workflows/latest.yml` runs on a push to `main` or
+  `release/**` and on dispatch; the release job dispatches it after publishing, since a release
+  made with the workflow's own token starts no other workflow. Its one job, with `contents: write`
+  only, builds `xtask` with no token, reads the releases and the current latest, and runs `cargo
+  xtask mark-latest`, which prints the newest published `vX.Y.Z` pre-release whose tag is an
+  ancestor of `origin/main` and newer than the latest, or nothing (with a warning for a squashed
+  or rebased release); only then, and only with a tag, one `gh release edit --prerelease=false
+  --latest` carries the token ([publishing.md](publishing.md#the-latest-release)).
+- **Terminal agent notifications.** `PtyHub::open` sets `PEROUN_TERMINAL_TAB` to each pty's id,
+  and the sidecar sets `PEROUN_SESSION=1` for the agents it starts itself, which the helper skips.
+  With the switch on, `config/notify_hooks.rs` adds two entries to the agent's user hooks
+  (`Notification` runs `peroun-notify waiting`, `Stop` runs `peroun-notify finished`) through Plan
+  8's reviewed save and code confirmation, and removes only those entries again. The helper sends
+  one line of at most `NOTIFY_MSG_MAX` (256 B) to `notify_channel.rs`: a Unix socket in Peroun's
+  data folder (a short one under the temporary folder when that path is too long), or on Windows
+  a named pipe from `peroun-winproc` that refuses remote clients and admits only the user. The
+  channel reads each line within 1 s, takes at most 20 a second, and emits `terminalAttention`
+  for a known tab (any terminal with "Also from other terminals"); the lazy `terminalNotify` chunk
+  marks the tab, counts it in the status bar and asks for a notice. The helper never prints and
+  always exits 0.
+- **Plan limits.** The sidecar's `claude/planLimits.ts` decodes the agent's own
+  `rate_limit_event` (its `unifiedWindows`, shares of 1, and the top level's claimed window) and
+  an `api_retry` waiting on a usage limit, and asks `accountInfo()` once to tell a plan from
+  usage-based access; it makes no request and sends `planLimits` and `access` events. The
+  workspace keeps them in the `planSeen` store; the lazy `PlanLimits` slot in the message box's
+  row shows the limit with the least left and opens the list, and Settings → Connections shows
+  each connection's last values, kept in the page's storage (`lastKnown.ts`, at most 16 limits
+  each).
+- **Parked terminals.** `terminalAttach.ts` keeps one live terminal per pty id; a tab that
+  unmounts parks its element in an off-screen, inert holder, and the next pane takes it back with
+  its screen, resizing only when the size differs; after `TERMINAL_PARK_MS` (10 s) unclaimed it is
+  disposed. A drop or a tree drag on a shown terminal pastes the paths quoted for its shell, from
+  the `quoting` word `pty_list` reports, and opens nothing.
+- **Lazy chunks.** New: `SourceControl` 8 KiB, `FileActions` 4, `ContextMenu` 2, `markdownGfm`
+  8 (the Markdown syntax, after the first paint), `targetLink` 3, `mcpRecheck` 2, `turnFold` 2,
+  `otherFolders` 3, `terminalNotify` 2, `AccountSignIn` 4, `PlanLimits` 3, and the shared
+  `agentsApi`, `accountApi`, `repoSignal` and `terminalTargets` 1 each; raised: `AgentSettings` 6,
+  `ExplorerPanel` 8, `ProfileForm` 4, `SignInCard` 3, `dirty` 2, `terminalAttach` 3. The first
+  chunk's cap stayed 173,610 B.
 
 ## Principles
 

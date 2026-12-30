@@ -600,31 +600,111 @@ Plan 9's rows, from P9-S1 E9 (`docs/spikes/s12-release-1-0-probe.md`) and the la
   own repository ("Not committed yet" for a new file).
 - [ ] About Peroun shows 1.0.0.
 
-Release 1.1 (1.1.0): the checks P10-S1 could not run without a real window or the owner's machine.
+Release 1.1 (1.1.0): one list for everything since 1.0.0, from P10-S1 E9
+(`docs/spikes/s13-release-1-1-probe.md`) and the lanes' reports. In a release build on macOS,
+Windows and Linux unless a row names one system, on a real project with the owner's own files,
+sessions, hooks, plugins and sign-ins. The rows for every system come first, then each system's
+own; read-only rows first in each part; every change is undone before the next system, and
+"About Peroun shows 1.1.0" ends the list once.
+
+On every system:
 
 - [ ] Commit and push from the Changes view with the owner's own hooks and credential helper (the
-  macOS keychain, the Windows credential manager): a failing hook is named, a passing commit
-  lands, the push asks nothing and succeeds; a push to a remote that needs a sign-in shows the
-  sign-in line and "Open a terminal here"; a pull that fast-forwards; switching branches, and over
-  local changes git's own lines.
+  macOS keychain, the Windows credential manager, the desktop's keyring on Linux): a failing hook
+  is named with its output, a passing commit lands, the push asks nothing and succeeds; a push to
+  a remote that needs a sign-in shows the sign-in line and "Open a terminal here"; a pull that
+  fast-forwards, and one that cannot says so; switching branches, a remote's branch too, and over
+  local changes git's own lines; "Commit and push" and Amend once each.
+- [ ] A slow `pre-commit` hook (one that sleeps 60 s): "Committing…" and "Stop" show after two
+  seconds, Stop ends git, the hook and the hook's child, and no `index.lock` stays. A commit that
+  git signs with a key asking a passphrase fails with "Git could not sign the commit; sign from a
+  terminal".
+- [ ] Stage, unstage and discard by file, by list and by hunk on a real change, by button, menu
+  and key; a hunk discarded after the file changed on disk answers that it changed and does
+  nothing.
 - [ ] A discard and a delete: the native question first ("Cancel" first), then the item in the
-  system's Trash, dragged back by hand (macOS has no "Put Back"; Windows and Linux restore it); a
-  link deleted from the tree is a link in the Trash, its target untouched.
-- [ ] A rename of a file open with unsaved text: the tab follows with its text and undo; Save As
-  over an existing file asks to replace in the system's dialog.
-- [ ] A terminal moved between panes keeps its screen and its colours, and types at once.
-- [ ] A file dropped from the system's file manager on a terminal in each shell (zsh or bash,
-  fish; PowerShell and cmd tabs on Windows) types the quoted path where the pointer is, on a 2×
-  display too; a drop on a pane beside it opens there.
-- [ ] Sign in and out of another agent from Settings, and a terminal sign-in; for the default
-  agent, "Sign in…" with each choice opens the system's browser at the sign-in page and the
-  connection works after it; a first run with nobody signed in offers the sign-in in place of the
-  error and sends the first message after it.
-- [ ] The plugins marker after a reconnect clears for every open session.
-- [ ] Four panes at 900×700: the pills and the message box fit one row; a paste of text and an image
-  from a browser inserts both.
+  system's Trash, dragged back by hand on macOS (no "Put Back") and put back from the Trash on
+  Windows and Linux; a link deleted from the tree is a link in the Trash, its target untouched; a
+  folder with many items says how many it holds.
+- [ ] New file, new folder, rename (F2), a case-only rename, a move by a drag onto a folder and by
+  "Move to…" from the tree; a name that is there already, a `.git` folder and the agent's own
+  configuration files are refused; the session's own folder is never moved or deleted, and a
+  nested repository never deleted.
+- [ ] A rename and a move of a file open with unsaved text: the tab follows with its text and
+  undo; Save As (⇧⌘S or Ctrl+Shift+S, and File → Save As…) over an existing file asks to replace
+  in the system's dialog, and the tab follows the new file.
+- [ ] A terminal moved between panes and between tabs keeps its screen and its colours, types at
+  once and fits the new pane; the same after a theme switch, and after moving it back more than
+  ten seconds later.
+- [ ] A file dropped from the system's file manager on a terminal in each shell (zsh or bash and
+  fish; PowerShell and cmd tabs on Windows) types the quoted path where the pointer is, a name
+  with a space and a non-ASCII letter included; a tree row dragged on a terminal reads "Insert
+  path"; a drop on a pane beside it opens there; a drop of more than 20 files names the rest. On
+  a 2× display too, and a file dropped on a message box of the second pane: write down which box
+  takes it.
+- [ ] Sign in and out of another agent from Settings → Agents, and a terminal sign-in after the
+  native question shows its command word for word; Cancel starts nothing.
+- [ ] The default agent: Settings → Connections shows "Use my settings"' state; "Sign in…" with
+  each choice (subscription, the developer console, an organization's sign-in) opens the system's
+  browser at the sign-in page and the connection works after it; "Sign out" signs it out. A
+  "Subscription account" connection signs in by itself and the owner's own sign-in stays as it
+  was; deleting it signs it out and its folder goes to the Trash; "Make default" moves the mark
+  and New session starts on it. A first run with nobody signed in offers the sign-in in place of
+  the error and sends the first message after it.
+- [ ] Plan limits on a real subscription after a reply: the line beside the message box shows
+  the limit with the least left and its reset, the list shows every window, a warning in words and
+  colour near a limit; a connection with a key reads "Usage-based: no plan limit"; Connections
+  shows each connection's last values.
+- [ ] The plugins marker with a plugin's server that fails in two sessions: the tooltip names it
+  with "failed in 2 sessions", a click opens the MCP tab with "Problems in open sessions", and
+  after a reconnect it clears for every open session.
+- [ ] An agent in a terminal tab, with "Also notify for agent sessions in terminals" on (the
+  entries, the file and its backup shown before anything is written): waiting for a permission and
+  finishing a turn mark the tab "Needs you" or "Finished", count in the status bar and notify,
+  with Peroun in front and behind; Show opens the tab; turning the switch off removes only
+  Peroun's two entries; "Also from other terminals" for a terminal outside Peroun.
+- [ ] Four panes at 900×700: the pills and the message box fit one row, also in a tab filled
+  while it was in the background; a paste of text and an image from a browser inserts both.
+- [ ] The plan card: typed feedback goes with "Send and keep planning" and with Enter, and Enter
+  while an input method composes does not send.
+- [ ] "Show tool details unfolded" in Settings, and "Unfold all tool details" on a running turn
+  with the button focused while rows arrive; a running task chip's stop button stops a real
+  subagent.
+- [ ] Slash commands of the owner's plugins found by a word of their descriptions; the model list
+  shows as soon as the agent answers in a folder whose start hooks take seconds.
 - [ ] A reply's file links: a labelled Markdown link to a file in another known folder, a bare
-  `file://` address and a `~/` path each open the file; one outside every folder stays text.
-- [ ] An agent in a terminal tab, with the hooks on: waiting for a permission and finishing a turn
-  mark the tab and notify, with Peroun in front and behind.
+  `file://` address and a `~/` path each open the file, with the link menu; one outside every
+  folder stays text with "(outside your folders)".
+- [ ] The owner's own session list: sessions from temporary, removed and unopened folders sit in
+  the collapsed "Other folders" group with their folders' names, a session started in a subfolder
+  stays with its project, "Hide from the list", "Hide all" and "Show hidden sessions" work and
+  nothing is deleted.
+
+macOS:
+
+- [ ] A delete and a discard go to the Trash with no automation prompt and no sound from the file
+  manager; a folder on an external disk under `/Volumes/` that was removed lands in "Other
+  folders".
+- [ ] An account connection's sign-in makes its own keychain entry, named for its folder, and the
+  owner's own entry keeps its date; sign out removes only the connection's.
+
+Windows:
+
+- [ ] A rename of a file another program holds open says it is in use; reserved names (`con`,
+  `nul.txt`) and a short name that reaches a `.git` folder are refused.
+- [ ] A drop on a cmd tab of a name holding `%` or `!` is refused with its line; a drop on a
+  PowerShell tab of a name with a typographic quote is quoted.
+- [ ] File links with `file:///C:/…` and forward slashes open; write down what a link written
+  with backslashes does.
+- [ ] Stop on a long push ends git and everything it started (the job object).
+
+Linux:
+
+- [ ] A delete on a second disk whose top folder the user cannot write goes to the home Trash (a
+  link there is refused and stays); the file manager's restore puts items back.
+- [ ] Terminal notifications with the helper reaching the core's socket, also with `TMPDIR` set
+  differently in the shell that runs the agent: write down whether the notice arrives.
+
+Last, once:
+
 - [ ] About Peroun shows 1.1.0, and the release badge reads 1.1.0 once merged.

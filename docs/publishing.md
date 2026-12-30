@@ -37,26 +37,42 @@ Turn on private vulnerability reporting (Settings → Code security) so that
 
 1. Assemble the changelog and bump the version everywhere the previous release did:
    `cargo xtask changelog <version>`, the `version` fields of `app/src-tauri/tauri.conf.json`,
-   the crate and package manifests, and the version in the README's Linux commands.
-2. Run `cargo xtask check` and `cargo xtask windows-check`, then commit
+   and the crate and package manifests. The README's download links and install commands stay on
+   the previous release until the owner merges (step 6).
+2. Run `cargo xtask check`, `cargo xtask linux` and `cargo xtask windows-check`, then commit
    `chore(<scope>): release <version>`.
-3. Dry run, before `main` is pushed and tagged: push the commit to a `release-dry/` branch,
+3. Dry run, before anything is tagged: push the commit to a `release-dry/` branch,
    `git push origin HEAD:refs/heads/release-dry/<v>`. The release workflow builds every row and
    checks its file names, but uploads and publishes nothing. Follow it on the run's page, or
    without a token through
    `https://api.github.com/repos/MrArnon/peroun/actions/runs?branch=release-dry/<v>` and the
-   run's `jobs_url`; each job's file names and sizes are its annotations
-   (`https://api.github.com/repos/MrArnon/peroun/check-runs/<job id>/annotations`). Every build
-   row green and the publishing job skipped is a pass; then delete the branch
-   (`git push origin :release-dry/<v>`).
-4. Push `main`, then the tag: `git tag v<version> && git push origin v<version>`.
+   run's `jobs_url`, at most one request every 2 minutes; each job's file names and sizes are its
+   annotations (`https://api.github.com/repos/MrArnon/peroun/check-runs/<job id>/annotations`).
+   Every build row green and the publishing job skipped is a pass; then delete the branch by its
+   full ref (`git push origin --delete refs/heads/release-dry/<v>`).
+4. Push the release commit to its release branch, once, never forced:
+   `git push origin HEAD:refs/heads/release/<v>`. The repository's ruleset keeps every
+   `release/` branch (no deletion, no force push). Then tag that commit and push the tag:
+   `git tag -a v<version> -m v<version> && git push origin v<version>`. Nothing is pushed to
+   `main`.
 5. The [release workflow](../.github/workflows/release.yml) builds every bundle, checks that the
    tag matches the app version, writes `SHA256SUMS`, attests the build provenance of every file,
    and publishes the release "Peroun <version>" with the notes from CHANGELOG.md, every bundle
-   and `SHA256SUMS`.
+   and `SHA256SUMS`. A tag that is not on `main` is published as a pre-release, not the latest,
+   so `releases/latest`, the README's download links, the tap and the bucket stay on the previous
+   release.
+6. The owner tries the pre-release, then merges `release/<v>` into `main` by a fast-forward or a
+   merge commit, never a squash or a rebase. The latest-release job then marks it latest (below),
+   and one commit moves the tap, the bucket and the README's download links and install commands
+   to the new version ([Homebrew tap and Scoop bucket](#homebrew-tap-and-scoop-bucket)).
 
-If the attestation or a publishing step fails on the tag, no release exists yet: delete the tag
-(`git push origin :refs/tags/v<v>` and `git tag -d v<v>`), fix on `main`, push, and tag again.
+If a build row gets no hosted runner, or the attestation or a publishing step fails on the tag,
+wait until `SHA256SUMS` on the release's download address answers 404 (no release was made), then
+delete the tag (`git push origin :refs/tags/v<v>` and `git tag -d v<v>`) and push it again on the
+same commit; never move the tag to another commit or touch the release branch. A fix after the
+push is a new commit fast-forwarded to `release/<v>`, never forced, and the tag is made again on
+it only while no release is published; after a published release, the fix is the next patch
+version.
 
 ### The latest release
 
