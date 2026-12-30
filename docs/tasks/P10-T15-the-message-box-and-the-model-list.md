@@ -98,14 +98,16 @@ P10-S1's rulings (spec, Amendments from P10-S1) hold over the passages above.
 ## Record
 
 - **First chunk.** By the gate's measure (`xtask::budget`'s encoder, `flate2` best, on
-  `vite build app/ui`): 167,776 B at `7c3dd479`, about 168,051 B with this task (chunk-name
-  hashes move it by about 13 B), so about +275 B against the 200 B allowance. Cost by part: the
-  one resize observer with the tight state and the measure on show and width, about 110 B; the
-  paste text, about 69 B; the effort group in the model menu, about 60 B; the description rank,
-  about 30 B; the menu's Enter and the mode tooltip, the rest. P10-S1's 157 B prototype held the
-  observer, the tight state and the paste text only. Trims taken: one observer callback for both
-  targets, the effort pill's props shared with its group, the effort pill hidden by its accessible
-  name in CSS instead of a class prop.
+  `vite build app/ui`): 167,776 B at `7c3dd479`, 168,039 B with this task (chunk-name hashes move
+  it by about 13 B), so about +263 B against the 200 B allowance; a ruling is asked for this line.
+  Cost by part (each removed alone, hash-normalised): the paste text about 73 B, the effort group
+  in the model menu about 54 B, the menu's Enter about 10 B, the description rank about 30 B,
+  the one resize observer with the tight state and the measure on show and width the rest. The
+  effort group cannot be lazy: the frozen tight test reads it synchronously after a resize.
+  Trims taken: one observer, on the box only (its width follows the view's below the composer's
+  760 px), the effort pill's props shared with its group, the group's levels rendered directly,
+  the mode pill's tooltip built from its accessible label, the effort pill hidden by its
+  accessible name in CSS instead of a class prop. Initial CSS 10,372 B to 10,443 B.
 - **Model list.** The sidecar shows picks sent and not yet answered in the list (`current`,
   `effort`) and sends an `optionsQueued` with them after each list, so the pills keep the pending
   wording; a failed pick's notice is followed by a list with the applied value.
