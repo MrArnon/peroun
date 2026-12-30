@@ -29,6 +29,7 @@ import {
   WIDE_DIFFS,
   WIDE_PATH,
 } from "./release11Data";
+import { EXTRA_STATES, EXTRA_TITLES, extraScene } from "./release11Extra";
 import { FOLDED, FOLDED_RESULTS, models } from "./releaseData";
 import type { DemoScene } from "./scenes";
 
@@ -47,6 +48,7 @@ export const RELEASE11_STATES = [
   "p10-four-panes",
   "p10-links",
   "p10-other-folders",
+  ...EXTRA_STATES,
 ] as const;
 export type Release11State = (typeof RELEASE11_STATES)[number];
 
@@ -64,6 +66,7 @@ export const RELEASE11_TITLES: Record<Release11State, string> = {
   "p10-four-panes": "Four panes, each message box's row in one line",
   "p10-links": "A reply with a labelled link, a bare file URL and a name with two dots",
   "p10-other-folders": "The session list with known folders and a collapsed Other folders",
+  ...EXTRA_TITLES,
 };
 
 type Base = Omit<DemoScene, "live" | "history" | "layout">;
@@ -324,5 +327,9 @@ export function release11Scene(state: Release11State, base: Base, now: number): 
         sessions: otherSessions(now),
         release11: { folders: OTHER_STATES },
       };
+    case "p10-plan-limits":
+    case "p10-account-sign-in":
+    case "p10-terminal-notify":
+      return extraScene(state, base, now);
   }
 }

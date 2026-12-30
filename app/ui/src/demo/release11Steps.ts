@@ -4,6 +4,7 @@ import { sendAgentEvent } from "./fake";
 import { dir } from "./parts";
 import type { Release11State } from "./release11";
 import { BAD_NAME, COMMIT_MESSAGE, DROPPED, PLAN_FEEDBACK, PLUGIN_SERVER } from "./release11Data";
+import { EXTRA_STEPS } from "./release11ExtraSteps";
 
 const paneAt = (n: number) => document.querySelectorAll<HTMLElement>(".pane")[n] ?? null;
 
@@ -201,4 +202,5 @@ export const RELEASE11_STEPS: Record<Release11State, () => Promise<void>> = {
   "p10-other-folders": async () => {
     await until(() => button("Other folders"));
   },
+  ...EXTRA_STEPS,
 };

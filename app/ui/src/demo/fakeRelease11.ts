@@ -1,6 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
 import type { BranchList, FolderState, GitStep, RepoState, StatusEntry } from "../api";
 import type { EditorFake } from "./fakeEditor";
+import { makeRelease11ExtraCommand, type Release11ExtraFake } from "./fakeRelease11Extra";
 
 /** The 1.1 release's commands: source control steps, file actions, terminals and folders. */
 export type Release11Fake = {
@@ -13,7 +14,7 @@ export type Release11Fake = {
   /** The shell a terminal opens, its first output, and whether it echoes what it is sent. */
   shell?: { id: string; text: string; echo: boolean };
   folders?: Record<string, FolderState>;
-};
+} & Release11ExtraFake;
 
 type Args = Record<string, unknown>;
 
@@ -52,6 +53,7 @@ const parentOf = (rel: string) => rel.replace(/\/$/, "").split("/").slice(0, -1)
 /** Answers the 1.1 commands from `fake`; `editor` holds the tree and the status they change. */
 export function makeRelease11Command(fake: Release11Fake, editor?: EditorFake) {
   const waiting = new Map<string, (step: GitStep) => void>();
+  const extra = makeRelease11ExtraCommand(fake, NOT_HANDLED);
   let shellOpen = false;
   let shellShown = false;
   const wait = (id: string) =>
@@ -165,7 +167,7 @@ export function makeRelease11Command(fake: Release11Fake, editor?: EditorFake) {
         if (fake.shell.echo) sendShell(unb64(String(args.dataBase64 ?? "")));
         return null;
       default:
-        return NOT_HANDLED;
+        return extra(cmd, args);
     }
   };
 }
