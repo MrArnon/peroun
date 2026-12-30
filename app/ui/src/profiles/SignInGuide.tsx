@@ -170,6 +170,7 @@ function useTabState(connection: string, ptyId: string, done: () => void): Seen 
   finished.current = done;
   useEffect(() => {
     let live = true;
+    let gone = false;
     let asking = false;
     let again = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -188,11 +189,13 @@ function useTabState(connection: string, ptyId: string, done: () => void): Seen 
       ]).then(([status, state]) => {
         asking = false;
         if (!live) return;
+        const ended = !!state?.ended || exit !== null;
         if (status?.state === "signedIn") {
           live = false;
-          return finished.current();
+          // The core ends a tab's waiting login inside this call, by its own status.
+          const last = ended ? null : accountSignInTabState(ptyId).catch(() => null);
+          return void Promise.resolve(last).then(() => !gone && finished.current());
         }
-        const ended = !!state?.ended || exit !== null;
         const code = state?.ended ? state.code : (exit?.code ?? null);
         setSeen((s) => ({
           address: state?.address ?? s.address,
@@ -212,6 +215,7 @@ function useTabState(connection: string, ptyId: string, done: () => void): Seen 
     ask();
     return () => {
       live = false;
+      gone = true;
       clearTimeout(timer);
       stop();
     };
