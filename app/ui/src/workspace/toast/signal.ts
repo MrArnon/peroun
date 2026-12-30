@@ -1,7 +1,8 @@
 import { NOTICES_MAX } from "../../releaseLimits";
 import type { Attention } from "../attention";
 
-export type NoticeAsk = { sessionKey: string; title: string; state: Attention };
+// plain: the title is the whole sentence, so no state word follows it.
+export type NoticeAsk = { sessionKey: string; title: string; state: Attention; plain?: boolean };
 export type ShownAsk = NoticeAsk & { seq: number };
 
 let listener: ((n: NoticeAsk) => void) | null = null;

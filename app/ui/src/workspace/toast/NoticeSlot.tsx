@@ -48,7 +48,7 @@ function Notice(props: {
     >
       <p className="notice-text">
         <strong>{title}</strong>
-        {SAID[ask.state].test(title) ? null : ` ${STATE_WORD[ask.state]}`}
+        {ask.plain || SAID[ask.state].test(title) ? null : ` ${STATE_WORD[ask.state]}`}
       </p>
       {ask.sessionKey !== "" && (
         <button

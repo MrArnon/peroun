@@ -6,10 +6,10 @@ export function listenDrop(
   setOver: (over: boolean) => void,
   onDrop: (paths: string[]) => void,
 ): Promise<() => void> {
-  // The native positions are physical pixels.
   const inside = ({ x, y }: { x: number; y: number }) => {
     const r = box.current?.getBoundingClientRect();
-    const s = window.devicePixelRatio || 1;
+    // CSS pixels, but device pixels on Windows.
+    const s = (/Win/.test(navigator.userAgent) && window.devicePixelRatio) || 1;
     // A hidden composer measures zero by zero at the origin.
     return (
       !!r &&

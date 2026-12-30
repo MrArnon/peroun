@@ -56,17 +56,28 @@ export default function SignInCard({
   exited.current = (p) => {
     if (p.id !== tab.current) return;
     tab.current = null;
+    setInTab(false);
     if (p.code === 0) run(onRetry);
     else setError(`Signing in did not finish (exit code ${p.code ?? "unknown"})`);
   };
+  // One terminal sign-in at a time, so its tab's exit 0 is the one that restarts the session.
+  const [inTab, setInTab] = useState(false);
+  const held = inTab ? "Finish the sign-in in its terminal tab first" : null;
   const inTerminal = (call: (m: string) => Promise<TerminalOpened | null>, methodId: string) => {
     exits.current ??= onPtyExit((p) => exited.current(p)).catch(() => () => {});
     setError("");
-    call(methodId).then((t) => {
-      if (!t) return;
-      tab.current = t.ptyId;
-      open(t.ptyId, t.title);
-    }, failed);
+    setInTab(true);
+    call(methodId).then(
+      (t) => {
+        if (!t) return setInTab(false);
+        tab.current = t.ptyId;
+        open(t.ptyId, t.title);
+      },
+      (e) => {
+        setInTab(false);
+        failed(e);
+      },
+    );
   };
   if (account)
     return (
@@ -101,7 +112,10 @@ export default function SignInCard({
               <button
                 type="button"
                 aria-label={`${visibleText(m.name)}: sign in in a terminal`}
-                onClick={() => inTerminal(terminal, m.id)}
+                aria-disabled={held ? true : undefined}
+                aria-description={held ?? undefined}
+                title={held ?? undefined}
+                onClick={() => !held && inTerminal(terminal, m.id)}
               >
                 Sign in in a terminal
               </button>

@@ -1,7 +1,7 @@
 // The hide and show part of the session list and the folders' states; nothing here deletes.
 import { useEffect, useRef, useState } from "react";
 import type { FolderState, SessionRow } from "../api";
-import { folderOf } from "../grouping";
+import { folderOf, OTHER_FOLDERS } from "../grouping";
 import { HIDDEN_SESSIONS_KEY } from "../groupPrefs";
 import { displayName } from "./session-menu/marks";
 import { sessionFoldersState } from "./sessionFoldersApi";
@@ -69,6 +69,7 @@ export default function OtherFolders({
       <button
         type="button"
         className="group-options"
+        aria-description={`Hides every session in ${OTHER_FOLDERS}`}
         onClick={() => {
           refocus = "";
           hideSessions(all.map((s) => s.id));

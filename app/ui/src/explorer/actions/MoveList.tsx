@@ -11,7 +11,8 @@ type Props = {
   // Folders it cannot go to: its own and, for a folder, itself.
   skip: (rel: string) => boolean;
   pick: (rel: string) => void;
-  cancel: () => void;
+  // left: the owner pressed or moved focus elsewhere, which keeps focus there.
+  cancel: (left?: boolean) => void;
 };
 
 export function MoveList(p: Props) {
@@ -19,6 +20,9 @@ export function MoveList(p: Props) {
   const [filter, setFilter] = useState("");
   const [at, setAt] = useState(0);
   const field = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const cancel = useRef(p.cancel);
+  cancel.current = p.cancel;
   const id = useId();
   const asked = useRef(new Set<string>());
   const text = filter.toLowerCase();
@@ -28,6 +32,14 @@ export function MoveList(p: Props) {
   const active = shown[Math.min(at, shown.length - 1)];
 
   useEffect(() => field.current?.focus(), []);
+
+  useEffect(() => {
+    const outside = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) cancel.current(true);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, []);
 
   // One level more, when asked for.
   const open = (rel: string) => {
@@ -44,6 +56,7 @@ export function MoveList(p: Props) {
 
   return (
     <div
+      ref={box}
       role="dialog"
       aria-label={`Move ${p.name} to`}
       aria-modal="true"
@@ -55,6 +68,10 @@ export function MoveList(p: Props) {
         e.preventDefault();
         e.stopPropagation();
         p.cancel();
+      }}
+      onBlur={(e) => {
+        const to = e.relatedTarget as Node | null;
+        if (to && !e.currentTarget.contains(to)) p.cancel(true);
       }}
     >
       <input

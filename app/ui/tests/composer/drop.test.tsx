@@ -64,6 +64,8 @@ const at = (x: number, y: number) => new PhysicalPosition(x, y);
 
 let ratio: PropertyDescriptor | undefined;
 let rectSpy: { mockRestore: () => void } | undefined;
+let agent: { mockReturnValue: (v: string) => unknown; mockRestore: () => void } | undefined;
+const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Fake)";
 
 beforeEach(() => {
   dnd.handlers = [];
@@ -75,6 +77,7 @@ beforeEach(() => {
   vi.mocked(api.attachmentRemove).mockReset().mockResolvedValue(undefined);
   ratio = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
   Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
+  agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(WINDOWS);
   rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
     this: Element,
   ) {
@@ -87,6 +90,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   rectSpy?.mockRestore();
+  agent?.mockRestore();
   if (ratio) Object.defineProperty(window, "devicePixelRatio", ratio);
   else delete (window as { devicePixelRatio?: number }).devicePixelRatio;
 });
@@ -104,6 +108,22 @@ test("drop_inside_the_box_attaches", async () => {
   emit({ type: "drop", paths: PATHS, position: at(600, 300) });
   await waitFor(() => expect(api.attachmentAddPaths).toHaveBeenCalledWith("s-1", PATHS));
   expect(api.attachmentAddPaths).toHaveBeenCalledTimes(1);
+});
+
+test("drop_positions_are_css_pixels_outside_windows", async () => {
+  for (const ua of ["Mozilla/5.0 (Macintosh; Fake)", "Mozilla/5.0 (X11; Linux x86_64; Fake)"]) {
+    agent?.mockReturnValue(ua);
+    const view = await mountOne();
+    emit({ type: "drop", paths: PATHS, position: at(600, 300) });
+    await act(async () => {});
+    expect(api.attachmentAddPaths).not.toHaveBeenCalled();
+    emit({ type: "drop", paths: PATHS, position: at(300, 150) });
+    await waitFor(() => expect(api.attachmentAddPaths).toHaveBeenCalledWith("s-1", PATHS));
+    expect(api.attachmentAddPaths).toHaveBeenCalledTimes(1);
+    view.unmount();
+    vi.mocked(api.attachmentAddPaths).mockClear();
+    dnd.handlers = [];
+  }
 });
 
 test("drop_outside_does_nothing", async () => {
