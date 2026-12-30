@@ -64,3 +64,11 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* Narrower windows leave no room beside a new sign-in tab's first lines, its prompt among them. */
+@media (max-width: 1100px) {
+  .sign-in-guide {
+    top: auto;
+    bottom: var(--space-6);
+  }
+}
