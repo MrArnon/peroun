@@ -79,6 +79,8 @@ const TEXT_NOT_ACCOUNT: &str = "Not an account connection";
 const TEXT_SIGN_OUT: &str = "Its sessions stop working until you sign in again.";
 const TEXT_NO_PROGRAM: &str = "The agent program was not found";
 const TEXT_STARTING: &str = "Peroun is still starting";
+const TEXT_ENDED: &str = "This sign-in has ended";
+const TEXT_NO_BROWSER: &str = "The browser could not be opened";
 const ANOTHER_PROVIDER: &str = "another provider";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -522,6 +524,8 @@ pub fn delete_with(
 struct Active {
     key: String,
     cancel: Arc<AtomicBool>,
+    // The checked sign-in address once the program printed it, for "Open again".
+    address: Option<String>,
 }
 
 fn active() -> MutexGuard<'static, HashMap<String, Active>> {
@@ -556,6 +560,7 @@ fn register(key: &str) -> Result<(String, Arc<AtomicBool>), String> {
         Active {
             key: key.to_string(),
             cancel: Arc::clone(&cancel),
+            address: None,
         },
     );
     Ok((id, cancel))
@@ -574,6 +579,11 @@ pub fn sign_in_cancel(login_id: &str) {
     if let Some(run) = active().get(login_id) {
         run.cancel.store(true, Ordering::SeqCst);
     }
+}
+
+/// The address a sign-in in progress showed, while it runs.
+pub fn sign_in_address(login_id: &str) -> Option<String> {
+    active().get(login_id).and_then(|run| run.address.clone())
 }
 
 /// Runs the program's login for `choice` until its outcome, sending every event with one
@@ -627,6 +637,9 @@ pub(crate) fn sign_in_announced(
     // The ruled versions open the page themselves (through `BROWSER`), so `open_url` stays
     // unused and one sign-in opens one page.
     let outcome = watch_login(deps, choice, start, &cancel, &|url| {
+        if let Some(run) = active().get_mut(&login_id) {
+            run.address = Some(url.clone());
+        }
         emit(event(SignInPhase::Url, Some(url), None, None));
     });
     drop(registered);
@@ -1098,6 +1111,12 @@ pub fn account_sign_in_cancel(login_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn account_sign_in_open(login_id: String) -> Result<(), String> {
+    let url = sign_in_address(&login_id).ok_or(TEXT_ENDED)?;
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|_| TEXT_NO_BROWSER.to_string())
+}
+
+#[tauri::command]
 pub async fn account_sign_in_terminal(
     app: AppHandle,
     connection: String,
@@ -1160,5 +1179,21 @@ mod tests {
             Seen::Address(url) => assert!(url.ends_with("state=fake"), "{url}"),
             _ => panic!("the address after the visit line is shown"),
         }
+    }
+
+    #[test]
+    fn a_running_sign_in_keeps_its_address_until_it_ends() {
+        let (id, _) = register("fake-key-for-open-again").expect("a new run");
+        let registered = Registered(id.clone());
+        assert_eq!(sign_in_address(&id), None);
+        if let Some(run) = active().get_mut(&id) {
+            run.address = Some("https://example.invalid/fake".into());
+        }
+        assert_eq!(
+            sign_in_address(&id).as_deref(),
+            Some("https://example.invalid/fake")
+        );
+        drop(registered);
+        assert_eq!(sign_in_address(&id), None);
     }
 }
