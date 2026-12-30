@@ -149,6 +149,9 @@ fast and stays light. Everything stays on your machine.
 
 ![The model menu open in the message box, light theme](docs/images/model-menu-light.png)
 
+![Two chats beside each other, one with a plan limit nearly used and one with its weekly limit
+reached, the plan limits listed, light theme](docs/images/plan-limits-light.png)
+
 ![A table in the file viewer, filtered by two columns, light theme](docs/images/viewer-light.png)
 
 ![The Changes view with the commit box, the branch menu open, two commits to push and one to
