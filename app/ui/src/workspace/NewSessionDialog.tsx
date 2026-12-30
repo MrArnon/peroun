@@ -10,7 +10,6 @@ import {
   worktreeRule,
 } from "../api";
 import { ALL_MODES, startMode } from "../chat/modes";
-import { profilesDefaultGet } from "../profiles/accountApi";
 import { useFieldText } from "../ui/field";
 import { useModal } from "./useModal";
 
@@ -167,8 +166,8 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
       );
     }
     // The Profile starts on the stored default; one that is gone reads as "Use my settings".
-    const storedDefault = Promise.resolve()
-      .then(profilesDefaultGet)
+    const storedDefault = import("../profiles/accountApi")
+      .then((a) => a.profilesDefaultGet())
       .catch(() => INHERIT.id);
     Promise.all([profilesList(), storedDefault]).then(
       ([p, chosen]) => {

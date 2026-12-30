@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { type Profile, profileDelete, profileSave, profilesList } from "../api";
 import { PlanLimitsSlot } from "../chat/planLimits/PlanLimitsSlot";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
-import { profilesDefaultGet, profilesDefaultSet } from "./accountApi";
 
 const ProfileForm = lazyPart(
   () => import("./ProfileForm").then((m) => m.ProfileForm),
@@ -11,6 +10,9 @@ const ProfileForm = lazyPart(
 whenIdle(() => void ProfileForm.preload());
 
 const AccountSignIn = lazy(() => import("./AccountSignIn"));
+
+// Loaded on use, so the account calls stay out of the chunks that load this panel.
+const accountApi = () => import("./accountApi");
 
 const INHERIT = "inherit";
 const NEW = "\u0000new";
@@ -30,7 +32,9 @@ export function ProfilesPanel({ onChanged }: Props) {
   const reload = useCallback(async () => {
     try {
       // Without the stored default the rows still show, marking "Use my settings".
-      void profilesDefaultGet().then(setDefaultId, () => {});
+      void accountApi()
+        .then((a) => a.profilesDefaultGet())
+        .then(setDefaultId, () => {});
       setProfiles(await profilesList());
     } catch (e) {
       setError(message(e));
@@ -39,8 +43,9 @@ export function ProfilesPanel({ onChanged }: Props) {
 
   const makeDefault = async (id: string) => {
     try {
-      await profilesDefaultSet(id);
-      setDefaultId(await profilesDefaultGet());
+      const a = await accountApi();
+      await a.profilesDefaultSet(id);
+      setDefaultId(await a.profilesDefaultGet());
     } catch (e) {
       setError(message(e));
     }
