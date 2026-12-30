@@ -157,6 +157,22 @@ function refocus(opener: HTMLElement, id: string) {
   setTimeout(() => find()?.focus());
 }
 
+// The hidden row's place goes to the next row, or the one above, or the list's search box.
+function afterHide(opener: HTMLElement) {
+  const nav = opener.closest<HTMLElement>("[data-history]");
+  const rows = [...(nav?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+  const at = rows.indexOf(opener);
+  const next = (rows[at + 1] ?? rows[at - 1])?.dataset.sessionId;
+  const go = () =>
+    (
+      [...(nav?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].find(
+        (el) => next !== undefined && el !== opener && el.dataset.sessionId === next,
+      ) ?? nav?.querySelector<HTMLElement>('input[type="search"]')
+    )?.focus();
+  go();
+  return go;
+}
+
 export default function SessionMenu({ id, x, y, opener, onClose, onRestart }: MenuProps) {
   const [renaming, setRenaming] = useState(false);
   const agents = useContext(AgentsContext);
@@ -211,11 +227,15 @@ export default function SessionMenu({ id, x, y, opener, onClose, onRestart }: Me
               {
                 label: "Hide from the list",
                 run: () => {
+                  onClose();
+                  const go = afterHide(opener);
                   import("../otherFolders").then(
-                    (m) => m.hideSessions([id]),
-                    () => {},
+                    (m) => {
+                      m.hideSessions([id]);
+                      setTimeout(go);
+                    },
+                    () => refocus(opener, id),
                   );
-                  done();
                 },
               },
             ]
