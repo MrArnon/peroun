@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { viewerClose, viewerOpen, viewerOpenDefault } from "../api";
 import { visibleText } from "../changes/visible";
 import { treeBoxes } from "../chat/treeDrop";
@@ -83,7 +83,15 @@ export function ExplorerPanel(props: ExplorerProps) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [hint, setHint] = useState(() => !hintSeen());
-  const [doing, setDoing] = useState<{ act: FileAct; it: Item | null } | null>(null);
+  const [held, setDoing] = useState<{
+    act: FileAct;
+    it: Item | null;
+    folder: string | null;
+  } | null>(null);
+  // An action started in one folder never acts in another.
+  const doing = held?.folder === folder ? held : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: cleared when the folder changes
+  useEffect(() => setDoing(null), [folder]);
   const [mod, setMod] = useState<Actions | null>(actions);
   const [focus, setFocus] = useState<{ rel: string; n: number } | null>(null);
   const mac = currentPlatform() === "mac";
@@ -189,7 +197,7 @@ export function ExplorerPanel(props: ExplorerProps) {
           return;
         }
         if ((act === "file" || act === "folder") && it?.kind === "folder") setOpen(it.rel, true);
-        setDoing({ act, it });
+        setDoing({ act, it, folder });
       },
       (e) => setNotice(messageOf(e)),
     );
@@ -385,6 +393,7 @@ export function ExplorerPanel(props: ExplorerProps) {
       />
       {mod && doing?.act === "move" && doing.it && (
         <mod.MoveList
+          key={folder}
           cwd={folder}
           name={doing.it.name}
           top={baseName(folder)}
@@ -395,7 +404,7 @@ export function ExplorerPanel(props: ExplorerProps) {
             setDoing(null);
             mod.move(ctx(), it.rel, rel);
           }}
-          cancel={() => back(doing.it)}
+          cancel={(left) => (left ? setDoing(null) : back(doing.it))}
         />
       )}
       {menu && (
