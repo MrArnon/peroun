@@ -431,10 +431,11 @@ export function AccountSignIn({
     guides.set(connection, { tab, owner: mine });
     changed(mine);
   };
-  // The tab opens focused; the guide shows beside it.
-  const startTab = (t: Opened) =>
+  // The tab opens focused; the guide shows beside it. A tab it replaces goes.
+  const startTab = (t: Opened, old?: string) =>
     void titled(t).then((tab) => {
       opener.open(tab.ptyId, tab.title);
+      if (old) opener.close?.(old);
       setBusy(connection, tab, mine);
       if (alive.current) showGuide(tab);
     });
@@ -468,7 +469,7 @@ export function AccountSignIn({
       .catch(() => {})
       .then(() => accountSignInTerminal(connection, choiceId))
       .then(
-        (t) => startTab({ ...t, login: t.login !== false, choiceId }),
+        (t) => startTab({ ...t, login: t.login !== false, choiceId }, ptyId),
         (e) => setNote(text(e)),
       );
   };

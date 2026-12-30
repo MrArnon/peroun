@@ -357,6 +357,11 @@ export function Workspace() {
     focus(ptyId: string) {
       dispatch({ type: "activate", tabId: `pty:${ptyId}` });
     },
+    close(ptyId: string) {
+      releaseTerminal(ptyId);
+      ptyClose(ptyId).catch(() => {});
+      dispatch({ type: "removeTab", tabId: `pty:${ptyId}` });
+    },
   }).current;
   const openCommandTerminal = opener.open;
 
