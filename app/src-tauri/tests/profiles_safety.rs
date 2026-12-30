@@ -69,13 +69,19 @@ fn gateway_url_must_be_https_or_loopback() {
     s.save(p, None).unwrap();
 }
 
-#[cfg(unix)]
 #[test]
 fn helper_path_with_shell_characters_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let s = store(dir.path());
     s.save(gateway("g1"), Some("k".into())).unwrap();
-    for name in ["a$(x)", "a`x`", "a\"b"] {
+    let mut names = vec!["a$(x)", "a`x`"];
+    // Windows names cannot hold a double quote; cmd.exe acts on these others.
+    if cfg!(unix) {
+        names.push("a\"b");
+    } else {
+        names.extend(["a%b", "a!b", "a^b", "a&b"]);
+    }
+    for name in names {
         let sub = dir.path().join(name);
         fs::create_dir(&sub).unwrap();
         let h = helper(&sub);
