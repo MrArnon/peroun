@@ -96,3 +96,13 @@ UI, `app/ui/tests/p10-sign-in/`: `settings_shows_each_agent_s_state`,
 - The start card's terminal call lives in the card (spec, Amendments from P10-S1, P1): the chat
   view passes only its session key as `session`. The card opens the returned tab through
   `TerminalOpener`'s `open(ptyId, title)` and shows a failed call itself.
+
+## Record
+
+- Budgets by the gate's measure (`xtask::budget`'s encoder): `AgentSettings` 4,160 B of 6 KiB,
+  `SignInCard` 1,171 B of 3 KiB, `agentsApi` (now its own chunk, the card loads it on a terminal
+  call) 348 B of 1 KiB. The first chunk goes from 167,494 B to 167,621 B (127 B: `authSeen.ts`'s
+  record 45 B, the lazy parts' imports from the first chunk 82 B), against lane G's 0 B allowance.
+- The card offers "Sign in in a terminal" only when it can run it (`onSignInTerminal` or
+  `session` given); without either it keeps 1.0.0's line. A terminal button is named by its
+  method ("<method>: sign in in a terminal"), so several terminal methods stay apart.
