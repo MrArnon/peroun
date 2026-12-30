@@ -392,6 +392,24 @@ fn create_needs_a_known_folder() {
 }
 
 #[test]
+fn a_folder_never_moves_into_itself_and_drive_paths_are_refused() {
+    const INTO_ITSELF: &str = "A folder cannot move into itself";
+    const NOT_HERE: &str = "Peroun cannot change this path here";
+    let w = World::new();
+    let beta = file(&w.k.join("lib").join("sub").join("beta.ts"), "fake beta\n");
+
+    for to in ["lib/sub/lib", "lib/lib"] {
+        assert_eq!(refused(w.rename("lib", to), to), INTO_ITSELF);
+    }
+    for rel in ["C:/fake", "c:fake", "lib\\sub"] {
+        assert_eq!(refused(w.create(rel, "x.ts", NewKind::File), rel), NOT_HERE);
+        assert_eq!(refused(w.rename("lib/sub/beta.ts", rel), rel), NOT_HERE);
+    }
+    assert_eq!(read(&beta), "fake beta\n");
+    w.nothing_asked_or_trashed("refused moves");
+}
+
+#[test]
 fn paths_must_stay_inside() {
     let w = World::new();
     let outside = w.base.join("outside");
