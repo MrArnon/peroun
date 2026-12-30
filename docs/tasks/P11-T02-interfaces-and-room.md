@@ -2,10 +2,10 @@
 id: P11-T02
 title: "Interfaces and room"
 plan: plan-11-release-1-1-1
-status: todo
+status: done
 depends_on: [P11-S1]
-test_commit: null
-feat_commit: null
+test_commit: 0e6400cf48beee5e03e05f8012e097506656df8a
+feat_commit: c54dd1e9095df7300d3d7a348f65b8f301dc3f65
 ---
 
 # P11-T02: Interfaces and room

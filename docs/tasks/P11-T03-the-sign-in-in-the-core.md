@@ -2,10 +2,10 @@
 id: P11-T03
 title: "The sign-in in the core"
 plan: plan-11-release-1-1-1
-status: todo
+status: done
 depends_on: [P11-T02]
-test_commit: null
-feat_commit: null
+test_commit: b64679e3521cb44f1b2e79ba27de2319aee6469b
+feat_commit: 6cbdcfabd8946c47c65c407da71be8e9497cb741
 ---
 
 # P11-T03: The sign-in in the core

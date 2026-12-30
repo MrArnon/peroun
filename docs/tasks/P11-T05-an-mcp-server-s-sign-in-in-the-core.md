@@ -2,10 +2,10 @@
 id: P11-T05
 title: "An MCP server's sign-in in the core"
 plan: plan-11-release-1-1-1
-status: todo
+status: done
 depends_on: [P11-T02]
-test_commit: null
-feat_commit: null
+test_commit: 10561e7b5acfdae12c47bbf1b97d3e0583d8d5e4
+feat_commit: eb97f8adde51bf9ef77573bba2d92516545f7f15
 ---
 
 # P11-T05: An MCP server's sign-in in the core

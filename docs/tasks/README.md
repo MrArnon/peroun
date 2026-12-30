@@ -56,15 +56,15 @@ files, not the table.
 | [P10-T28](P10-T28-plan-limits-in-the-chat-view-and-connections.md) | Plan limits in the chat view and Connections | plan-10-release-1-1 | done | P10-T27 |
 | [P10-T20](P10-T20-after-1-1.md) | After 1.1.0 | plan-10b-after-1-1 | planned | P10-T19 |
 | [P11-S1](P11-S1-release-1-1-1-probe.md) | Release 1.1.1 probe | plan-11-release-1-1-1 | done | P10-T19 |
-| [P11-T01](P11-T01-release-1-1-1.md) | Release 1.1.1 (Plan 11) | plan-11-release-1-1-1 | todo | P11-T09 |
-| [P11-T02](P11-T02-interfaces-and-room.md) | Interfaces and room | plan-11-release-1-1-1 | todo | P11-S1 |
-| [P11-T03](P11-T03-the-sign-in-in-the-core.md) | The sign-in in the core | plan-11-release-1-1-1 | todo | P11-T02 |
-| [P11-T04](P11-T04-the-sign-in-in-the-page.md) | The sign-in in the page | plan-11-release-1-1-1 | todo | P11-T02 |
-| [P11-T05](P11-T05-an-mcp-server-s-sign-in-in-the-core.md) | An MCP server's sign-in in the core | plan-11-release-1-1-1 | todo | P11-T02 |
-| [P11-T06](P11-T06-sign-in-from-the-problem-list-and-a-current-list.md) | Sign in from the problem list, and a current list | plan-11-release-1-1-1 | todo | P11-T05 |
-| [P11-T07](P11-T07-other-folders-back-and-a-calm-first-start.md) | Other folders back in one step, and a calm first start | plan-11-release-1-1-1 | todo | P11-T02 |
-| [P11-T08](P11-T08-hiding-activity-bar-buttons.md) | Hiding activity bar buttons | plan-11-release-1-1-1 | todo | P11-T02 |
-| [P11-T09](P11-T09-verification-and-1-1-1.md) | Verification and 1.1.1 | plan-11-release-1-1-1 | todo | P11-T03, P11-T04, P11-T06, P11-T07, P11-T08 |
+| [P11-T01](P11-T01-release-1-1-1.md) | Release 1.1.1 (Plan 11) | plan-11-release-1-1-1 | done | P11-T09 |
+| [P11-T02](P11-T02-interfaces-and-room.md) | Interfaces and room | plan-11-release-1-1-1 | done | P11-S1 |
+| [P11-T03](P11-T03-the-sign-in-in-the-core.md) | The sign-in in the core | plan-11-release-1-1-1 | done | P11-T02 |
+| [P11-T04](P11-T04-the-sign-in-in-the-page.md) | The sign-in in the page | plan-11-release-1-1-1 | done | P11-T02 |
+| [P11-T05](P11-T05-an-mcp-server-s-sign-in-in-the-core.md) | An MCP server's sign-in in the core | plan-11-release-1-1-1 | done | P11-T02 |
+| [P11-T06](P11-T06-sign-in-from-the-problem-list-and-a-current-list.md) | Sign in from the problem list, and a current list | plan-11-release-1-1-1 | done | P11-T05 |
+| [P11-T07](P11-T07-other-folders-back-and-a-calm-first-start.md) | Other folders back in one step, and a calm first start | plan-11-release-1-1-1 | done | P11-T02 |
+| [P11-T08](P11-T08-hiding-activity-bar-buttons.md) | Hiding activity bar buttons | plan-11-release-1-1-1 | done | P11-T02 |
+| [P11-T09](P11-T09-verification-and-1-1-1.md) | Verification and 1.1.1 | plan-11-release-1-1-1 | done | P11-T03, P11-T04, P11-T06, P11-T07, P11-T08 |
 | [P11-T10](P11-T10-account-connections-for-other-agents.md) | Account connections for other agents | plan-12-account-connections | planned | P11-T09 |
 | [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | done | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
@@ -300,5 +300,5 @@ files, not the table.
 - Plan 8: 28/29 done
 - Plan 9: 17/18 done
 - Plan 10: 29/30 done
-- Plan 11: 1/11 done
+- Plan 11: 10/11 done
 <!-- progress:end -->

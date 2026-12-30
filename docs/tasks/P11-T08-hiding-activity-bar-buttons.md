@@ -2,10 +2,10 @@
 id: P11-T08
 title: "Hiding activity bar buttons"
 plan: plan-11-release-1-1-1
-status: todo
+status: done
 depends_on: [P11-T02]
-test_commit: null
-feat_commit: null
+test_commit: 0e229bdb601e1657de24100d3dc0dd985b35b734
+feat_commit: afc6d02c353dca0592c29d26cb816715e9822c9b
 ---
 
 # P11-T08: Hiding activity bar buttons

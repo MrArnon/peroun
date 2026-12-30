@@ -2,10 +2,10 @@
 id: P11-T06
 title: "Sign in from the problem list, and a current list"
 plan: plan-11-release-1-1-1
-status: todo
+status: done
 depends_on: [P11-T05]
-test_commit: null
-feat_commit: null
+test_commit: 97125445c285ab2e4637e2474f0dc6e5643f74a3
+feat_commit: 9241519cde1604742bb9bc23684ad267a7649d9f
 ---
 
 # P11-T06: Sign in from the problem list, and a current list

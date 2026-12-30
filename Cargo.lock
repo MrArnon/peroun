@@ -3099,7 +3099,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "peroun"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3140,7 +3140,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-agents"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "dunce",
  "peroun-cli",
@@ -3152,7 +3152,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-cli"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "nix 0.30.1",
  "peroun-paths",
@@ -3163,7 +3163,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-config"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "peroun-cli",
  "peroun-paths",
@@ -3175,7 +3175,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-docs"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "base64 0.22.1",
  "quick-xml",
@@ -3187,7 +3187,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-edit"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "libc",
  "nix 0.30.1",
@@ -3200,7 +3200,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-git"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "nix 0.32.0",
  "process-wrap",
@@ -3212,7 +3212,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-index"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "anyhow",
  "nix 0.30.1",
@@ -3226,7 +3226,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-lsp"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "nix 0.32.0",
  "peroun-paths",
@@ -3239,14 +3239,14 @@ dependencies = [
 
 [[package]]
 name = "peroun-notify"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "peroun-paths"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "nix 0.30.1",
  "tempfile",
@@ -3254,7 +3254,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-pty"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "nix 0.30.1",
  "peroun-paths",
@@ -3265,7 +3265,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-reader"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "base64 0.22.1",
  "cap",
@@ -3278,7 +3278,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-reader-protocol"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "base64 0.22.1",
  "peroun-tables",
@@ -3288,7 +3288,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-secrets"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "keyring",
  "serde",
@@ -3298,7 +3298,7 @@ dependencies = [
 
 [[package]]
 name = "peroun-tables"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "bytes",
  "calamine",
@@ -3319,14 +3319,14 @@ dependencies = [
 
 [[package]]
 name = "peroun-test-tools"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "peroun-winproc"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "png",
  "serde",

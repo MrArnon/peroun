@@ -7,6 +7,43 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-30
+
+### Added
+
+- Hide activity bar buttons from a right-click checklist; Settings always stays, and Plugins
+  and MCP shows while it has a problem.
+
+### Changed
+
+- Signing in to an account closes on its own once you approve it in the browser; "Open the page
+  again" starts a fresh sign-in page.
+- When the sign-in page shows a code, paste it into the sign-in panel; the panel checks its shape
+  and sends it only when you press Enter.
+- A sign-in that moves to a terminal tab now shows a guide beside it with each step, the printed
+  address and a field for the code.
+- While a connection signs in, each of its rows and cards reads "Signing in…" instead of starting
+  a second sign-in.
+- Account connection kinds now say they sign in to the default agent, and saving one starts
+  nothing.
+
+### Fixed
+
+- A new machine with no sessions yet shows its empty start, not "projects directory not
+  found" in the status bar.
+- An MCP server that needs a sign-in offers "Sign in" in the problem list instead of a
+  "Reconnect" that could not work, and "Sign in through the agent" when its login ends without one.
+- The problem list clears after a sign-in made anywhere: Peroun reconnects such servers on
+  "Check now", when its window gets the focus and every two minutes for a while, and "Not checked
+  yet" no longer shows under problem rows.
+- After "Hide all" on Other folders, "Show all" under the session list and "Show" in Settings
+  bring the whole group back in one step.
+- Signing in to the default agent works on any version that offers its sign-in commands, and
+  ends on its own once the agent reports it is signed in, also when it was signed in elsewhere.
+- A second "Sign in…" for the same connection follows the sign-in already waiting instead of
+  starting another one.
+- A new account connection reads "Not signed in" without starting the agent.
+
 ## [1.1.0] - 2026-12-30
 
 ### Added

@@ -2,10 +2,10 @@
 id: P11-T07
 title: "Other folders back in one step, and a calm first start"
 plan: plan-11-release-1-1-1
-status: todo
+status: done
 depends_on: [P11-T02]
-test_commit: null
-feat_commit: null
+test_commit: ac662505bc7349d502ba00497179fb97459016bd
+feat_commit: 1283cf3cbb13d4c1dc8ccd9d7014e21857d4b3aa
 ---
 
 # P11-T07: Other folders back in one step, and a calm first start
