@@ -520,6 +520,44 @@ fn a_connection_no_sign_out_can_run_for_is_deleted_after_two_questions() {
     );
 }
 
+struct BrokenTrash;
+
+impl Trash for BrokenTrash {
+    fn delete(&self, _path: &Path) -> Result<(), FileError> {
+        Err(FileError::Io)
+    }
+}
+
+#[test]
+fn only_an_account_is_deleted_and_a_failed_trash_keeps_it() {
+    const NOT_ACCOUNT: &str = "Not an account connection";
+    let lab = Lab::new();
+    let (store, folder) = saved_account(&lab, "acct-fake-1");
+    lab.sign_in(&folder);
+    store.save(gateway("gw-fake-1"), None).unwrap();
+    let yes = RecordingConsent::answering(true);
+    let why = "the agent program was not found";
+
+    assert_eq!(
+        run_env_with(&store, "gw-fake-1", &lab.owner_env()),
+        Err(NOT_ACCOUNT.to_string())
+    );
+    assert_eq!(
+        delete_unsigned_with(&store, "gw-fake-1", why, &yes, &BrokenTrash),
+        Err(NOT_ACCOUNT.to_string())
+    );
+    assert!(yes.asked().is_empty(), "{:?}", yes.asked());
+    assert!(listed(&store, "gw-fake-1"));
+
+    assert_eq!(
+        delete_unsigned_with(&store, "acct-fake-1", why, &yes, &BrokenTrash),
+        Err("Could not move the folder of Fake account to the Trash".to_string())
+    );
+    assert_eq!(yes.asked().len(), 2);
+    assert!(folder.join(".credentials.json").is_file());
+    assert!(listed(&store, "acct-fake-1"));
+}
+
 #[cfg(unix)]
 #[test]
 fn a_refused_folder_link_goes_to_the_trash_as_the_link() {
