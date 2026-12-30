@@ -179,6 +179,50 @@ helper's temporary home, a recording opener and an injected clock:
 
 These and 1.1.0's two account test files run on the hosted macOS, Windows and Linux runners.
 
+## Amendments from P11-S1
+
+The spec's Amendments from P11-S1 hold over this file where they differ (record
+`docs/spikes/s15-release-1-1-1-probe.md`; the fake program's lines and timings in
+`fixtures/release-1-1-1/account/`):
+
+- **P1.** The help words: `auth --help` exits 0, its first line matches `^Usage: \S+ auth\b`,
+  its `Commands:` lines `^\s+login\b`, `^\s+status\b`, `^\s+logout\b`; `auth login --help`,
+  first line `^Usage: \S+ auth login\b`, offers each of `--claudeai`, `--console`, `--sso` that
+  starts a line. The help runs with its input closed. `the_help_decides_the_route` uses
+  `account/help-2.1.358.txt` … `help-2.1.352.txt`; `account/help-no-auth.txt` gives no route.
+- **P2.** `ACCOUNT_HELP_MS` 21,000 ms in `the_help_limit_holds_at_n_and_n_plus_one`.
+- **P3.** The paste prompt: a settled unfinished line, escape sequences removed, ending with
+  `Paste code here if prompted >` after its trailing white space is trimmed; the tab's address is
+  read with OSC 8 and colour codes removed (`account/login-pty.txt`).
+- **P4.** The hidden run stays in pipes with its input an open pipe; no pty.
+- **P5.** Item 3: one sign-in per connection and the status ending it, on both routes.
+  `account_sign_in` with a waiting run for the connection answers that run's `loginId`;
+  `account_sign_in_terminal` with a live sign-in tab for the connection answers that tab's
+  `TerminalOpened`; the tab route cancels a waiting hidden run of the connection first. When the
+  tab state is read (`account_sign_in_tab_state`, which the guide reads every
+  `ACCOUNT_STATUS_POLL_MS`) and the status (`status_during_with`) reads `signedIn` while the tab's
+  tail still ends at the paste prompt, the core writes Ctrl+C (`\u{3}`) into that tab once. A
+  line beginning `Couldn't log in:` is `failed` with that line for a run, and the tab state's
+  `refused` after a code, its end otherwise. New tests: `a_second_sign_in_gets_the_waiting_one`,
+  `a_second_terminal_sign_in_gets_the_live_tab`, `signed_in_elsewhere_ends_the_waiting_run`,
+  `signed_in_elsewhere_ends_the_waiting_tab` (Ctrl+C once, never off the prompt),
+  `a_could_not_log_in_line_fails_the_run`, `an_unlisted_version_reads_its_status` (a `--version`
+  that never answers changes nothing).
+- **P6.** No binding: `check_code` is the shape check alone (8 to 512 printable ASCII after
+  trimming, exactly one `#` with a character on each side); "Peroun has not seen this sign-in's
+  address" and "This code belongs to another sign-in page." go, with their tests; the tests at 7,
+  8, 512 and 513 characters and a non-ASCII character stay, and `a_code_without_its_hash_is_refused`
+  joins them.
+- **P7.** After a code: `codeRefused` on a line beginning `Couldn't log in:` or an exit other than
+  0 (a new prompt too, as before); "Finishing sign-in…" in a pty is the agent's progress (A36), a
+  finished line (`account/code-refused.txt`).
+- **P8.** `noBrowser` is never sent; the test that pins it stays.
+- **P9.** The kind: `authMethod` `api_key` → key; `claude.ai` with `subscriptionType`
+  `enterprise` → organization; `claude.ai` otherwise → subscription; else none
+  (`account/status-*.json`). `status_kind_from_its_fields` covers each.
+- **P10.** The empty-folder rule as A16; a status run in an empty folder writes `.claude.json`,
+  which `the_help_runs_as_the_owner` and the row's ask both keep from happening.
+
 ## Steps
 
 - [ ] Test author (blind): the tests above; they fail; `test(P11-T03)` (deleting `stubs_11_a.rs`).

@@ -152,6 +152,15 @@ Review Focus; one wave of fixes; a re-review of what changed.
 
 The demo scene keys and the cross-lane tests; the rest is the checklist.
 
+## Amendments from P11-S1
+
+The spec's Amendments from P11-S1 hold over this file where they differ:
+
+- **P5, P12, P13.** P2-T16's "Release 1.1.1" list is written (P11-S1): it carries the two logins
+  at once, the save that waits on a system prompt, Paste in each webview, and a reconnect that
+  must open no page. The headless round adds: a second "Sign in…" while one waits shows the first;
+  the guide closes when the status reads signed in.
+
 ## Steps
 
 - [ ] Gates; bundle and binary tables.

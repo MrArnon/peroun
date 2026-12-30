@@ -355,6 +355,25 @@ tests P11-S1's E3 ruling names for item 3's cause on both routes.
   `main`, the tap, the bucket, the README's links and `release/1.1.0` left as they are. Report to
   the owner.
 
+## Amendments from P11-S1
+
+The spec's Amendments from P11-S1 (P1 to P15; record `docs/spikes/s15-release-1-1-1-probe.md`)
+hold over this plan where they differ:
+
+- **Room (P14):** M1 measures 169,600 B at `5eec7046`; the reserve is 3,610 B. Lane E's 300 B
+  holds only with P11-T08's two named trims (284 B measured).
+- **Item 3 (P5):** the cause is two logins waiting at once; the fix is one sign-in per connection
+  in the core and the status ending a waiting run or tab (P11-T03), and the guide closing on it
+  (P11-T04). No change to `pty.rs` or `crates/**`.
+- **Fail-closed defaults replaced (P6, P12):** no binding of the code (A33, A41 replaced: the
+  shape check with one `#`, Paste fills and Enter sends); automatic reconnects on (A39 replaced).
+  **Kept (P8):** no no-browser words, so A35's default stands.
+- **MCP (P11):** a plugin's server signs in through the agent (`/mcp`); `mcp login` for
+  configured servers.
+- **Limits (P2):** `ACCOUNT_HELP_MS` 21,000 ms.
+- Review Focus 7 reads: automatic reconnects are on, since P11-S1 E8 saw no opener on a reconnect;
+  `automatic_reconnects_are_off_by_default` runs with the switch set off.
+
 ## Deferred
 
 [P11-T10](../tasks/P11-T10-account-connections-for-other-agents.md) (planned, 1.2.0): account

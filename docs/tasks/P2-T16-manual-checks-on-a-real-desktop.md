@@ -708,3 +708,39 @@ Linux:
 Last, once:
 
 - [ ] About Peroun shows 1.1.0, and the release badge reads 1.1.0 once merged.
+
+Release 1.1.1 (1.1.1): one list for everything since 1.1.0, from P11-S1
+(`docs/spikes/s15-release-1-1-1-probe.md`, E3, E8, E9) and the lanes' reports. In a release build
+on macOS, Windows and Linux unless a row names one system, with the owner's own default agent and
+sign-ins; read-only rows first; every change is undone before the next system, and "About Peroun
+shows 1.1.1" ends the list once.
+
+On every system:
+
+- [ ] "Use my settings" reads "Signed in" or "Not signed in" (never "Unknown") with the installed
+  agent, also on the first launch after the agent updated itself.
+- [ ] A real sign-in of the default agent from Settings: the browser's page says it is done, and
+  Peroun's dialog closes on its own and the row reads "Signed in" with its kind.
+- [ ] The code path with a real code: open "The page shows a code instead?", open the printed
+  address, approve, press the page's Copy, then Paste in Peroun: the sign-in finishes; Paste in
+  each system's webview either reads the clipboard or puts the focus in the field with its line.
+- [ ] A second "Sign in…" (Settings and a session's card) while one waits shows the first, and no
+  second page opens; "Start again" opens a new page and the old one no longer works.
+- [ ] The terminal route: the guide shows beside the sign-in tab, quotes the agent's lines, names
+  the printed address; a code pasted through the guide signs in; signing in elsewhere (Settings'
+  own sign-in) closes the guide and ends the tab's waiting login.
+- [ ] An MCP server's "Sign in" from its problem row: the agent's own login opens in a tab, and
+  once it ends the row clears in every open session; a plugin's server opens the agent with the
+  `/mcp` hint; a reconnect on focus never opens a browser page.
+- [ ] The activity bar's right click and Shift+F10 open the checklist; a choice survives a restart
+  and follows another window.
+
+macOS:
+
+- [ ] A sign-in whose save to the keychain waits on a system question (a locked keychain, or the
+  question after the agent updated itself): write down what the dialog and the terminal show, and
+  whether Peroun's dialog says the agent's "Couldn't log in:" line when it gives up.
+
+Last, once:
+
+- [ ] About Peroun shows 1.1.1, and the release badge reads 1.1.1 once merged.

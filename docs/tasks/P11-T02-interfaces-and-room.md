@@ -142,6 +142,20 @@ export function setActivityHidden(views: readonly View[]): boolean;
 - **Room.** The first chunk by the gate's encoder before and after this task, and the room left
   under 173,610 B after the allowances (written here when done).
 
+## Amendments from P11-S1
+
+The spec's Amendments from P11-S1 (record `docs/spikes/s15-release-1-1-1-probe.md`, fixtures
+`fixtures/release-1-1-1/`) hold over this file where they differ:
+
+- **P2.** `ACCOUNT_HELP_MS` is `21_000`; `release_1_1_1_limits_match_the_spec` pins it.
+- **P6.** `ACCOUNT_CODE_MIN` and `ACCOUNT_CODE_MAX` stay; the stub `check_code` keeps refusing
+  every code; no state argument is needed for a binding (the lane may keep the parameter unused).
+- **P12.** `AUTO_AUTH_RECONNECT` is `true` in `mcpRecheck.ts`'s stub as in lane D's real module;
+  the limits test pins it.
+- **P14.** The room: 169,600 B at `5eec7046` by the gate's encoder, so the reserve after the 400 B
+  of allowances is 3,610 B; P11-T02's own parts measured −13 B (name churn only). Record the
+  figure after this task here as before.
+
 ## Steps
 
 - [ ] Types, constants, commands, stubs, the checkbox kind, the stub modules, budgets; measure the

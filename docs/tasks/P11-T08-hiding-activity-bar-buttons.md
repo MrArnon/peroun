@@ -71,6 +71,17 @@ UI tests, `app/ui/tests/p11-activity/`, rendering `ActivityBar` alone and throug
 - `a_hidden_view_stays_open`.
 - `the_menu_is_lazy`: `ActivityBar` imports `activityMenu` only through `lazy()`.
 
+## Amendments from P11-S1
+
+The spec's Amendments from P11-S1 hold over this file where they differ:
+
+- **P14.** A direct prototype costs 410 B of the first chunk (the read 185 B, the wires 225 B), over
+  lane E's 300 B; with two trims it costs 284 B: `activityPrefs.ts` reads its list through
+  `groupPrefs.ts`' `useGroupList(ACTIVITY_HIDDEN_KEY)` (the same parse, cache and `storage`
+  event) and applies A24's filters to the list it answers; and the bar has one `onKeyDown` for
+  Shift+F10 and the context menu key, reading the focused button from the event, instead of one
+  per button. Take both trims first; the allowance stays 300 B.
+
 ## Steps
 
 - [ ] Test author (blind): the tests above; they fail; `test(P11-T08)` (deleting `lane-e.test.ts`).

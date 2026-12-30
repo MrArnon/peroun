@@ -55,7 +55,7 @@ files, not the table.
 | [P10-T27](P10-T27-plan-limits-from-the-agent-s-reports.md) | Plan limits from the agent's reports | plan-10-release-1-1 | done | P10-T26 |
 | [P10-T28](P10-T28-plan-limits-in-the-chat-view-and-connections.md) | Plan limits in the chat view and Connections | plan-10-release-1-1 | done | P10-T27 |
 | [P10-T20](P10-T20-after-1-1.md) | After 1.1.0 | plan-10b-after-1-1 | planned | P10-T19 |
-| [P11-S1](P11-S1-release-1-1-1-probe.md) | Release 1.1.1 probe | plan-11-release-1-1-1 | todo | P10-T19 |
+| [P11-S1](P11-S1-release-1-1-1-probe.md) | Release 1.1.1 probe | plan-11-release-1-1-1 | done | P10-T19 |
 | [P11-T01](P11-T01-release-1-1-1.md) | Release 1.1.1 (Plan 11) | plan-11-release-1-1-1 | todo | P11-T09 |
 | [P11-T02](P11-T02-interfaces-and-room.md) | Interfaces and room | plan-11-release-1-1-1 | todo | P11-S1 |
 | [P11-T03](P11-T03-the-sign-in-in-the-core.md) | The sign-in in the core | plan-11-release-1-1-1 | todo | P11-T02 |
@@ -300,5 +300,5 @@ files, not the table.
 - Plan 8: 28/29 done
 - Plan 9: 17/18 done
 - Plan 10: 29/30 done
-- Plan 11: 0/11 done
+- Plan 11: 1/11 done
 <!-- progress:end -->

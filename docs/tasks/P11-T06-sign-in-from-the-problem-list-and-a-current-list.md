@@ -89,6 +89,17 @@ With `setAutoAuthReconnect(true)`:
 - `the_tick_stops_after_five_tries`, `only_the_focused_window_ticks`, `one_spacing_across_causes`
   (a focus 10 s after a periodic reconnect reconnects nothing).
 
+## Amendments from P11-S1
+
+The spec's Amendments from P11-S1 hold over this file where they differ:
+
+- **P12.** `AUTO_AUTH_RECONNECT` is `true`: P11-S1 E8 saw no opener on a reconnect of a server
+  that still needs a sign-in (no `BROWSER`, `open`, `xdg-open` or `wslview` call), and a session
+  connects only after a reconnect. The tests "With `setAutoAuthReconnect(true)`" are the default
+  ones; the tests "With the default" run with `setAutoAuthReconnect(false)` and keep "Signed in
+  elsewhere? Press Check now." for that setting.
+- **P11.** "Sign in" on a plugin's server opens the agent's route (`via: "agent"`) with its hint.
+
 ## Steps
 
 - [ ] Test author (blind): the tests above; they fail; `test(P11-T06)`.

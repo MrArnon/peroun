@@ -68,6 +68,18 @@ Rust, `app/src-tauri/tests/mcp_sign_in.rs`, with the fake `Runner` answering E7'
   `login`.
 - `the_help_is_asked_once`: two sign-ins, one help run; a new modification time asks again.
 
+## Amendments from P11-S1
+
+The spec's Amendments from P11-S1 hold over this file where they differ (`fixtures/release-1-1-1/
+mcp/`):
+
+- **P11.** `mcp login` exists in every version probed (`mcp --help` lists `login [options]
+  <name>`), refuses pipes, and refuses every form of a plugin's server name and a stdio server.
+  So: `via: Login` for a configured name whose help lists `login` and that does not begin
+  `plugin:`; `via: Agent` for a name beginning `plugin:` and wherever the help lacks it. The tab
+  stays a pty, as 1.1.0. `Name::parse` needs no widening (A14). Tests: `a_plugin_server_goes_to_the_agent`,
+  `a_configured_server_runs_the_login`, `a_help_without_login_goes_to_the_agent`.
+
 ## Steps
 
 - [ ] Test author (blind): the tests above; they fail; `test(P11-T05)` (deleting `stubs_11_c.rs`).

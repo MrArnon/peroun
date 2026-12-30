@@ -2,10 +2,10 @@
 id: P11-S1
 title: "Release 1.1.1 probe"
 plan: plan-11-release-1-1-1
-status: todo
+status: done
 depends_on: [P10-T19]
-test_commit: null
-feat_commit: null
+test_commit: 4e732d71b48d6acd51b96df26687482da1ac41aa
+feat_commit: b43ddd66a7051daa25077a2ab090000c6e919d1d
 ---
 
 # P11-S1: Release 1.1.1 probe
@@ -226,11 +226,21 @@ hand-back lines (E3), the help's durations (E5), the budgets (M1, M2).
 
 ## Steps
 
-- [ ] The names-only evidence check of the owner's agent folder; M1, M2.
-- [ ] E1 to E9 under Rules 1 to 5; the fixtures with their README.
-- [ ] The record `docs/spikes/s15-release-1-1-1-probe.md` (isolation, versions, measurements,
+- [x] The names-only evidence check of the owner's agent folder; M1, M2.
+- [x] E1 to E9 under Rules 1 to 5; the fixtures with their README.
+- [x] The record `docs/spikes/s15-release-1-1-1-probe.md` (isolation, versions, measurements,
   experiments, rulings) and the evidence check again.
-- [ ] The rulings applied to the spec, the plan and the task files; P2-T16's list.
-- [ ] `cargo xtask tasks`, `cargo xtask check --fast`; commit
+- [x] The rulings applied to the spec, the plan and the task files; P2-T16's list.
+- [x] `cargo xtask tasks`, `cargo xtask check --fast`; commit
   `docs(P11-S1): record the 1.1.1 probe and apply its rulings` and `test(P11-S1): the probe's
   fixtures` (fixtures only).
+
+## Record
+
+Done on 2026-12-30: the fixtures (`test(P11-S1)`, `4e732d71`), the record
+`docs/spikes/s15-release-1-1-1-probe.md` (`docs(P11-S1)`, `b43ddd66`), the merge of
+`lane/p11-design` at `992b0654`, and the rulings P1 to P15 in the spec's "Amendments from
+P11-S1", the plan and the task files P11-T02 to P11-T06, P11-T08, P11-T09 and P2-T16
+(`docs(P11-S1): amendments`). The rulings are named "P" so that they do not read as this task's
+own id. Four versions ran (P15); the deviations from the Rules are listed in the record's
+Isolation.

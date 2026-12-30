@@ -129,6 +129,24 @@ as the 1.1.0 account tests next to them do; elements by role and accessible name
   nor any rendered text holds the code.
 - `the_guide_is_lazy`: `AccountSignIn` imports `SignInGuide` only through `lazy()`.
 
+## Amendments from P11-S1
+
+The spec's Amendments from P11-S1 hold over this file where they differ:
+
+- **P3.** The guide quotes the agent's "If the browser didn't open, visit:" and its paste prompt,
+  "Paste code here if prompted >", as every version probed prints them.
+- **P5.** `the_guide_closes_when_signed_in_elsewhere` (the tab state's status reads `signedIn`:
+  the guide closes, the row reads "Signed in") and `a_second_sign_in_shows_the_first` (a second
+  "Sign in…" for a connection with a sign-in in progress shows that one, A22).
+- **P6.** No binding: Paste only fills the field and Enter sends it (`paste_fills_only_without_a_binding`
+  is the rule, `paste_reads_the_clipboard_and_sends` becomes `paste_reads_the_clipboard_into_the_field`);
+  the page's shape check adds exactly one `#` with a character on each side; the texts "This code
+  belongs to another sign-in page." and "Peroun has not seen this sign-in's address…" and their
+  "Finish in a terminal instead" go.
+- **P8.** The code part stays folded until the owner opens it; no `noBrowser` arrives.
+- **P13.** Headless Chromium reads the clipboard with the permission granted and refuses without;
+  headless WebKit refuses: `a_refused_clipboard_focuses_the_field` is WebKit's path.
+
 ## Steps
 
 - [ ] Test author (blind): the tests above; they fail; `test(P11-T04)` (deleting `lane-b.test.ts`).
