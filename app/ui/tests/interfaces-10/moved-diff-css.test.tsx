@@ -42,6 +42,9 @@ const taskCommits = (): { test: string | null; feat: string | null } => {
 // Before: the tree of the commit that added this file (or the recorded test commit). After: the
 // recorded feature commit, else the working tree.
 const trees = (): { before: Tree; after: Tree } | { gone: string } => {
+  if (gitText(["rev-parse", "--is-shallow-repository"]) === "true") {
+    return { gone: "a shallow clone has no history" };
+  }
   const { test: testCommit, feat } = taskCommits();
   const added = gitText(["log", "--diff-filter=A", "--format=%H", "--", THIS_FILE]);
   const base = testCommit ?? added?.split("\n").filter(Boolean).pop() ?? null;
