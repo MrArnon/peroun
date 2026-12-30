@@ -1,0 +1,61 @@
+# a pasted code the service refuses, pipes
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+59	"Opening browser to sign in…\n"
+59	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\nPaste code here if prompted > "
+104	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1121	<write "FAKE_CODE_0000#FAKE_STATE_0000\n">
+1133	"Couldn't log in: That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier sign-in attempt. Sign in again to get a new code.\n"
+1164	exit 1
+1164	<signal "SIGTERM">
+
+# a pasted code the service refuses, pty (the code is echoed)
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+68	"Opening browser to sign in…\r\n"
+68	"If the browser didn't open, visit:\r\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\r\nPaste code here if prompted > "
+110	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1112	<write "FAKE_CODE_0000#FAKE_STATE_0000\r">
+1112	"FA"
+1112	"K"
+1112	"E"
+1112	"_"
+1112	"C"
+1112	"O"
+1113	"DE"
+1113	"_0000#FA"
+1113	"KE_"
+1113	"S"
+1113	"TATE"
+1113	"_0"
+1113	"00"
+1113	"0"
+1113	"\r\r\n"
+1113	"Finishing sign-in…\r\n"
+1124	"Couldn't log in: That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier sign-in attempt. Sign in again to get a new code.\r\n"
+1161	exit 1
+1161	<signal "SIGTERM">
+
+# a pasted code without its # part, pipes: the agent keeps waiting
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+63	"Opening browser to sign in…\n"
+63	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\nPaste code here if prompted > "
+104	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1109	<write "FAKE_CODE_0000\n">
+1110	"That doesn't look like the full code. Copy all of it, including the # in the middle.\n"
+31203	<signal "SIGTERM">
+31238	exit 143
+
+# a pasted code, no service reachable, pipes
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+55	"Opening browser to sign in…\n"
+55	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\nPaste code here if prompted > "
+101	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1112	<write "FAKE_CODE_0000#FAKE_STATE_0000\n">
+1118	"Couldn't log in: connect ECONNREFUSED 127.0.0.1:1\n"
+1151	exit 1
+1151	<signal "SIGTERM">
+
+# the agent's other answers to a pasted line, from its shipped text (not run)
+That looks like a verification code. Enter it in your browser, on the page that asks for it. If a page then shows a longer code, paste it here.
+That address only works in a browser on this machine. Open the sign-in address shown above instead, and paste the code its last page shows.
+That's a web address, not the code. If it's a sign-in link, open it in your browser. If the last page shows a code, paste it here.
+Input ended before a code was pasted. Sign in again and paste the code shown.

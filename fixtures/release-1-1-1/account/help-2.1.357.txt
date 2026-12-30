@@ -1,0 +1,41 @@
+$ claude auth --help
+Usage: claude auth [options] [command]
+
+Manage authentication
+
+Options:
+  -h, --help        Display help for command
+
+Commands:
+  help [command]    display help for command
+  login [options]   Sign in to your <service> account
+  logout [options]  Log out from your <service> account
+  status [options]  Show authentication status
+$ claude auth login --help
+Usage: claude auth login [options]
+
+Sign in to your <service> account
+
+Options:
+  --claudeai       Use the subscription (default)
+  --console        Use the developer console (usage billing) instead of the
+                   subscription
+  --email <email>  Fill in the email address on the login page
+  -h, --help       Display help for command
+  --sso            Log in with SSO
+$ claude auth status --help
+Usage: claude auth status [options]
+
+Show authentication status
+
+Options:
+  -h, --help  Display help for command
+  --json      Output as JSON (default)
+  --text      Output as plain text
+$ claude auth logout --help
+Usage: claude auth logout [options]
+
+Log out from your <service> account
+
+Options:
+  -h, --help  Display help for command

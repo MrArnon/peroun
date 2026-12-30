@@ -1,0 +1,80 @@
+# auth login in a pty (TERM=xterm-256color, 120x40), 2.1.358, macOS
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+75	"Opening browser to sign in…\r\nIf the browser didn't open, visit:\r\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\r\nPaste code here if prompted > "
+128	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+3108	<signal "SIGTERM">
+3119	exit 143
+
+# auth login in a pty, 2.1.352
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+217	"Opening browser to sign in…\r\n"
+218	"If the browser didn't open, visit:\r\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\r\nPaste code here if prompted > "
+262	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+3271	<signal "SIGTERM">
+3289	exit 143
+
+# a key in a pty: echoed, the login keeps waiting
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+54	"Opening browser to sign in…\r\n"
+54	"If the browser didn't open, visit:\r\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\r\n"
+54	"Paste code here if prompted > "
+94	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1107	<write "x">
+1108	"x"
+19212	<signal "SIGTERM">
+19224	exit 143
+
+# an empty line in a pty: the prompt again
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+53	"Opening browser to sign in…\r\nIf the browser didn't open, visit:\r\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\r\nPaste code here if prompted > "
+94	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1058	<write "\r">
+1058	"\r\r\n"
+1058	"Paste code here if prompted > "
+19064	<signal "SIGTERM">
+19076	exit 143
+
+# Ctrl+C in a pty
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+61	"Opening browser to sign in…\r\n"
+61	"If the browser didn't open, visit:\r\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\r\nPaste code here if prompted > "
+100	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1112	<write "\u0003">
+1112	"\r\n"
+1116	exit 130
+1116	<signal "SIGTERM">
+
+# H2: the fake hand-back while the prompt waits, in a pty with a sign-in tab's environment (no service)
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+59	"Opening browser to sign in…\r\n"
+59	"If the browser didn't open, visit:\r\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\r\n"
+59	"Paste code here if prompted > "
+101	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1108	<handback>
+1120	<hand-back answered 200 body "Sign-in was canceled or failed. You can close this window.">
+1120	"Couldn't log in: Couldn't get an answer from the sign-in service (ECONNREFUSED).\r\nCheck that the proxy set in https_proxy allows connections to example.invalid, then try again.\r\n"
+1151	exit 1
+1151	<signal "SIGTERM">
+
+# H4: an account connection's tab environment (52 names blanked, both folders set)
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+64	"Opening browser to sign in…\r\n"
+64	"If the browser didn't open, visit:\r\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\r\nPaste code here if prompted > "
+107	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1109	<handback>
+1120	<hand-back answered 200 body "Sign-in was canceled or failed. You can close this window.">
+1121	"Couldn't log in: Couldn't get an answer from the sign-in service (ECONNREFUSED).\r\nCheck that the proxy set in https_proxy allows connections to example.invalid, then try again.\r\n"
+1152	exit 1
+1152	<signal "SIGTERM">
+
+# auth login in a pty, 2.1.358, Linux container (network none)
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+103	"Opening browser to sign in…\r\n"
+104	"If the browser didn't open, visit:\r\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\r\nPaste code here if prompted > "
+109	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1159	<handback>
+1181	<hand-back answered 200 body "Sign-in was canceled or failed. You can close this window.">
+1184	"Couldn't log in: Couldn't get an answer from the sign-in service (ECONNREFUSED).\r\nCheck that the proxy set in https_proxy allows connections to example.invalid, then try again.\r\n"
+1195	exit 1
+1196	<signal "SIGTERM">
+

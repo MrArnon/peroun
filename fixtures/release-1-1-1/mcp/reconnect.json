@@ -1,0 +1,114 @@
+{
+  "note": "E8 in the Linux container (network none): a session through the agent library against the fake model service, the server needing a sign-in; a second agent process signs in with mcp login in a pty against two fakes on 127.0.0.1; the browser's part done by an HTTP client following the fake's redirect",
+  "steps": [
+    {
+      "ms": 199,
+      "add": "Added HTTP MCP server sample-http with URL: https://example.invalid/mcp to user config"
+    },
+    {
+      "ms": 373,
+      "ready": [
+        {
+          "name": "sample-http",
+          "status": "needs-auth",
+          "source": "user"
+        }
+      ]
+    },
+    {
+      "ms": 401,
+      "result": "success"
+    },
+    {
+      "ms": 402,
+      "tag": "before the sign-in",
+      "status": [
+        {
+          "name": "sample-http",
+          "status": "needs-auth"
+        }
+      ],
+      "browser": 0
+    },
+    {
+      "ms": 418,
+      "reconnect": "before the sign-in",
+      "error": "Error: Server status: needs-auth",
+      "took": 16
+    },
+    {
+      "ms": 418,
+      "tag": "after a reconnect, before the sign-in",
+      "status": [
+        {
+          "name": "sample-http",
+          "status": "needs-auth"
+        }
+      ],
+      "browser": 0
+    },
+    {
+      "ms": 626
+    },
+    {
+      "ms": 636
+    },
+    {
+      "ms": 658,
+      "login_exit": 0,
+      "login_out": "Starting authentication for \"sample-http\"…\r\nIf the browser didn't open, visit:\r\n  https://example.invalid/authorize?response_type=code&client_id=FAKE_CLIENT_0000&code_challenge=<c>&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&state=<s>&resource=https%3A%2F%2Fexample.invalid%2Fmcp\r\n\r\nWaiting for authorization… (^C to cancel)\r\nOr paste the redirect URL here: \r\nAuthenticated with \"sample-http\". Its tools are now available",
+      "config_files": [
+        ".claude.json",
+        ".credentials.json",
+        "backups",
+        "mcp-needs-auth-cache.json",
+        "plugins",
+        "projects",
+        "sessions"
+      ]
+    },
+    {
+      "ms": 661,
+      "tag": "after the sign-in elsewhere, no reconnect",
+      "status": [
+        {
+          "name": "sample-http",
+          "status": "needs-auth"
+        }
+      ],
+      "browser": 1
+    },
+    {
+      "ms": 5671,
+      "tag": "5 s later, no reconnect",
+      "status": [
+        {
+          "name": "sample-http",
+          "status": "needs-auth"
+        }
+      ],
+      "browser": 1
+    },
+    {
+      "ms": 5698,
+      "reconnect": "after the sign-in",
+      "ok": true,
+      "took": 26
+    },
+    {
+      "ms": 5700,
+      "tag": "after a reconnect",
+      "status": [
+        {
+          "name": "sample-http",
+          "status": "connected"
+        }
+      ],
+      "browser": 1
+    },
+    {
+      "ms": 5700,
+      "openers": ""
+    }
+  ]
+}

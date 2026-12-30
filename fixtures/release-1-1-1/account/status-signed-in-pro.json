@@ -1,0 +1,37 @@
+{
+  "args": [
+    "auth",
+    "status",
+    "--json"
+  ],
+  "exit": 0,
+  "after": "a fake sign-in whose profile names the plan pro (auth login --console)",
+  "fields": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "subscriptionType": "pro",
+    "apiKeySource": "/login managed key",
+    "loginExpiresAt": "2027-01-01T00:00:00.000Z",
+    "email": "probe@example.invalid",
+    "orgName": "Fake organization",
+    "orgId": "00000000-0000-4000-8000-000000000001"
+  },
+  "keys": [
+    "analyticsDisabled",
+    "apiKeySource",
+    "apiProvider",
+    "authMethod",
+    "configDirectory",
+    "consoleProfileSignInOffered",
+    "email",
+    "loggedIn",
+    "loginExpiresAt",
+    "orgId",
+    "orgName",
+    "planTier",
+    "projectsDirectory",
+    "storedClaudeAiLogin",
+    "storedLoginOrganizationUuid",
+    "subscriptionType"
+  ]
+}

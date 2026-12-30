@@ -1,0 +1,5 @@
+# mcp login plugin:<plugin>:<server> in a pty
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+53	"No MCP server named \"plugin:sample-plugin:remote\". Configured servers: fakehttp, localstdio\r\n"
+77	exit 1
+77	<signal "SIGTERM">

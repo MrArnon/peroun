@@ -1,0 +1,12 @@
+{
+  "args": [
+    "auth",
+    "status",
+    "--text"
+  ],
+  "exit": 1,
+  "answer": [
+    "Proxy: http://127.0.0.1:1",
+    "Not logged in. Run claude auth login to authenticate."
+  ]
+}

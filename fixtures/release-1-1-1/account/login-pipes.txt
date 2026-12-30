@@ -1,0 +1,88 @@
+# auth login in pipes, 2.1.358, macOS, waiting at its prompt, stopped after 3 s
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+65	"Opening browser to sign in…\n"
+65	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\nPaste code here if prompted > "
+106	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+3105	<signal "SIGTERM">
+3141	exit 143
+
+# auth login --console in pipes, 2.1.358, macOS
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+46	"Opening browser to sign in…\n"
+46	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?T-FAKE_CHALLENGE_0000\n"
+46	"Paste code here if prompted > "
+87	BROWSER https://example.invalid/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+3057	<signal "SIGTERM">
+3093	exit 143
+
+# auth login --sso in pipes, 2.1.358, macOS
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+49	"Opening browser to sign in…\n"
+49	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000&login_method=sso\nPaste code here if prompted > "
+90	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000&login_method=sso
+3058	<signal "SIGTERM">
+3070	exit 143
+
+# auth login in pipes, 2.1.352, macOS
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+199	"Opening browser to sign in…\n"
+200	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\nPaste code here if prompted > "
+244	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+3237	<signal "SIGTERM">
+3283	exit 143
+
+# auth login in pipes, 2.1.358, Linux container (network none), fake hand-back, no service
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+103	"Opening browser to sign in…\n"
+104	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\nPaste code here if prompted > "
+111	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1108	<handback>
+1130	<hand-back answered 200 body "Sign-in was canceled or failed. You can close this window.">
+1132	"Couldn't log in: connect ECONNREFUSED 127.0.0.1:1\n"
+1143	exit 1
+1143	<signal "SIGTERM">
+
+# BROWSER exits 1: nothing else is printed
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+58	"Opening browser to sign in…\n"
+58	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\nPaste code here if prompted > "
+111	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+3108	<signal "SIGTERM">
+3121	exit 143
+
+# BROWSER unset, the system opener denied: nothing else is printed
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+61	"Opening browser to sign in…\n"
+61	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\n"
+61	"Paste code here if prompted > "
+3107	<signal "SIGTERM">
+3119	exit 143
+
+# an empty line in pipes
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+69	"Opening browser to sign in…\n"
+69	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\nPaste code here if prompted > "
+110	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1108	<write "\n">
+1108	"That doesn't look like the full code. Copy all of it, including the # in the middle.\n"
+19207	<signal "SIGTERM">
+19243	exit 143
+
+# standard input closed: the login keeps waiting
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+66	"Opening browser to sign in…\n"
+67	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\nPaste code here if prompted > "
+105	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1111	<close_stdin>
+16127	<signal "SIGTERM">
+16162	exit 143
+
+# SIGINT in pipes
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+56	"Opening browser to sign in…\n"
+56	"If the browser didn't open, visit:\nhttps://example.invalid/oauth/authorize?z-FAKE_CHALLENGE_0000\nPaste code here if prompted > "
+97	BROWSER https://example.invalid/cai/oauth/authorize?code=true&client_id=FAKE_CLIENT_0000&response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&scope=FAKE_SCOPE&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&state=FAKE_STATE_0000
+1114	<signal "SIGINT">
+1151	exit 0
+1151	<signal "SIGTERM">
+

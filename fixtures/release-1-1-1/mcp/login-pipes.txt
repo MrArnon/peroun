@@ -1,0 +1,6 @@
+# mcp login <server> in pipes
+Couldn't complete authentication for "fakehttp": this isn't an interactive terminal. Re-run in one — e.g. `ssh -t` — and paste the redirect URL when prompted.
+exit 1
+# mcp login <an unknown name>
+No MCP server named "unknown-server". Configured servers: sample-http, sample-stdio
+exit 1

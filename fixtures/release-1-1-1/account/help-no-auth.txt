@@ -1,0 +1,14 @@
+$ claude auth --help   (a version without auth: the agent's own top-level help, first lines)
+Usage: claude [options] [command] [prompt]
+
+the agent - starts an interactive session by default, use -p/--print for
+non-interactive output
+
+Arguments:
+…
+$ other-tool auth --help   (a stand-in program)
+usage: other-tool [-v] <command>
+
+commands:
+  build    Build the project
+  serve    Serve the folder

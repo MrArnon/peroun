@@ -1,0 +1,19 @@
+{
+  "args": [
+    "auth",
+    "status",
+    "--json"
+  ],
+  "exit": 0,
+  "answer": {
+    "loggedIn": true,
+    "authMethod": "api_key",
+    "apiProvider": "firstParty",
+    "analyticsDisabled": true,
+    "projectsDirectory": "/work/agent-config/projects",
+    "configDirectory": "/work/agent-config",
+    "loginExpiresAt": null,
+    "consoleProfileSignInOffered": true,
+    "apiKeySource": "ANTHROPIC_API_KEY"
+  }
+}

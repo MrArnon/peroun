@@ -1,0 +1,18 @@
+{
+  "args": [
+    "auth",
+    "status",
+    "--json"
+  ],
+  "exit": 1,
+  "answer": {
+    "loggedIn": false,
+    "authMethod": "none",
+    "apiProvider": "firstParty",
+    "analyticsDisabled": true,
+    "projectsDirectory": "/work/agent-config/projects",
+    "configDirectory": "/work/agent-config",
+    "loginExpiresAt": null,
+    "consoleProfileSignInOffered": true
+  }
+}

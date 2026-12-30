@@ -1,0 +1,63 @@
+{
+  "note": "auth status --json every 5 s beside a waiting auth login in the same folder, then the fake hand-back",
+  "polls": [
+    {
+      "exit": 1,
+      "tookMs": 68,
+      "loggedIn": false,
+      "filesChanged": false,
+      "loginAlive": true
+    },
+    {
+      "exit": 1,
+      "tookMs": 84,
+      "loggedIn": false,
+      "filesChanged": false,
+      "loginAlive": true
+    },
+    {
+      "exit": 1,
+      "tookMs": 74,
+      "loggedIn": false,
+      "filesChanged": false,
+      "loginAlive": true
+    },
+    {
+      "exit": 1,
+      "tookMs": 76,
+      "loggedIn": false,
+      "filesChanged": false,
+      "loginAlive": true
+    },
+    {
+      "exit": 1,
+      "tookMs": 76,
+      "loggedIn": false,
+      "filesChanged": false,
+      "loginAlive": true
+    },
+    {
+      "exit": 1,
+      "tookMs": 79,
+      "loggedIn": false,
+      "filesChanged": false,
+      "loginAlive": true
+    }
+  ],
+  "filesBeforeTheLogin": [],
+  "filesAtThePrompt": [
+    ".claude.json",
+    "backups/.claude.json.backup.1000000000000"
+  ],
+  "handBack": "302 to the success page; Login successful.; exit 0",
+  "afterTheSignIn": {
+    "loggedIn": true,
+    "authMethod": "claude.ai",
+    "subscriptionType": "pro",
+    "apiKeySource": "/login managed key",
+    "loginExpiresAt": "2027-01-01T00:00:00.000Z",
+    "email": "probe@example.invalid",
+    "orgName": "Fake organization",
+    "orgId": "00000000-0000-4000-8000-000000000001"
+  }
+}

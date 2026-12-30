@@ -1,0 +1,5 @@
+# mcp login <a stdio server> in a pty
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+53	"\"localstdio\" doesn't support OAuth login — it's only available for HTTP and SSE servers.\r\n"
+79	exit 1
+79	<signal "SIGTERM">

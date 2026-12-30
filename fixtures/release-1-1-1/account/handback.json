@@ -1,0 +1,217 @@
+{
+  "note": "The fake hand-back to the agent's own listener (GET /callback?code=FAKE_CODE_0000&state=<the address's state>) and what followed; 2.1.358 on macOS under the sandbox, pipes unless named; ms are relative to the hand-back.",
+  "listener": {
+    "binds": "127.0.0.1 only, a new port per login",
+    "redirectUri": "http://localhost:1/callback",
+    "codeShape": "<code>#<state>: the agent refuses a pasted line without # (\"That doesn't look like the full code\") and sends both parts to the exchange without comparing the state itself",
+    "addresses": "the printed address carries only the challenge (authorize?z-<challenge>, T- for the console); the address handed to BROWSER carries client_id, redirect_uri, scope, the challenge and the state"
+  },
+  "cases": [
+    {
+      "case": "no service",
+      "what": "the exchange cannot connect",
+      "answer": {
+        "status": 200,
+        "location": null,
+        "body": "Sign-in was canceled or failed. You can close this window.",
+        "error": null
+      },
+      "answeredMs": 8,
+      "after": [
+        "Couldn't log in: connect ECONNREFUSED 127.0.0.1:1\n"
+      ],
+      "exit": 1,
+      "exitMsAfterHandBack": 38
+    },
+    {
+      "case": "exchanged, store refused",
+      "what": "a fake service answers the exchange; the credential store is unreachable (sandbox)",
+      "answer": {
+        "status": 302,
+        "location": "https://example.invalid/oauth/code/success?app=agent",
+        "body": null,
+        "error": null
+      },
+      "answeredMs": 22,
+      "after": [
+        "Paste code here if prompted > ",
+        "Couldn't log in: Couldn't save your login. If your Mac's keychain is locked, unlock it and log in again.\n"
+      ],
+      "exit": 1,
+      "exitMsAfterHandBack": 4206
+    },
+    {
+      "case": "exchanged, store waits",
+      "what": "a stand-in credential tool that never answers a write",
+      "answer": {
+        "status": 302,
+        "location": "https://example.invalid/oauth/code/success?app=agent",
+        "body": null,
+        "error": null
+      },
+      "answeredMs": 17,
+      "after": [
+        "Couldn't log in: Couldn't save your login. If your Mac's keychain is locked, unlock it and log in again.\n"
+      ],
+      "exit": 1,
+      "exitMsAfterHandBack": 4194
+    },
+    {
+      "case": "exchanged, stored",
+      "what": "a stand-in credential tool that stores the fake item",
+      "answer": {
+        "status": 302,
+        "location": "https://example.invalid/oauth/code/success?app=agent",
+        "body": null,
+        "error": null
+      },
+      "answeredMs": 18,
+      "after": [
+        "Login successful.\n"
+      ],
+      "exit": 0,
+      "exitMsAfterHandBack": 172
+    },
+    {
+      "case": "exchanged, stored, pty",
+      "what": "the same in a pty",
+      "answer": {
+        "status": 302,
+        "location": "https://example.invalid/oauth/code/success?app=agent",
+        "body": null,
+        "error": null
+      },
+      "answeredMs": 10,
+      "after": [
+        "Login successful.\r\n"
+      ],
+      "exit": 0,
+      "exitMsAfterHandBack": 149
+    },
+    {
+      "case": "service refuses the hand-back",
+      "what": "the fake service answers 400 invalid_grant",
+      "answer": {
+        "status": 200,
+        "location": null,
+        "body": "Sign-in was canceled or failed. You can close this window.",
+        "error": null
+      },
+      "answeredMs": 18,
+      "after": [
+        "Couldn't log in: Request failed with status code 400\n"
+      ],
+      "exit": 1,
+      "exitMsAfterHandBack": 48
+    },
+    {
+      "case": "exchange hangs",
+      "what": "the fake service never answers the exchange",
+      "answer": {
+        "status": 200,
+        "location": null,
+        "body": "Sign-in was canceled or failed. You can close this window.",
+        "error": null
+      },
+      "answeredMs": 30013,
+      "after": [
+        "Paste code here if prompted > ",
+        "Couldn't log in: timeout of 30000ms exceeded\n"
+      ],
+      "exit": 1,
+      "exitMsAfterHandBack": 30051
+    }
+  ],
+  "stoppedThenNew": [
+    {
+      "ms": 2027,
+      "stopped": "first"
+    },
+    {
+      "ms": 2082,
+      "run": "first",
+      "exit": 143
+    },
+    {
+      "ms": 5078,
+      "ports_differ": true
+    },
+    {
+      "ms": 5082,
+      "handback": "to the first's port, its state",
+      "error": "ConnectionRefusedError(61, 'Connection refused')"
+    },
+    {
+      "ms": 5085,
+      "handback": "to the second's port, the first's state",
+      "status": 400,
+      "body": "Invalid state parameter"
+    },
+    {
+      "ms": 5085,
+      "run": "second",
+      "out": "Couldn't log in: Invalid state parameter\n"
+    },
+    {
+      "ms": 5140,
+      "run": "second",
+      "exit": 1
+    },
+    {
+      "ms": 11236,
+      "run": "third",
+      "exit": 143
+    }
+  ],
+  "twoTabsAtOnce": [
+    {
+      "ms": 61,
+      "run": "first",
+      "out": "Opening browser to sign in…\r\n"
+    },
+    {
+      "ms": 2143,
+      "run": "second",
+      "out": "Opening browser to sign in…\r\n"
+    },
+    {
+      "ms": 4071,
+      "browser_calls": 2,
+      "ports_differ": true
+    },
+    {
+      "ms": 4094,
+      "handback": "the newest page, to the second",
+      "status": 302,
+      "location": "https://example.invalid/oauth/code/success?app=agent",
+      "body": ""
+    },
+    {
+      "ms": 4235,
+      "run": "second",
+      "out": "Login successful.\r\n"
+    },
+    {
+      "ms": 4236,
+      "run": "second",
+      "exit": 0
+    },
+    {
+      "ms": 7147,
+      "handback": "the older page, to the first",
+      "status": 302,
+      "location": "https://example.invalid/oauth/code/success?app=agent",
+      "body": ""
+    },
+    {
+      "ms": 7275,
+      "run": "first",
+      "out": "Login successful.\r\n"
+    },
+    {
+      "ms": 7277,
+      "run": "first",
+      "exit": 0
+    }
+  ]
+}

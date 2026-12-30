@@ -1,0 +1,7 @@
+# mcp login --no-browser <server> in a pty
+# ms from the start, then each chunk exactly as written (JSON string); BROWSER = what the recorder received
+52	"Starting authentication for \"fakehttp\"…\r\n"
+4227	"Visit this URL to authorize:\r\n  https://example.invalid/authorize?response_type=code&client_id=FAKE_CLIENT_0000&code_challenge=FAKE_CHALLENGE_0000&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A1%2Fcallback&state=FAKE_STATE_0000&resource=https%3A%2F%2Fexample.invalid%2Fmcp\r\n\r\nWaiting for authorization… (^C to cancel)\r\n"
+4227	"Or paste the redirect URL here: "
+6009	<signal "SIGTERM">
+6020	exit 143
