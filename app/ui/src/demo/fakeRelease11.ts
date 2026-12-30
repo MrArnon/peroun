@@ -22,6 +22,8 @@ export const release11NotHandled = (answer: unknown) => answer === NOT_HANDLED;
 
 const done = (summary: string | null = null): GitStep => ({ kind: "done", summary, output: "" });
 const b64 = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+const unb64 = (data: string) =>
+  new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
 
 function moveEntries(editor: EditorFake | undefined, paths: string[], stage: boolean) {
   const entries = editor?.status.entries;
@@ -90,8 +92,21 @@ export function makeRelease11Command(fake: Release11Fake, editor?: EditorFake) {
         return fake.commit ?? done("Committed 1 file");
       case "git_switch":
       case "git_create_branch": {
-        const name = String(args.name).replace(/^[^/]*\//, "");
+        const given = String(args.name);
+        const list = fake.branches?.branches ?? [];
+        const remote = cmd === "git_switch" && list.some((b) => b.name === given && b.remote);
+        // A remote branch becomes a local one of its own name.
+        const name = remote ? given.replace(/^[^/]*\//, "") : given;
         if (fake.repo) fake.repo = { ...fake.repo, branch: name, ahead: 0, behind: 0 };
+        const local = list.filter((b) => !b.remote);
+        const others = list.filter((b) => b.remote);
+        const kept = local.map((b) => ({ ...b, current: b.name === name }));
+        if (!kept.some((b) => b.name === name))
+          kept.push({ name, current: true, upstream: remote ? given : null, remote: false });
+        fake.branches = {
+          truncated: fake.branches?.truncated ?? false,
+          branches: [...kept, ...others],
+        };
         return done(null);
       }
       case "git_fetch":
@@ -147,7 +162,7 @@ export function makeRelease11Command(fake: Release11Fake, editor?: EditorFake) {
         return null;
       case "pty_write":
         if (!fake.shell || args.id !== fake.shell.id) return NOT_HANDLED;
-        if (fake.shell.echo) sendShell(atob(String(args.dataBase64 ?? "")));
+        if (fake.shell.echo) sendShell(unb64(String(args.dataBase64 ?? "")));
         return null;
       default:
         return NOT_HANDLED;

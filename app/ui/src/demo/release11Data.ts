@@ -284,12 +284,14 @@ export const SIGN_IN_AGENTS: AgentInfo[] = [
   AGENT("gamma-agent", "gamma-agent"),
   AGENT("delta-agent", "delta-agent"),
   AGENT("epsilon-agent", "epsilon-agent"),
+  AGENT("zeta-agent", "zeta-agent"),
 ];
 
 export const signInStates = (account: string): Record<string, AuthStatus> => ({
   "beta-agent": { state: "authenticated", account },
   "gamma-agent": { state: "unauthenticated", account: null },
   "delta-agent": { state: "notRequired", account: null },
+  "zeta-agent": { state: "unknown", account: null },
 });
 
 export const SIGN_IN_METHODS: AuthMethod[] = [

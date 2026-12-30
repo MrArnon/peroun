@@ -101,6 +101,10 @@ const STATES: Partial<Record<Release11State, () => void>> = {
     expect(screen.getByRole("log").textContent).toContain("fake-lint: 2 problems");
     expect(screen.getByRole("textbox", { name: "Commit message" })).toBeInTheDocument();
   },
+  "p10-terminal-drop": () => {
+    const rows = [...document.querySelectorAll(".xterm-rows")].map((r) => r.textContent).join("");
+    expect(rows).toContain("'/work/demo/granite/assets/logo final.png'");
+  },
   "p10-file-actions": () => {
     expect(screen.getByRole("textbox", { name: "New file name" })).toHaveAttribute(
       "aria-invalid",
@@ -114,6 +118,7 @@ const STATES: Partial<Record<Release11State, () => void>> = {
       "Sign-in: Not signed in",
       "Sign-in: No sign-in needed",
       "Sign-in: Not checked",
+      "Sign-in: Unknown",
     ])
       expect(text).toContain(line);
   },
