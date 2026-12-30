@@ -205,7 +205,7 @@ fn thirty(changed: &[(usize, &str)]) -> String {
 
 fn side_ids(s: &Sandbox, repo: &Path, side: DiffSide) -> Vec<String> {
     let known = vec![repo.to_path_buf()];
-    let diff = git_file_diff_side_with(&cwd(repo), "notes.txt", side, &known, &s.real_git)
+    let diff = git_file_diff_side_with(&cwd(repo), "notes.txt", side, &known, &s.git)
         .expect("the side diff answers");
     serde_json::to_value(diff).unwrap()["hunks"]
         .as_array()
@@ -448,6 +448,8 @@ fn a_link_outside_the_session_in_a_known_folder_opens_end_to_end() {
         canonical(&other),
         "found in the second folder"
     );
+    // As the open command decides: on the plain path, without a verbatim prefix.
+    let real = canonical(&real);
     let meta = fs::metadata(&real).unwrap();
     assert_eq!(
         open_action(&real, entry_facts(&real, &meta)),
@@ -510,6 +512,8 @@ fn built_sidecar(root: &Path) -> tempfile::TempDir {
         .prefix("peroun-e2e-sidecar-")
         .tempdir_in(&base)
         .unwrap();
+    // The built files are ES modules; say so, so node does not guess and reparse them.
+    fs::write(out.path().join("package.json"), r#"{"type":"module"}"#).unwrap();
     let tsc = root.join("node_modules/typescript/bin/tsc");
     assert!(tsc.is_file(), "run `npm ci` in the repository root first");
     let built = Command::new(node())
@@ -528,6 +532,33 @@ fn built_sidecar(root: &Path) -> tempfile::TempDir {
         String::from_utf8_lossy(&built.stderr)
     );
     out
+}
+
+// The host's view of the agent's environment: only the isolated variables, never the owner's.
+fn host_env(home: &Path, vars: &[(String, String)]) -> peroun_paths::Env {
+    let current = peroun_paths::Env::current();
+    let name = |k: &str| {
+        if cfg!(windows) {
+            k.to_uppercase()
+        } else {
+            k.to_string()
+        }
+    };
+    let mut kept: std::collections::HashMap<String, String> =
+        vars.iter().map(|(k, v)| (name(k), v.clone())).collect();
+    if cfg!(windows) {
+        for key in ["SYSTEMROOT", "WINDIR"] {
+            if let Some(value) = current.vars.get(key) {
+                kept.entry(key.to_string()).or_insert_with(|| value.clone());
+            }
+        }
+    }
+    peroun_paths::Env {
+        os: current.os,
+        home: home.to_path_buf(),
+        vars: kept,
+        path: current.path,
+    }
 }
 
 fn canonical_or(path: &Path) -> PathBuf {
@@ -579,8 +610,7 @@ fn sign_out_through_the_sidecar_end_to_end() {
     .into_iter()
     .map(|(k, v)| (k, v.to_string_lossy().into_owned()))
     .collect();
-    let mut agent_env = peroun_paths::Env::current();
-    agent_env.home = home.clone();
+    let agent_env = host_env(&home, &env);
     let host = AgentHost::new(
         SidecarSpec {
             node: Some(node()),
