@@ -1,5 +1,5 @@
 // Settings → Notifications: agents in terminals and other terminals.
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   notifyHooksApply,
   notifyHooksPreview,
@@ -10,59 +10,87 @@ import { HunkView } from "../changes/HunkView";
 import { visibleText } from "../changes/visible";
 import type { Preview } from "../config/types";
 
-type Ask = { on: boolean; preview: Preview };
+const CODE_LINE =
+  "This change makes the agent run code or skip prompts; you will be asked to confirm it in a system dialog:";
+
+// The core's own reason when it gives one, else the plain line.
+const reason = (e: unknown, plain: string) =>
+  (e == null ? "" : e instanceof Error ? e.message : String(e)).trim() || plain;
+
+type Ask = { on: boolean; preview: Preview; failed?: boolean };
 
 export function TerminalNotifySettings() {
   const [state, setState] = useState<{ on: boolean; others: boolean } | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const hint = useId();
+  const main = useRef<HTMLInputElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     let live = true;
     notifyHooksState().then(
       (s) => live && setState(s),
-      () => {
+      (e) => {
         if (!live) return;
         setState({ on: false, others: false });
-        setProblem("Peroun could not read the agent's settings.");
+        setProblem(reason(e, "Peroun could not read the agent's settings."));
       },
     );
     return () => {
       live = false;
     };
   }, []);
+  const shown = ask?.preview;
+  useEffect(() => {
+    if (shown) cancel.current?.focus();
+  }, [shown]);
   if (!state) return null;
 
+  const close = () => {
+    setAsk(null);
+    setProblem(null);
+    main.current?.focus();
+  };
   const review = (on: boolean) => {
     setProblem(null);
     setBusy(true);
     notifyHooksPreview(on)
       .then(
         (preview) => setAsk({ on, preview }),
-        () => setProblem("Peroun could not prepare the change."),
+        (e) => setProblem(reason(e, "Peroun could not prepare the change.")),
       )
       .finally(() => setBusy(false));
   };
   const apply = (a: Ask) => {
+    if (a.failed) return review(a.on);
     if (a.preview.previewId === null) return;
+    setProblem(null);
     setBusy(true);
     notifyHooksApply(a.preview.previewId)
       .then(
         () => {
           setState((s) => s && { ...s, on: a.on });
-          setAsk(null);
+          close();
         },
-        () => setProblem("Peroun could not save the change; nothing was written."),
+        (e) => {
+          setAsk({ ...a, failed: true });
+          setProblem(reason(e, "Peroun could not save the change; nothing was written."));
+        },
       )
       .finally(() => setBusy(false));
   };
   const others = (on: boolean) => {
+    if (saving) return;
     setProblem(null);
-    notifyOthersSet(on).then(
-      () => setState((s) => s && { ...s, others: on }),
-      () => setProblem("Peroun could not save this switch."),
-    );
+    setSaving(true);
+    notifyOthersSet(on)
+      .then(
+        () => setState((s) => s && { ...s, others: on }),
+        (e) => setProblem(reason(e, "Peroun could not save this switch.")),
+      )
+      .finally(() => setSaving(false));
   };
   const p = ask?.preview;
   return (
@@ -70,10 +98,13 @@ export function TerminalNotifySettings() {
       <label className="settings-check">
         <input
           type="checkbox"
+          ref={main}
           checked={state.on}
-          disabled={busy || ask !== null}
+          aria-disabled={busy || ask !== null}
           aria-describedby={hint}
-          onChange={() => review(!state.on)}
+          onChange={() => {
+            if (!busy && !ask) review(!state.on);
+          }}
         />
         Also notify for agent sessions in terminals
       </label>
@@ -90,33 +121,51 @@ export function TerminalNotifySettings() {
           <HunkView hunks={p.diff.hunks} />
           {p.problems.map((x, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: problems are static per preview
-            <p key={i} className="cfg-error">
+            <p key={i} className="field-error">
               {visibleText(x.message)}
             </p>
           ))}
+          {p.commands.length > 0 && (
+            <>
+              <p>{CODE_LINE}</p>
+              <ul aria-label="Code changes">
+                {p.commands.map((c, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: commands are static per preview
+                  <li key={i}>
+                    <code>{visibleText(c)}</code>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <div className="modal-actions">
-            <button type="button" className="dialog-button" onClick={() => setAsk(null)}>
+            <button ref={cancel} type="button" className="dialog-button" onClick={close}>
               Cancel
             </button>
             <button
               type="button"
               className="dialog-button"
               data-variant="primary"
-              disabled={busy || p.problems.length > 0 || p.previewId === null}
+              disabled={busy || (!ask.failed && (p.problems.length > 0 || p.previewId === null))}
               onClick={() => apply(ask)}
             >
-              {ask.on ? "Add" : "Remove"}
+              {ask.failed ? "Review again" : ask.on ? "Add" : "Remove"}
             </button>
           </div>
         </section>
       )}
       <label className="settings-check">
-        <input type="checkbox" checked={state.others} onChange={() => others(!state.others)} />
+        <input
+          type="checkbox"
+          checked={state.others}
+          aria-disabled={saving}
+          onChange={() => others(!state.others)}
+        />
         Also from other terminals
       </label>
       {problem && (
-        <p className="settings-hint" role="alert">
-          {problem}
+        <p className="field-error" role="alert">
+          {visibleText(problem)}
         </p>
       )}
     </>
