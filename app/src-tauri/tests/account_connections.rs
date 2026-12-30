@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use harness::*;
 use peroun_edit::files::{FileError, Trash};
-use peroun_lib::agents::account::{delete_unsigned_with, delete_with, run_env_with, status_with};
+use peroun_lib::agents::account::{
+    delete_unsigned_with, delete_with, run_env_with, status_during_with,
+};
 use peroun_lib::{
     AccountSignIn, AppState, ListQuery, Profile, ProfileKind, ProfileStore, list_sessions,
 };
@@ -256,7 +258,7 @@ fn account_runs_get_their_folder_and_blanks() {
 
     lab.status_default();
     let parts = lab.parts(env, ruled_version(), Clock::real());
-    let status = status_json(&status_with(&parts.deps()));
+    let status = status_json(&status_during_with(&parts.deps()));
     assert_eq!(status["state"], "signedOut", "{status}");
     let run = lab.runs_of(&["auth", "status"]).pop().unwrap();
     let seen = run
@@ -443,30 +445,26 @@ fn an_unruled_version_signs_out_then_deletes() {
     assert!(!listed(&store, "acct-fake-1"));
 }
 
+// The version is no longer consulted: a failed sign-out keeps the folder on any version.
 #[test]
-fn an_unruled_sign_out_that_fails_asks_before_the_folder_goes() {
+fn an_unlisted_version_s_failed_sign_out_keeps_the_folder() {
     let lab = Lab::new();
     let (store, folder) = saved_account(&lab, "acct-fake-1");
     lab.sign_in(&folder);
     let env = run_env_with(&store, "acct-fake-1", &lab.owner_env()).unwrap();
     let parts = lab.parts(env, UNRULED, Clock::real());
-    let deps = parts.deps();
     let trash = FakeTrash::new(&lab);
 
     lab.logout_exit(1);
-    assert_eq!(delete_with(&store, "acct-fake-1", &deps, &trash), Ok(true));
-    assert_eq!(lab.runs_of(&["auth", "logout"]).len(), 1);
-    let asked = parts.consent.asked();
-    assert_eq!(asked.len(), 2, "{asked:?}");
-    let (title, text) = &asked[1];
-    assert!(title.contains("without signing out"), "{title}");
+    let failed = delete_with(&store, "acct-fake-1", &parts.deps(), &trash).unwrap_err();
     assert!(
-        text.contains("code 1"),
-        "the question names what happened: {text}"
+        failed.contains("code 1") && failed.contains("kept"),
+        "{failed}"
     );
-    assert_eq!(trash.calls().len(), 1);
-    assert!(!folder.exists());
-    assert!(!listed(&store, "acct-fake-1"));
+    assert_eq!(lab.runs_of(&["auth", "logout"]).len(), 1);
+    assert!(trash.calls().is_empty());
+    assert!(folder.join(".credentials.json").is_file());
+    assert!(listed(&store, "acct-fake-1"));
 }
 
 #[test]

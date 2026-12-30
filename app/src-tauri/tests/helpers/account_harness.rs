@@ -509,6 +509,9 @@ impl Clock {
     pub fn set_ms(&self, ms: u64) {
         self.offset_ms.as_ref().unwrap().store(ms, Ordering::SeqCst);
     }
+    pub fn ms(&self) -> u64 {
+        self.offset_ms.as_ref().unwrap().load(Ordering::SeqCst)
+    }
     pub fn now(&self) -> Instant {
         match &self.offset_ms {
             None => Instant::now(),
