@@ -49,7 +49,7 @@ folders the group could not come back as a group (spec, R5), and a fresh machine
 
 ## Tests
 
-Vitest, `app/ui/tests/p11-sessions/`, rendering the sidebar and Settings as
+UI tests, `app/ui/tests/p11-sessions/`, rendering the sidebar and Settings as
 `app/ui/tests/p10-sessions/` and `app/ui/tests/theme/harness.ts` do:
 
 - `hide_all_keeps_the_group_s_ids`, `kept_ids_are_capped` (4,999 kept plus two: 5,000, the
@@ -60,6 +60,7 @@ Vitest, `app/ui/tests/p11-sessions/`, rendering the sidebar and Settings as
 - `settings_lists_other_folders`, `settings_show_brings_it_back`.
 - `other_windows_follow` (a `storage` event from another window updates both parts).
 - `the_hint_shows_only_when_nothing_is_hidden`.
+- `a_refused_write_keeps_the_list` ("Peroun could not save this change.").
 
 Rust, `app/src-tauri/tests/index_first_start.rs`, with a temporary home and agent folder through
 the isolation helper:

@@ -25,17 +25,23 @@ cannot sign in (spec, R4).
 
 ## Behaviour
 
+The spec's Amendments from the design review (A14, A21, A29) are part of this file.
+
 - **The route.** Once per agent program (path and modification time), `<agent> mcp --help`
   through the core's `Runner` (5 s, output capped as the core's other runs), matched by P11-S1
   E7's words: whether `mcp login` exists. With it, and for a name of a form E7 rules it takes
   (configured, plugin `plugin:<plugin>:<server>`, stdio), `login_spec` answers the login,
   `<agent> mcp login <name>`, in the folder, titled "Sign in: `<name>`", `via: Login`, as 1.1.0.
   Otherwise it answers the agent itself, `<agent>` with no arguments, in the same folder and title,
-  `via: Agent`, and `hint` the spec's text: "In the terminal, type `/mcp`, pick `<name>` and choose
+  `via: Agent`, and `hint` the spec's text. With `agent: true` (P11-T02's new argument) the answer
+  is the agent's route whatever the help says. The hint, as the spec writes it: "In the terminal,
+  type `/mcp`, pick `<name>` and choose
   its sign-in. Peroun reconnects it in your open sessions when you come back."
-- **The name** is checked by `Name::parse`, widened to the plugin form only where E7 rules the
-  agent takes it or where the route is the agent's (the name then only appears in the hint, which
-  is shown as text); any other name is refused with 1.1.0's error.
+- **The name** is checked by `Name::parse`, which already takes the plugin form when its parts are
+  letters, digits, `.`, `_` and `-`. Any widening E7 asks for is a check in `extensions/core.rs`,
+  never a change to `crates/**`, and keeps an alphanumeric first character (never read as an
+  option), no `/`, `\`, space, control or format character, and the 128-character cap; any other
+  name is refused with 1.1.0's error.
 - **The folder** is the one the page passes (the problem row's first session's), resolved as
   today; a folder Peroun does not know is refused as today.
 - Nothing else of the extensions core changes.
@@ -56,8 +62,10 @@ Rust, `app/src-tauri/tests/mcp_sign_in.rs`, with the fake `Runner` answering E7'
   `via: "agent"`.
 - `the_agent_route_has_the_slash_mcp_hint`: the hint word for word, the name in it.
 - `the_tab_runs_in_the_session_folder`.
-- `names_are_still_checked`: a name with a space, a control character or a leading dash is refused
-  on both routes.
+- `names_are_still_checked`: a name with a space, a control or format character, a `/` or `\`, a
+  leading dash or 129 characters is refused on both routes; the plugin form passes.
+- `the_agent_route_on_request`: `agent: true` answers the agent's route over a help that has
+  `login`.
 - `the_help_is_asked_once`: two sign-ins, one help run; a new modification time asks again.
 
 ## Steps

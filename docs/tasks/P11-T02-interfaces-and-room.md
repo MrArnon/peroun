@@ -15,28 +15,53 @@ Lane 0, after P11-S1, on `lane/p11-int` made from `lane/p11-design` after P11-S1
 (Interfaces, Limits, Budgets, and the Amendments from P11-S1). Every entry point another lane
 calls exists after this task, as a type, a constant, a registered command over a stub, a stub
 module or a real prop, so the lanes start at once and the blind test authors have what they test
-against. Behaviour does not change: every stub answers what 1.1.0 does. It spends at most 100 B of
-the first chunk.
+against. Behaviour does not change: every stub answers what 1.1.0 does, with one exception the
+design review asked for (spec A4): the command that opened the code page goes, and "Open again"
+becomes the restart Section 1 describes. It spends at most 100 B of the first chunk. The spec's
+Amendments from the design review (A1, A3, A4, A15, A17, A19 to A21, A29, A34, A35, A37, A39,
+A44, A50) are part of this file.
 
 ## Files
 
-- Modify: `app/src-tauri/src/agents/account.rs` (the constants; `Offers`, `offers_with`,
-  `check_code` as stubs answering 1.1.0's route and refusing every code; the two code commands as
-  stubs answering "Not available yet"; `SignInPhase::CodeRefused`, never sent), `app/src-tauri/src/
-  agents/signin.rs` (`TerminalOpened.login`, `true`), `app/src-tauri/src/lib.rs` (the two commands
-  registered), `app/src-tauri/src/extensions/mcp.rs` (`LoginVia`, `LoginTerminal.via` and
+- Modify: `app/ui/tests/p10-account/ends.test.tsx` (its "Open again" case expects the restart,
+  cancel then sign in with the same choice, and no longer mocks `accountSignInOpen`; named in the
+  report, spec A44)
+- Modify: `app/src-tauri/src/agents/account.rs` (the constants of the spec's Rust block;
+  `Offers`, `offers_with`, `check_code`, `SignInTabs`, `terminal_spec_with`, `tab_code_with`,
+  `tab_state_with` as stubs answering 1.1.0's route, refusing every code and knowing no tab; the
+  three new commands as stubs, each answering the error "Not available yet";
+  `account_auth_status` takes `during: Option<bool>`, accepted and ignored; `status_during_with`
+  as a stub that calls `status_with`; `AccountSignInEvent.no_browser` (`bool`, skipped when
+  false, never set); `ACCOUNT_TAB_KEEP_MS`; `SignInPhase::CodeRefused`, never sent;
+  `account_sign_in_open` and
+  `sign_in_address` deleted), `app/src-tauri/src/agents/signin.rs` (`TerminalOpened.login`,
+  `true`; `SignInTabState`, camelCase), `app/src-tauri/src/lib.rs` (the three commands registered,
+  `account_sign_in_open`
+  unregistered, `LoginVia` re-exported), `app/src-tauri/src/pty.rs` (`PtyHub::open_command_tapped`:
+  as `open_command`, and every output chunk, attached or not, also handed to `tap`),
+  `app/src-tauri/src/extensions/mod.rs` (`LoginVia` re-exported),
+  `app/src-tauri/src/extensions/commands.rs` (`ext_mcp_login` takes `agent: Option<bool>`, ignored
+  until lane C), `app/src-tauri/src/extensions/mcp.rs` (`LoginVia`, `LoginTerminal.via` and
   `LoginOpened.via`, always `Login`), `app/ui/src/agent-types.ts` (`SignInPhase`,
   `TerminalOpened.login?`), `app/ui/src/extensions/api.ts` (`LoginOpened.via?`),
-  `app/ui/src/profiles/accountApi.ts` (the two wrappers), `app/ui/src/releaseLimits.ts`
-  (`ACCOUNT_STATUS_POLL_MS`, `ACCOUNT_CODE_MAX`, `MCP_AUTH_RETRY_MS`, `ACTIVITY_VIEWS_MAX`),
+  `app/ui/src/profiles/accountApi.ts` (the three wrappers; `accountAuthStatus`'s `during?`;
+  `accountSignInOpen` removed),
+  `app/ui/src/profiles/AccountSignIn.tsx` (its "Open again" calls cancel then sign in with the same
+  choice, nothing else), `app/ui/src/extensions/api.ts` (`extMcpLogin`'s `agent?`),
+  `app/ui/src/workspace/terminalOpener.ts` and `app/ui/src/workspace/Workspace.tsx` (`focus(ptyId)`:
+  activates the tab holding that pty; the default context's does nothing),
+  `app/ui/src/agent-types.ts` (`SignInTabState`, `PLAIN_CHOICE`), `app/ui/src/releaseLimits.ts`
+  (`ACCOUNT_STATUS_POLL_MS`, `ACCOUNT_CODE_MIN`, `ACCOUNT_CODE_MAX`, `MCP_AUTH_RETRY_MS`,
+  `MCP_AUTH_TICK_MS`, `ACTIVITY_VIEWS_MAX`),
   `app/ui/src/explorer/ContextMenu.tsx` (`MenuChoice.kind`, real), the demo's mocked core
   (`app/ui/src/demo/fake*.ts`: the two code commands answer the stub's error) only if a demo test
-  needs it
+  needs it (P11-T09 drops the demo's `account_sign_in_open` case)
 - Create: `app/ui/src/profiles/SignInGuide.tsx` (stub: renders nothing),
   `app/ui/src/workspace/activityPrefs.ts` (stub: nothing hidden, every write refused),
   `app/ui/src/workspace/activityMenu.tsx` (stub: renders nothing), the budget files
   `app/ui/lazy-chunks.d/{SignInGuide,activityMenu}.json` and any P11-S1 M2 amends, the tests below
-- Tests: new `app/src-tauri/tests/release_1_1_1_interfaces.rs`, `app/src-tauri/tests/stubs_11_{a,c}.rs`,
+- Tests: new `app/src-tauri/tests/release_1_1_1_interfaces.rs`,
+  `app/src-tauri/tests/stubs_11_{a,c}.rs`,
   new `app/ui/tests/interfaces-11/{limits,wrappers,menu,lazy,lane-b,lane-e}.test.ts(x)`; this
   task keeps `ACCOUNT_RECOGNISE_MS` (1.1.0's `account_sign_in.rs` uses it), which lane A removes
   with the tests that pin it
@@ -44,7 +69,15 @@ the first chunk.
 
 ## Behaviour
 
-- The two code commands are registered and answer `Err("Not available yet")`.
+- The two code commands and `account_sign_in_tab_state` are registered and answer
+  `Err("Not available yet")`; `account_auth_status` accepts `during` and answers as 1.1.0;
+  `account_sign_in_open` is gone from the handler list and the code.
+- `PtyHub::open_command_tapped` behaves as `open_command` for the page and hands the tap the same
+  bytes in the same order; `open_command` is unchanged.
+- `OpenTerminal.focus(ptyId)` activates the tab already holding that pty (pane and tab), and does
+  nothing for an unknown pty.
+- "Open again" in `AccountSignIn.tsx` cancels the running sign-in and starts one with the same
+  choice, following the new `loginId`.
 - `account_sign_in_terminal` answers `login: true`; `ext_mcp_login` answers `via: "login"`.
 - `ContextMenu`: an item with `checked` and `kind: "checkbox"` is a `menuitemcheckbox` with
   `aria-checked`; with `checked` and no `kind` (or `kind: "radio"`) it stays the `menuitemradio`
@@ -64,6 +97,13 @@ export const accountSignInCode = (loginId: string, code: string) =>
   invoke<void>("account_sign_in_code", { loginId, code });
 export const accountSignInTabCode = (ptyId: string, code: string) =>
   invoke<void>("account_sign_in_tab_code", { ptyId, code });
+export const accountSignInTabState = (ptyId: string) =>
+  invoke<SignInTabState>("account_sign_in_tab_state", { ptyId });
+export const accountAuthStatus = (connection: string, during?: boolean) =>
+  invoke<AccountStatus>("account_auth_status", { connection, during });
+export const extMcpLogin = (name: string, folder: string | null, cols: number, rows: number,
+  agent?: boolean) => invoke<LoginOpened>("ext_mcp_login", { name, folder, cols, rows, agent });
+export type OpenTerminal = { open(ptyId: string, title: string): void; focus(ptyId: string): void };
 export type MenuChoice = { label: ReactNode; key: string; checked?: boolean;
   kind?: "radio" | "checkbox"; run: () => void; hint?: string; disabled?: string };
 export const ACTIVITY_HIDDEN_KEY = "peroun.activityHidden";
@@ -72,22 +112,26 @@ export function setActivityHidden(views: readonly View[]): boolean;
 ```
 
 ```rust
-pub const ACCOUNT_HELP_MS: u64 = 5_000;
-pub const ACCOUNT_STATUS_POLL_MS: u64 = 5_000;
-pub const ACCOUNT_CODE_MAX: usize = 512;
+// The spec's Rust block, constants and seams included; and:
 #[tauri::command] pub fn account_sign_in_code(login_id: String, code: String) -> Result<(), String>;
 #[tauri::command] pub async fn account_sign_in_tab_code(app: AppHandle, pty_id: String, code: String)
     -> Result<(), String>;
+#[tauri::command] pub async fn account_sign_in_tab_state(app: AppHandle, pty_id: String)
+    -> Result<SignInTabState, String>;
 ```
 
 ## Tests
 
-- `release_1_1_1_limits_match_the_spec` (Rust over the account constants; Vitest over
-  `releaseLimits.ts`'s four rows).
-- `new_commands_are_registered` (the two code commands in `lib.rs`'s handler list),
+- `release_1_1_1_limits_match_the_spec` (Rust over the account constants; the UI's tests over
+  `releaseLimits.ts`'s six rows).
+- `new_commands_are_registered` (the three commands in `lib.rs`'s handler list;
+  `account_sign_in_open` not in it), `new_wrappers_invoke_their_commands` covering `during` and
+  `agent`,
   `new_wrappers_invoke_their_commands` (each with its arguments).
 - `checkbox_items_are_menuitemcheckbox`, `radio_items_stay_radio` (role, `aria-checked`, the
   pick closing the menu, a disabled item saying why).
+- `the_tap_sees_what_the_page_sees` (Rust, a `PtyHub` as the `pty_hub` tests build it: the same
+  bytes, attached and not), `focus_activates_an_open_tab` (UI, through `Workspace.tsx`'s provider).
 - `the_new_parts_are_lazy`: the initial code imports none of `SignInGuide`, `activityMenu`
   statically.
 - Per-lane stub tests, deleted by their lanes: `app/ui/tests/interfaces-11/lane-{b,e}.test.ts`,

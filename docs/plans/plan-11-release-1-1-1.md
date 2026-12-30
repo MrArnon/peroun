@@ -45,8 +45,9 @@ until the owner merges; P11-T09 does not push `main` or update them and never to
 The Global Constraints of Plans 1 to 10 hold unchanged, plus:
 
 - **Initial JS: one cap, 173,610 B** by the gate's measure (kept; 1.1.0's head measures
-  169,600 B). Allowances: P11-T02 100 B, lane E 300 B; every other lane 0 B; at least 3,600 B of
-  reserve stays. A lane that needs more reports it, and the orchestrator spends the reserve.
+  169,600 B on `65e088d3`; P11-S1 M1 measures `5eec7046`). Allowances: P11-T02 100 B, lane E
+  300 B; every other lane 0 B; the reserve is the cap less M1's figure and those 400 B, at least
+  3,000 B (spec A25). A lane that needs more reports it, and the orchestrator spends the reserve.
 - Lazy chunks and budgets as the spec's Budgets table gives them; P11-T02 writes every budget file.
   A lane whose change makes another new chunk reports it.
 - Every agent program run in a test is a fake program under a temporary home, configuration
@@ -54,8 +55,10 @@ The Global Constraints of Plans 1 to 10 hold unchanged, plus:
   signs in, opens a browser or reaches the owner's home, configuration, keychain or credential
   store. Only P11-S1 runs the installed agent, under its own rules.
 - A sign-in code passes only from the page's field, in one IPC call, into the waiting run's input
-  or a sign-in tab's pty the core opened; it is never kept, logged, put in an event, a fixture or
-  the page's storage. A password or token never passes.
+  or a `login: true` sign-in tab's pty the core opened, and only while that run or tab sits at the
+  agent's paste prompt, once per prompt; it is checked for its shape and bound to its run's state
+  first (spec A1 to A3); it is never kept, put in an event, an error, the kept output, a fixture
+  or the page's storage. A password or token never passes. Peroun never opens an address (A7).
 - Windows-only tests are `#[cfg(windows)]`, built by `cargo xtask windows-check` on the Mac and
   run on the hosted Windows runner; the account and MCP sign-in tests run on the hosted macOS,
   Windows and Linux runners (as 1.1.0's A71).
@@ -88,17 +91,25 @@ The Global Constraints of Plans 1 to 10 hold unchanged, plus:
 3. A code goes only where the owner meant it: the waiting run's input or the core's own live
    sign-in tab, once, checked first, never logged or kept (P11-T03 `a_code_reaches_the_input_once`,
    `a_code_is_checked_first`, `a_code_is_never_logged_or_sent_as_an_event`,
-   `tab_codes_only_reach_live_sign_in_tabs`; P11-T04 `the_code_is_never_stored`).
-4. "Open again" never opens the code page (P11-T03 `open_again_starts_a_new_run`; P11-T04
+   `tab_codes_only_reach_live_sign_in_tabs`, `a_tab_code_is_refused_before_its_prompt`,
+   `a_tab_code_is_refused_at_an_unknown_question`, `a_login_false_tab_takes_no_code`,
+   `a_code_before_the_prompt_is_refused`, `a_code_bound_to_another_state_is_refused`,
+   `a_code_without_a_seen_address_is_refused`; P11-T04
+   `the_code_is_never_stored`, `the_field_keeps_nothing`).
+4. "Open again" never opens the code page, and Peroun opens no address at all (P11-T02
+   `new_commands_are_registered`, without `account_sign_in_open`; P11-T03
+   `open_again_starts_a_new_run`, `the_opener_is_never_called`; P11-T04
    `open_the_page_again_restarts`, `no_copy_on_the_waiting_line`).
 5. The owner sees what the spec writes, word for word (P11-T04 `the_panel_reads_as_the_spec_says`,
    `the_guide_reads_as_the_spec_says`).
 6. A new account connection runs nothing until "Sign in…" (P11-T03
    `a_fresh_account_connection_runs_nothing`; P11-T04 `saving_an_account_starts_no_sign_in`).
 7. An MCP server's sign-in is the agent's own, and the problem list follows a sign-in made anywhere
-   without a flood of reconnects (P11-T05 `the_login_route_when_the_agent_has_it`,
+   without opening pages or a flood of reconnects: automatic reconnects stay off until P11-S1 E8
+   shows a reconnect opens no browser (P11-T05 `the_login_route_when_the_agent_has_it`,
    `no_mcp_login_opens_the_agent`; P11-T06 `a_finished_login_reconnects_everywhere`,
-   `the_rows_clear_after_a_sign_in_elsewhere`, `reconnects_are_capped_per_server_and_session`).
+   `automatic_reconnects_are_off_by_default`, `the_rows_clear_after_a_sign_in_elsewhere`,
+   `reconnects_are_capped_per_server_and_session`).
 8. Hiding never deletes and always comes back in one step (P11-T07 `show_all_brings_the_group_back`,
    `settings_show_brings_it_back`); a hidden activity bar button never hides Settings or a problem
    (P11-T08 `settings_cannot_be_hidden`, `plugins_shows_while_it_has_a_problem`).
@@ -159,7 +170,8 @@ merges.
 `app/src-tauri/capabilities/**`, `app/ui/src/{api,agent-types,releaseLimits,keyboard,groupPrefs,
 grouping}.ts`, `app/ui/src/profiles/accountApi.ts`, `app/ui/src/extensions/api.ts`,
 `app/ui/src/explorer/ContextMenu.tsx`, `app/ui/src/workspace/{Workspace.tsx,store.ts,mcpWatch.ts,
-terminalOpener.ts}`, `app/ui/src/{main,App,SessionSidebar,StatusBar}.tsx`, `app/ui/src/App.css`,
+terminalOpener.ts}`, `app/ui/src/{main,App,SessionSidebar,StatusBar}.tsx`, `app/ui/src/App.css`, `app/src-tauri/src/pty.rs`
+(P11-T02 adds `open_command_tapped`),
 `sidecar/src/**`, `fixtures/release-1-1-1/**`, `xtask/src/**`, `.github/workflows/**`,
 `crates/**`, every `Cargo.toml`, `Cargo.lock`, every `package.json`, `package-lock.json`,
 `deny.toml`, `typos.toml`, `THIRD_PARTY_NOTICES.md` and every lazy-chunk budget file. A lane that
@@ -174,8 +186,14 @@ Cross-lane facts that hold without shared files:
   their stub values (`true`, `"login"`, never sent). The UI lanes test against mocks of
   `profiles/accountApi.ts` and `extensions/api.ts`.
 - `AccountSignIn.tsx` (lane B) loads `SignInGuide` lazily; the guide opens the sign-in tab through
-  1.1.0's `TerminalOpener` and starts a waiting session through the `onSignedIn` the card already
-  passes.
+  1.1.0's `TerminalOpener`, focuses it through the `focus(ptyId)` P11-T02 adds (spec A19), reads
+  the tab through `accountSignInTabState`, and starts a waiting session through the `onSignedIn`
+  the card already passes.
+- Lane A opens every sign-in tab through `PtyHub::open_command_tapped` (P11-T02, A1), which hands
+  the tab's output to lane A's bounded tail as well as to the page.
+- Where a rule waits on a P11-S1 measure (the code's binding, the no-browser sign, automatic MCP
+  reconnects), P11-T02 freezes the spec's safe default (fail closed, or the owner's own action),
+  and the probe's ruling replaces it only as the spec's A33, A35, A39 and A41 say.
 - `ActivityBar.tsx` (lane E) reads `mcpWatch.problems()` (frozen, unchanged) for the "shows while
   it has a problem" rule, and opens the checklist through the frozen `ContextMenu` with
   `kind: "checkbox"` (P11-T02 makes it real).
@@ -200,10 +218,12 @@ Cross-lane facts that hold without shared files:
 ## Estimate
 
 From Plan 10's run (26 tasks in about 32 hours of wall time, lanes in parallel): P11-S1 about 3
-hours; P11-T02 about 1.5 hours; the five lanes in parallel about 4 to 6 hours (lane A the longest:
-blind tests, implementation, review, hosted runs); merges, the full gates and P11-T09's checks,
-final review and fixes about 4 hours; the dry run and the release about 2 hours, mostly hosted
-runner time. About 15 to 17 hours of wall time in all, if the hosted macOS runner is acquired;
+hours; P11-T02 about 2 hours (the design review added the pty tap, the focus call and the tab
+state); the five lanes in parallel about 5 to 7 hours (lane A the longest: blind tests,
+implementation, review, hosted runs; about two more if P11-S1 rules a pty for the hidden run);
+merges, the full gates and P11-T09's checks, final review and fixes about 4 hours; the dry run and
+the release about 2 hours, mostly hosted runner time. About 16 to 18 hours of wall time in all, if
+the hosted macOS runner is acquired;
 each missed acquisition adds about an hour (Plan 9's and Plan 10's lesson).
 
 ---
@@ -214,20 +234,26 @@ Measurements first, on `lane/p11-design`: the first chunk and the chunks the Bud
 then a scratch build with each first-chunk part prototyped (M1, M2). Then, with temporary homes,
 configuration folders and `CLAUDE_CODE_TMPDIR`, the keychain and the security server denied by the
 sandbox P10-S1 used, the launch services denied, `BROWSER` a recorder and outbound connections
-denied but `localhost`: the login's two addresses and when each goes where (E1); the paste prompt
+denied but `localhost` (in the container `--network none`; spec A5, A11): the login's two addresses
+and when each goes where (E1); the paste prompt
 in pipes and in a pty (E2); the stuck sign-in's cause among the spec's H1 to H4 by a fake hand-back
 and a fake code, never a real sign-in (E3); the status's fields (E4); the help's words across
 three versions (E5); an account connection's status in an empty folder (E6); `mcp login` with a
 configured, a plugin's and a stdio server (E7); whether a reconnect picks up a sign-in stored by
-another process (E8); clipboard reads in both headless engines and the P2-T16 rows (E9). Done: the
+another process, and whether such a reconnect opens a browser (E8); clipboard reads in both
+headless engines and the P2-T16 rows (E9). E3's ruling names item 3's fix for both routes, the
+hidden run and the sign-in tab; the spec's A18 says what each other result changes. Done: the
 spike record, the fixtures with their README, the rulings applied.
 
 ### P11-T02: Interfaces and room (lane 0, after P11-S1)
 
-Commands, types, constants, stubs, the checkbox kind, the stub modules, the budget files.
-**Tests:** `release_1_1_1_limits_match_the_spec` (Rust and Vitest), `new_commands_are_registered`,
+Commands, types, constants, stubs, the checkbox kind, the stub modules, the budget files; the pty
+tap, `OpenTerminal.focus`, `ext_mcp_login`'s `agent` argument; `account_sign_in_open` removed.
+**Tests:** `release_1_1_1_limits_match_the_spec` (Rust and the UI's tests),
+`new_commands_are_registered`,
 `new_wrappers_invoke_their_commands`, `checkbox_items_are_menuitemcheckbox`,
-`radio_items_stay_radio`, `the_new_parts_are_lazy`, and the per-lane stub tests.
+`radio_items_stay_radio`, `the_tap_sees_what_the_page_sees`, `focus_activates_an_open_tab`,
+`the_new_parts_are_lazy`, and the per-lane stub tests.
 
 ### P11-T03: The sign-in in the core (lane A)
 
@@ -240,8 +266,23 @@ Commands, types, constants, stubs, the checkbox kind, the stub modules, the budg
 `a_code_reaches_the_input_once`, `a_code_is_checked_first`,
 `a_code_is_never_logged_or_sent_as_an_event`, `a_refused_code_reads_code_refused`,
 `tab_codes_only_reach_live_sign_in_tabs`, `open_again_starts_a_new_run`,
-`a_fresh_account_connection_runs_nothing`, `a_terminal_without_a_login_runs_the_agent`, and the
-test P11-S1's E3 ruling names for item 3's cause.
+`a_fresh_account_connection_runs_nothing`, `a_terminal_without_a_login_runs_the_agent`,
+`a_tab_code_is_refused_before_its_prompt`, `a_tab_code_is_refused_at_an_unknown_question`,
+`a_login_false_tab_takes_no_code`, `a_code_before_the_prompt_is_refused`,
+`a_second_code_before_the_next_prompt_is_refused`, `a_code_bound_to_another_state_is_refused`,
+`the_opener_is_never_called`, `cancel_ends_the_run_while_a_status_hangs`,
+`open_again_gets_a_new_id_with_a_status_in_flight`, `signed_in_lets_the_run_finish_first`,
+`a_help_without_options_offers_the_plain_login`, `a_help_time_out_is_asked_again`,
+`the_help_limit_holds_at_n_and_n_plus_one`, `the_help_runs_as_the_owner`,
+`the_status_runs_during_a_sign_in`, `a_sign_in_starts_only_when_signed_out`,
+`the_tab_state_names_the_printed_address`, `the_tab_state_reads_a_refused_code`,
+`the_tab_state_reads_the_end_and_forgets`, `an_unknown_pty_is_an_error`,
+`a_resize_does_not_rearm_the_prompt`, `the_tail_drops_the_code_line`,
+`a_code_without_a_seen_address_is_refused`, `a_code_for_another_page_is_named`,
+`the_progress_after_a_code_is_no_question`, `the_status_during_a_sign_in_always_runs`,
+`cancel_stops_a_status_in_flight`, `a_cancelled_run_still_ending_is_named`,
+`no_browser_rides_on_the_url_event`, `the_terminal_route_says_the_agent_did_not_answer`, and the
+tests P11-S1's E3 ruling names for item 3's cause on both routes.
 
 ### P11-T04: The sign-in in the page (lane B)
 
@@ -254,14 +295,22 @@ test P11-S1's E3 ruling names for item 3's cause.
 `the_guide_reads_as_the_spec_says`, `the_guide_types_into_its_tab`,
 `the_guide_asks_the_status_and_closes`, `an_ended_tab_offers_start_again`,
 `an_agent_without_login_gets_the_slash_login_line`, `kinds_name_the_default_agent`,
-`saving_an_account_starts_no_sign_in`, `the_code_is_never_stored`, `the_guide_is_lazy`.
+`saving_an_account_starts_no_sign_in`, `the_code_is_never_stored`, `the_guide_is_lazy`,
+`one_choice_starts_at_once`, `the_row_reads_signing_in`,
+`the_guide_comes_back_after_the_row_unmounts`, `the_guide_says_a_refused_code`,
+`the_guide_names_the_printed_address`, `a_login_false_guide_has_no_field`,
+`the_field_keeps_nothing`,
+`a_slow_agent_offers_try_again`, `step_four_waits_for_an_address`,
+`show_the_terminal_focuses_the_tab`, `a_second_window_follows_the_running_sign_in`,
+`a_foreign_code_offers_a_terminal`, `no_browser_opens_step_four`, `the_guide_asks_with_during`,
+`the_field_waits_for_the_outcome`, `paste_fills_only_without_a_binding`.
 
 ### P11-T05: An MCP server's sign-in in the core (lane C, first)
 
 **Tests:** `the_login_route_when_the_agent_has_it`, `plugin_names_follow_the_ruling`,
 `stdio_servers_follow_the_ruling`, `no_mcp_login_opens_the_agent`,
 `the_agent_route_has_the_slash_mcp_hint`, `the_tab_runs_in_the_session_folder`,
-`names_are_still_checked`, `the_help_is_asked_once`.
+`names_are_still_checked`, `the_help_is_asked_once`, `the_agent_route_on_request`.
 
 ### P11-T06: Sign in from the problem list, and a current list (lane C)
 
@@ -270,22 +319,28 @@ test P11-S1's E3 ruling names for item 3's cause.
 `a_failed_login_offers_the_agent`, `the_agent_route_shows_its_hint`,
 `focus_reconnects_needs_sign_in_problems`, `check_now_reconnects_them`,
 `reconnects_are_capped_per_server_and_session`, `failed_problems_are_not_reconnected_on_their_own`,
-`not_checked_yet_hides_under_problems`, `the_rows_clear_after_a_sign_in_elsewhere`.
+`not_checked_yet_hides_under_problems`, `the_rows_clear_after_a_sign_in_elsewhere`,
+`automatic_reconnects_are_off_by_default`, `the_list_says_press_check_now`, and with the switch on
+`the_tick_reconnects_at_most_every_two_minutes`, `the_periodic_ask_reconnects_nothing_sooner`,
+`the_tick_stops_after_five_tries`, `only_the_focused_window_ticks`, `one_spacing_across_causes`;
+`sign_in_through_the_agent_forces_its_route`.
 
 ### P11-T07: Other folders back in one step, and a calm first start (lane D)
 
 **Tests:** `hide_all_keeps_the_group_s_ids`, `show_all_brings_the_group_back`,
 `show_all_counts_the_group_s_hidden`, `kept_ids_are_capped`, `settings_lists_other_folders`,
-`settings_show_brings_it_back`, `other_windows_follow`, `the_hint_shows_only_when_nothing_is_hidden`,
-`a_missing_projects_folder_is_no_error`, `indexing_starts_when_the_folder_appears`,
-`other_index_errors_still_show`.
+`settings_show_brings_it_back`, `other_windows_follow`,
+`the_hint_shows_only_when_nothing_is_hidden`,
+`a_refused_write_keeps_the_list`, `a_missing_projects_folder_is_no_error`,
+`indexing_starts_when_the_folder_appears`, `other_index_errors_still_show`.
 
 ### P11-T08: Hiding activity bar buttons (lane E)
 
 **Tests:** `right_click_opens_the_checklist`, `the_menu_key_opens_it`, `unticking_hides_a_button`,
 `ticking_shows_it_again`, `settings_cannot_be_hidden`, `plugins_shows_while_it_has_a_problem`,
 `the_choice_is_stored`, `other_windows_follow`, `unknown_and_unreadable_storage_show_all`,
-`a_refused_write_says_so`, `a_hidden_view_stays_open`, `the_menu_is_lazy`.
+`a_refused_write_says_so`, `a_hidden_view_stays_open`, `the_menu_is_lazy`,
+`the_plugins_item_notes_its_problem`.
 
 ### P11-T09: Verification and 1.1.1 (after the lanes)
 
