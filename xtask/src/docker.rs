@@ -134,6 +134,8 @@ pub fn linux_run_args(root: &Path, user: Option<&str>, git_dir: Option<&Path>) -
         // The real Trash and the cross-device rename run only in the container and on CI.
         "PEROUN_SYSTEM_TRASH_TESTS=1",
         "PEROUN_LINUX_GATE=1",
+        // HOME is /tmp, so temporary roots go one folder deeper, where the agent-test rule allows them.
+        "TMPDIR=/tmp/peroun-tmp",
     ] {
         args.extend(["-e".to_string(), env.to_string()]);
     }
@@ -144,7 +146,7 @@ pub fn linux_run_args(root: &Path, user: Option<&str>, git_dir: Option<&Path>) -
             LINUX_IMAGE,
             "sh",
             "-c",
-            "npm ci --no-audit --no-fund && cargo fetch --locked && cargo xtask check",
+            "mkdir -p /tmp/peroun-tmp && npm ci --no-audit --no-fund && cargo fetch --locked && cargo xtask check",
         ]
         .map(String::from),
     );
@@ -329,6 +331,14 @@ mod tests {
             joined.contains("cargo fetch --locked && cargo xtask check"),
             "{joined}"
         );
+    }
+
+    #[test]
+    fn linux_gate_keeps_temporary_roots_below_its_home() {
+        let joined = linux_run_args(Path::new("/repo"), None, None).join(" ");
+        assert!(joined.contains("-e HOME=/tmp"), "{joined}");
+        assert!(joined.contains("-e TMPDIR=/tmp/peroun-tmp"), "{joined}");
+        assert!(joined.contains("mkdir -p /tmp/peroun-tmp && "), "{joined}");
     }
 
     #[test]
