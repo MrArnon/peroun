@@ -283,3 +283,213 @@ fn release_workflow_checks_the_windows_installer() {
         assert!(check.contains(needle), "{needle}: {check}");
     }
 }
+
+fn latest_workflow() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/workflows/latest.yml");
+    fs::read_to_string(path).unwrap().replace('\r', "")
+}
+
+/// The keys one level under the line at `at`.
+fn children<'a>(lines: &[&'a str], at: usize) -> Vec<&'a str> {
+    let inner = block(lines, at);
+    let Some(own) = inner[1..].iter().find(|l| is_content(l)).map(|l| indent(l)) else {
+        return Vec::new();
+    };
+    inner[1..]
+        .iter()
+        .filter(|l| is_content(l) && indent(l) == own)
+        .map(|l| key(l).split(':').next().unwrap_or_default().trim())
+        .collect()
+}
+
+/// `owner/repo` and the pinned ref of every `uses:` line.
+fn pins(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|l| key(l).strip_prefix("uses:"))
+        .map(|u| {
+            let u = u.trim();
+            let (name, rest) = u.split_once('@').unwrap_or((u, ""));
+            (name.to_string(), rest.to_string())
+        })
+        .collect()
+}
+
+/// Every `gh <command> <subcommand>` in the run scripts.
+fn gh_calls(text: &str) -> Vec<(String, String)> {
+    let re = regex::Regex::new(r"(?m)(?:^|[\s;|&(`$])gh\s+([a-z-]+)\s+([a-z-]+)").unwrap();
+    re.captures_iter(text)
+        .map(|c| (c[1].to_string(), c[2].to_string()))
+        .collect()
+}
+
+#[test]
+fn latest_job_shape() {
+    let text = latest_workflow();
+    let lines: Vec<&str> = text.lines().collect();
+
+    let on = lines
+        .iter()
+        .position(|l| l.trim_end() == "on:")
+        .expect("on:");
+    let mut triggers = children(&lines, on);
+    triggers.sort_unstable();
+    assert_eq!(triggers, ["push", "workflow_dispatch"]);
+    let on_block = block(&lines, on);
+    let push = on_block
+        .iter()
+        .position(|l| key(l).trim_end() == "push:")
+        .unwrap();
+    let push_block = block(&on_block, push);
+    assert_eq!(children(&on_block, push), ["branches"]);
+    let branches = value(&push_block, "branches").unwrap();
+    let branches: Vec<&str> = branches
+        .trim()
+        .trim_matches(['[', ']'])
+        .split(',')
+        .map(|b| b.trim().trim_matches('"'))
+        .collect();
+    assert_eq!(branches, ["main", "release/**"]);
+
+    assert!(
+        lines.contains(&"permissions: {}"),
+        "no top-level permissions: {{}}"
+    );
+    let concurrency = lines
+        .iter()
+        .position(|l| *l == "concurrency:")
+        .expect("a concurrency group");
+    assert!(value(&block(&lines, concurrency), "group").is_some_and(|g| !g.trim().is_empty()));
+
+    let jobs = lines.iter().position(|l| *l == "jobs:").expect("jobs:");
+    assert_eq!(children(&lines, jobs), ["mark-latest"]);
+    let mark = job(&lines, "mark-latest");
+    let perms = mark
+        .iter()
+        .position(|l| key(l).trim_end() == "permissions:")
+        .expect("the job's permissions");
+    let perms_block = block(&mark, perms);
+    let granted: Vec<&str> = perms_block[1..]
+        .iter()
+        .filter(|l| is_content(l))
+        .map(|l| l.trim())
+        .collect();
+    assert_eq!(granted, ["contents: write"]);
+    assert_eq!(text.matches(": write").count(), 1);
+
+    let released = workflow();
+    let release_pins = pins(&released);
+    let latest_pins = pins(&text);
+    assert!(!latest_pins.is_empty());
+    for (name, pin) in &latest_pins {
+        assert!(is_hex40(pin), "{name}@{pin} needs a full SHA");
+        for (other, other_pin) in &release_pins {
+            if other == name {
+                assert_eq!(
+                    &pin[..40],
+                    &other_pin[..40],
+                    "{name}: pinned as release.yml pins it"
+                );
+            }
+        }
+    }
+
+    let (_, checkout) = step(&mark, "actions/checkout@");
+    for setting in ["fetch-depth: 0", "persist-credentials: false"] {
+        assert!(
+            checkout.iter().any(|l| key(l).trim_end() == setting),
+            "{setting}: {checkout:?}"
+        );
+    }
+    let (main_at, _) = step(&mark, "git fetch --no-tags origin main");
+    let (tags_at, _) = step(&mark, "--tags origin");
+    let (choose_at, choose) = step(&mark, "xtask mark-latest");
+    let (edit_at, edit) = step(&mark, "gh release edit");
+    assert!(
+        main_at < choose_at && tags_at < choose_at,
+        "fetch before the choice"
+    );
+    assert!(choose_at < edit_at, "the choice before the edit");
+    let choose = choose.join("\n");
+    for flag in [
+        "--releases",
+        "--latest",
+        "--ancestors",
+        "--changelog-version",
+    ] {
+        assert!(choose.contains(flag), "{flag}: {choose}");
+    }
+    assert!(!choose.contains("GH_TOKEN"), "{choose}");
+    let edit = edit.join("\n");
+    assert_eq!(text.matches("gh release edit").count(), 1);
+    assert!(
+        edit.contains("if: steps."),
+        "the edit runs only on a choice: {edit}"
+    );
+    assert!(edit.contains("^v[0-9]+\\.[0-9]+\\.[0-9]+$"), "{edit}");
+    let call = edit
+        .lines()
+        .find(|l| l.contains("gh release edit"))
+        .unwrap();
+    assert!(
+        call.contains("gh release edit \"$"),
+        "the tag is quoted: {call}"
+    );
+    assert!(call.contains("--prerelease=false --latest"), "{call}");
+
+    for (command, sub) in gh_calls(&text) {
+        assert!(
+            command == "release" && (sub == "list" || sub == "edit"),
+            "gh {command} {sub}"
+        );
+    }
+    assert!(!text.contains("secrets."));
+    let mut edit_has_token = false;
+    for (at, line) in mark.iter().enumerate() {
+        if !line.contains("github.token") {
+            continue;
+        }
+        assert_eq!(line.trim(), "GH_TOKEN: ${{ github.token }}");
+        let holder = item(&mark, at).join("\n");
+        assert!(
+            holder.contains("gh release "),
+            "a token on a step without gh: {holder}"
+        );
+        edit_has_token |= holder.contains("gh release edit");
+    }
+    assert!(edit_has_token, "the edit step carries the token");
+    assert!(
+        !lines[..jobs].join("\n").contains("github.token"),
+        "a token outside the steps"
+    );
+
+    let release_lines: Vec<&str> = released.lines().collect();
+    assert_eq!(released.matches("actions: write").count(), 1);
+    let release_job = job(&release_lines, "release");
+    let release_perms = release_job
+        .iter()
+        .position(|l| key(l).trim_end() == "permissions:")
+        .unwrap();
+    assert!(
+        block(&release_job, release_perms)
+            .iter()
+            .any(|l| l.trim() == "actions: write"),
+        "actions: write on the publish job"
+    );
+    assert!(!job(&release_lines, "build").join("\n").contains("actions:"));
+    let (dispatch_at, dispatch) = step(&release_job, "gh workflow run latest.yml");
+    let (create_at, _) = step(&release_job, "gh release create");
+    assert!(create_at < dispatch_at, "the dispatch after the release");
+    let dispatch = dispatch.join("\n");
+    assert!(dispatch.contains("--ref main"), "{dispatch}");
+    assert!(
+        dispatch.contains("GH_TOKEN: ${{ github.token }}"),
+        "{dispatch}"
+    );
+    let later_steps = release_job[dispatch_at + 1..]
+        .iter()
+        .filter(|l| {
+            l.trim_start().starts_with("- ") && indent(l) == indent(release_job[dispatch_at])
+        })
+        .count();
+    assert_eq!(later_steps, 0, "the dispatch ends the publish job");
+}
