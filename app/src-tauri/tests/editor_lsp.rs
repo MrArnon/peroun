@@ -1343,6 +1343,87 @@ fn chosen_programs_replace_the_table() {
     assert!(saved["lspPrograms"].get("fake").is_none(), "{saved}");
 }
 
+// A file the system would run: executable on Unix, an `.exe` on Windows. It is never started.
+fn fake_program(dir: &Path, name: &str) -> PathBuf {
+    let name = if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    };
+    let path = write(&dir.join(name), "fake program\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    path
+}
+
+#[test]
+fn a_chosen_program_is_checked_kept_and_cleared() {
+    const NOT_A_PROGRAM: &str = "Choose a program file that can run";
+    const NO_LANGUAGE: &str = "Peroun has no language by that name";
+
+    let lab = Lab::new(|base| {
+        let scenario = json!({ "log": s(&base.join("server.log")) });
+        let path = write_json(&base.join("scenarios").join("fake.json"), &scenario);
+        vec![row("fake", EXT, &["peroun-fake-missing-one"], &path, &[])]
+    });
+    let bin = lab.base.join("bin");
+    let program = fake_program(&bin, "fake-server");
+    let chosen = |lab: &Lab| {
+        let all = serde_json::to_value(lab.hub.languages()).unwrap();
+        all.as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["group"] == "fake")
+            .unwrap()["chosen"]
+            .clone()
+    };
+    let saved = |lab: &Lab| -> Value {
+        fs::read(&lab.settings)
+            .map(|b| serde_json::from_slice(&b).unwrap())
+            .unwrap_or(Value::Null)
+    };
+
+    assert_eq!(
+        lab.hub.set_program("fake-nothing", Some(program.clone())),
+        Err(NO_LANGUAGE.to_string())
+    );
+    let refused = [
+        PathBuf::from("fake-server"),
+        bin.join("fake-missing-server"),
+        write(&bin.join("notes.txt"), "fake notes\n"),
+        bin.clone(),
+    ];
+    for path in refused {
+        assert_eq!(
+            lab.hub.set_program("fake", Some(path.clone())),
+            Err(NOT_A_PROGRAM.to_string()),
+            "{}",
+            path.display()
+        );
+    }
+    assert_eq!(chosen(&lab), Value::Null);
+    assert!(saved(&lab)["lspPrograms"].get("fake").is_none());
+
+    lab.hub.set_program("fake", Some(program.clone())).unwrap();
+    let shown = chosen(&lab);
+    assert!(
+        same_path(shown.as_str().expect("chosen"), &program),
+        "{shown}"
+    );
+    let kept = saved(&lab);
+    assert!(
+        same_path(kept["lspPrograms"]["fake"].as_str().unwrap(), &program),
+        "{kept}"
+    );
+
+    lab.hub.set_program("fake", None).unwrap();
+    assert_eq!(chosen(&lab), Value::Null);
+    assert!(saved(&lab)["lspPrograms"].get("fake").is_none());
+}
+
 const STATUS_KEYS: [&str; 7] = [
     "group", "folder", "root", "state", "message", "progress", "program",
 ];

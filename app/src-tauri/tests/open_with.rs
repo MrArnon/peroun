@@ -274,7 +274,6 @@ fn open_with_refuses_folders() {
     assert!(chooser.asked().is_empty(), "{:?}", chooser.asked());
 }
 
-#[cfg(unix)]
 #[test]
 fn mac_open_args_are_separate_and_absolute() {
     use std::ffi::OsString;
@@ -282,12 +281,12 @@ fn mac_open_args_are_separate_and_absolute() {
     let (_tmp, base) = base();
     let app = base.join("Fake Viewer.app");
     fs::create_dir_all(&app).unwrap();
-    for name in [
-        "fake notes with spaces.txt",
-        "fake 'single' and \"double\" quotes.txt",
-        "-n fake.txt",
-        "--fake-flag",
-    ] {
+    let mut names = vec!["fake notes with spaces.txt", "-n fake.txt", "--fake-flag"];
+    // Windows names cannot hold a double quote.
+    if cfg!(unix) {
+        names.push("fake 'single' and \"double\" quotes.txt");
+    }
+    for name in names {
         let file = base.join(name);
         fs::write(&file, b"fake").unwrap();
         let args = peroun_lib::open_with::mac_open_args(&app, &file);
