@@ -54,13 +54,14 @@ speaks the Agent Client Protocol to other agent programs.
 `cargo tauri build --config app/src-tauri/tauri.release.conf.json` runs `cargo xtask bundle-prep`
 first. It builds the interface and the sidecar, stages the compiled sidecar with the one runtime
 package it imports (the agent SDK, without its per-platform CLI packages, since the app runs the
-user's own `claude`) and builds the two key helpers, `peroun-key` and `peroun-mcp-env`, for the
-target, and builds the reader, `peroun-reader`, in a cargo invocation of its own, so the app's
-build never turns on the Parquet code. The bundle ships the sidecar under `sidecar/` in the app's
-resources, the key helpers and the reader next to the app binary (named in
-`tauri.release.conf.json`; the portable Windows archive holds `peroun-reader.exe`), and the
-license files. The release check `app_tree_has_no_parquet` reads the app's dependency tree for
-each target. At start the app runs `sidecar/main.js` from its
+user's own `claude`) and builds the two key helpers, `peroun-key` and `peroun-mcp-env`, and the
+notify helper, `peroun-notify`, for the target, and builds the reader, `peroun-reader`, in a cargo
+invocation of its own, so the app's build never turns on the Parquet code. The bundle ships the
+sidecar under `sidecar/` in the app's resources, the helpers and the reader next to the app binary
+(named in `tauri.release.conf.json`; the portable Windows archive holds the same four `.exe` files,
+which `xtask/tests/release_workflow.rs` checks), and the license files. The release check
+`app_tree_has_no_parquet` reads the app's dependency tree for each target. At start the app runs
+`sidecar/main.js` from its
 resources when it is there, and the development build in the source tree otherwise. Node.js is not
 bundled: the app looks for `node` on `PATH`, the login shell's `PATH` and the usual
 version-manager folders.

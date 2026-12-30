@@ -493,3 +493,31 @@ fn latest_job_shape() {
         .count();
     assert_eq!(later_steps, 0, "the dispatch ends the publish job");
 }
+
+#[test]
+fn portable_archive_holds_every_bundled_helper() {
+    let conf =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/src-tauri/tauri.release.conf.json");
+    let conf: serde_json::Value = serde_json::from_str(&fs::read_to_string(conf).unwrap()).unwrap();
+    let bins: Vec<&str> = conf["bundle"]["externalBin"]
+        .as_array()
+        .expect("externalBin")
+        .iter()
+        .map(|v| v.as_str().unwrap().rsplit('/').next().unwrap())
+        .collect();
+    assert!(!bins.is_empty());
+
+    let text = workflow();
+    let lines: Vec<&str> = text.lines().collect();
+    let build = job(&lines, "build");
+    let (_, portable) = step(&build, "Make the portable Windows archive");
+    let portable = portable.join("\n");
+    for bin in bins {
+        let copy =
+            format!("Copy-Item \"target/bundle-prep/{bin}-$env:TARGETS.exe\" \"$stage/{bin}.exe\"");
+        assert!(
+            portable.contains(&copy),
+            "{bin} in the portable archive: {portable}"
+        );
+    }
+}
