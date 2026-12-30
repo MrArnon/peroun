@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use peroun_edit::files::Trash;
+use peroun_edit::files::{SystemTrash, Trash};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Manager};
@@ -519,6 +519,22 @@ pub fn delete_with(
     }
     store.delete(id)?;
     Ok(true)
+}
+
+/// Whether `id` names an account connection, whose delete signs out and trashes its folder.
+pub fn is_account(store: &ProfileStore, id: &str) -> bool {
+    store
+        .profile(id)
+        .is_ok_and(|p| matches!(p.kind, ProfileKind::Account { .. }))
+}
+
+/// `delete_with` with the native question and the system's Trash.
+pub async fn delete_account(app: AppHandle, id: String) -> Result<bool, String> {
+    let shown = id.clone();
+    with_deps(app, id, move |deps, store| {
+        delete_with(store, &shown, deps, &SystemTrash)
+    })
+    .await?
 }
 
 struct Active {
@@ -1168,6 +1184,40 @@ async fn store_blocking<T: Send + 'static>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_account_connections_take_the_account_delete() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = ProfileStore::new(
+            &tmp.path().join("profiles.json"),
+            Box::new(peroun_secrets::MemoryStore::new()),
+        );
+        let profile = |id: &str, kind| crate::profiles::Profile {
+            id: id.into(),
+            name: "Fake".into(),
+            kind,
+            models: None,
+            default_model: None,
+            has_secret: false,
+        };
+        let sign_in = crate::profiles::AccountSignIn::Subscription;
+        store
+            .save(
+                profile("acct-fake-1", ProfileKind::Account { sign_in }),
+                None,
+            )
+            .unwrap();
+        let gateway = ProfileKind::Gateway {
+            base_url: "https://gateway.example.invalid/v1".into(),
+        };
+        store
+            .save(profile("gw-fake-1", gateway), Some("fake-key".into()))
+            .unwrap();
+        assert!(is_account(&store, "acct-fake-1"));
+        assert!(!is_account(&store, "gw-fake-1"));
+        assert!(!is_account(&store, INHERIT_ID));
+        assert!(!is_account(&store, "none-fake"));
+    }
 
     #[test]
     fn only_the_line_after_visit_is_the_address() {

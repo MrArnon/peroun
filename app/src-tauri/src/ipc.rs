@@ -5,6 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::agent::{AgentStartRequest, AgentState, ForkAnswer, LiveSession, RewindAnswer};
+use crate::agents::account;
 use crate::attachments::{AttachError, AttachmentState, send_prompt};
 use crate::commands;
 use crate::extensions::DialogConsent;
@@ -359,6 +360,12 @@ pub async fn profile_save(
 
 #[tauri::command]
 pub async fn profile_delete(app: AppHandle, id: String) -> Result<(), String> {
+    let asked = id.clone();
+    let account =
+        profile_blocking(app.clone(), move |s| Ok(account::is_account(s, &asked))).await?;
+    if account {
+        return account::delete_account(app, id).await.map(|_| ());
+    }
     profile_blocking(app, move |s| s.delete(&id)).await
 }
 
