@@ -270,6 +270,104 @@ fn lossy_and_non_text_files_are_read_only() {
 }
 
 #[test]
+fn each_encoding_and_line_end_opens_as_it_is() {
+    let (_tmp, base) = base();
+    let root = base.join("repo");
+    let known = vec![root.clone()];
+    let state = ViewerState::default();
+    let utf16be = |text: &str| {
+        let mut out = vec![0xfe, 0xff];
+        text.encode_utf16()
+            .for_each(|u| out.extend(u.to_be_bytes()));
+        out
+    };
+    let cases: [(&str, Vec<u8>, &str, &str); 5] = [
+        ("plain.txt", b"fake one\nfake two\n".to_vec(), "utf-8", "lf"),
+        (
+            "bom.txt",
+            b"\xef\xbb\xbffake one\r\nfake two\r\n".to_vec(),
+            "utf-8-bom",
+            "crlf",
+        ),
+        (
+            "wide.txt",
+            utf16be("fake one\nfake two\n"),
+            "utf-16be",
+            "lf",
+        ),
+        (
+            "mixed.txt",
+            b"fake one\r\nfake two\n".to_vec(),
+            "utf-8",
+            "mixed",
+        ),
+        ("single.txt", b"fake single line".to_vec(), "utf-8", "none"),
+    ];
+    for (name, bytes, encoding, ends) in cases {
+        let path = file(&root.join(name), &bytes);
+        let id = known_id(&state, &path, &known);
+        let v = open(&state, &id, &known);
+        assert_eq!(v["encoding"], encoding, "{name}: {v}");
+        assert_eq!(v["lineEnds"], ends, "{name}: {v}");
+        assert_eq!(v["writable"], true, "{name}: {v}");
+    }
+}
+
+#[test]
+fn a_lossy_file_is_never_written_even_with_its_own_hash() {
+    let (_tmp, base) = base();
+    let root = base.join("repo");
+    let bytes = b"fake \xff\xfe bytes\n".to_vec();
+    let bad = file(&root.join("bad.txt"), &bytes);
+    let known = vec![root];
+    let state = ViewerState::default();
+    let id = known_id(&state, &bad, &known);
+    let v = open(&state, &id, &known);
+    assert_read_only(&v, LOSSY);
+    let hash = v["base"]["hash"].as_str().unwrap().to_string();
+    assert_eq!(hash, hash_hex(&bytes));
+
+    let e = refused(
+        save(&state, &id, NEW, &hash, WriteEnds::Lf, &known),
+        "lossy",
+    );
+    assert_eq!(e, CANNOT_SAVE);
+    assert_eq!(fs::read(&bad).unwrap(), bytes);
+}
+
+#[test]
+fn a_file_past_the_limit_or_gone_is_not_opened_compared_or_saved() {
+    const TOO_LARGE: &str = "Too large to show here";
+    let git = peroun_git::git_program(&peroun_paths::Env::current().path).expect("git not found");
+    let (_tmp, base) = base();
+    let root = base.join("repo");
+    let a = file(&root.join("a.txt"), OLD.as_bytes());
+    let temp = base.join("app-temp");
+    fs::create_dir_all(&temp).unwrap();
+    let known = vec![root];
+    let state = ViewerState::default();
+    let id = known_id(&state, &a, &known);
+    let hash = hash_hex(OLD.as_bytes());
+
+    let big = vec![b'x'; 10_485_761];
+    fs::write(&a, &big).unwrap();
+    assert_eq!(
+        refused(editor_open_with(&state, &id, &known), "open"),
+        TOO_LARGE
+    );
+    assert_eq!(
+        refused(
+            editor_compare_with(&state, &id, OLD, WriteEnds::Lf, &git, &temp),
+            "compare"
+        ),
+        "Too large to show"
+    );
+    let v = save(&state, &id, NEW, &hash, WriteEnds::Lf, &known).unwrap();
+    assert_eq!(v, json!({ "kind": "conflict", "disk": null }));
+    assert_eq!(fs::metadata(&a).unwrap().len(), big.len() as u64);
+}
+
+#[test]
 fn save_checks_the_rule_again() {
     let (_tmp, base) = base();
     let root = base.join("repo");
