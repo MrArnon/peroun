@@ -325,7 +325,7 @@ impl AgentState {
 
     pub fn history(&self, key: &str) -> Result<Vec<Value>, String> {
         match self.built.get() {
-            Some(b) => b.0.history(key),
+            Some(b) => b.0.page_history(key),
             None => Err(format!("unknown session {key}")),
         }
     }

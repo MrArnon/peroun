@@ -377,6 +377,7 @@ struct Shared {
     inner: Mutex<Inner>,
     spawn: Mutex<()>,
     stopping: AtomicBool,
+    descriptions: Mutex<Vec<(Launch, Value)>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -399,6 +400,7 @@ impl AgentHost {
                 inner: Mutex::default(),
                 spawn: Mutex::new(()),
                 stopping: AtomicBool::new(false),
+                descriptions: Mutex::default(),
             }),
         }
     }
@@ -781,7 +783,19 @@ impl AgentHost {
     /// What an agent says about itself, from a short-lived process the sidecar starts.
     pub fn describe_agent(&self, launch: &Launch, cwd: &Path) -> Result<Value, String> {
         let timeout = AGENT_DESCRIBE_TIMEOUT;
-        self.agent_request("agent/describe", launch, cwd, json!({}), timeout)
+        let answer = self.agent_request("agent/describe", launch, cwd, json!({}), timeout)?;
+        let mut kept = lock(&self.shared.descriptions);
+        kept.retain(|(l, _)| !same_launch(l, launch));
+        kept.push((launch.clone(), answer.clone()));
+        Ok(answer)
+    }
+
+    /// The description `describe_agent` last made of this agent id and launch in this run.
+    pub fn description(&self, launch: &Launch) -> Option<Value> {
+        lock(&self.shared.descriptions)
+            .iter()
+            .find(|(l, _)| same_launch(l, launch))
+            .map(|(_, d)| d.clone())
     }
 
     /// The agent's own list of its sessions, from a short-lived process the sidecar starts.
@@ -872,8 +886,17 @@ impl AgentHost {
         Ok(session
             .history
             .iter()
-            .map(|(seq, event)| json!({ "seq": seq, "event": for_page(event.clone()) }))
+            .map(|(seq, event)| json!({ "seq": seq, "event": event }))
             .collect())
+    }
+
+    /// `history` as the page gets it: sign-in methods without their arguments and variables.
+    pub fn page_history(&self, key: &str) -> Result<Vec<Value>, String> {
+        let mut entries = self.history(key)?;
+        for entry in &mut entries {
+            entry["event"] = for_page(entry["event"].take());
+        }
+        Ok(entries)
     }
 
     /// Rewinds files to before `uuid` after `consent` grants the core's own dry run.
@@ -1698,6 +1721,10 @@ fn check_cwd(cwd: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+fn same_launch(a: &Launch, b: &Launch) -> bool {
+    a.agent_id == b.agent_id && a.program == b.program && a.args == b.args
 }
 
 fn agent_params(launch: &Launch) -> Value {

@@ -382,7 +382,7 @@ test("describe_reports_capabilities", SLOW, async () => {
         name: "Fake terminal",
         description: null,
         terminal: true,
-        args: [],
+        args: ["--login"],
         env: {},
       },
     ],

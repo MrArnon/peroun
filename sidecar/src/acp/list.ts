@@ -36,7 +36,7 @@ export type ToolDeps = ConnectionDeps & { env?: NodeJS.ProcessEnv };
  * Starts the agent, runs `initialize` and `use`, and settles only once the agent has stopped.
  * A failure after the start rejects with `failure(reason)`; a full process cap rejects as it is.
  */
-async function withAgent<T>(
+export async function withAgent<T>(
   agent: AgentLaunch,
   cwd: string,
   deps: ToolDeps,
@@ -168,8 +168,8 @@ export async function describe(
         closeSession: caps.closeSession,
         images: caps.images,
         authMethods: decodeAuthMethods(init.authMethods),
-        authStatus: false,
-        logout: false,
+        authStatus: caps.authStatus,
+        logout: caps.logout,
       };
     },
   );

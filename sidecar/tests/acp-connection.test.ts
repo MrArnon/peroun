@@ -613,7 +613,11 @@ it("version_other_than_one_is_refused", () => {
 it("initialize_declares_no_capabilities", () => {
   expect(INITIALIZE_PARAMS("0.9.0")).toEqual({
     protocolVersion: 1,
-    clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+    clientCapabilities: {
+      fs: { readTextFile: false, writeTextFile: false },
+      terminal: false,
+      auth: { terminal: true },
+    },
     clientInfo: { name: "peroun", title: "Peroun", version: "0.9.0" },
   });
 });

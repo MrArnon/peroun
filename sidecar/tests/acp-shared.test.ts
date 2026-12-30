@@ -150,6 +150,8 @@ test("common_decoders_cap_their_fields", () => {
     resumeSession: true,
     closeSession: true,
     images: true,
+    authStatus: false,
+    logout: false,
   });
   const none = {
     loadSession: false,
@@ -157,6 +159,8 @@ test("common_decoders_cap_their_fields", () => {
     resumeSession: false,
     closeSession: false,
     images: false,
+    authStatus: false,
+    logout: false,
   };
   for (const value of [{}, undefined, null, "fake", []]) {
     expect(decodeCapabilities(value), JSON.stringify(value)).toEqual(none);
