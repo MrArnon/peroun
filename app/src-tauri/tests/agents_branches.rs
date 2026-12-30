@@ -349,6 +349,64 @@ fn commands_answer_starting_until_their_state_exists() {
     history::after_event(&h, "fake-key", &json!({ "kind": "turnEnd" }));
 }
 
+// Each command here refuses before it would open a dialog, so none can show one.
+#[test]
+fn agent_setting_commands_refuse_before_asking() {
+    const NAME_EMPTY: &str = "The name is empty";
+    const ARG_HIDDEN: &str = "An argument holds a hidden or control character";
+    const NO_SUCH_CUSTOM: &str = "This custom agent no longer exists";
+    const NOT_A_ROW: &str = "Only a listed agent can use a chosen program";
+    const NOT_KNOWN: &str = "This agent is not known";
+
+    let (_tmp, root) = root();
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let st = state(&root.join("config"));
+    let mine = program(&root.join("bin"), "fake-agent");
+    let id = custom(&st, "Fake agent", &mine);
+    st.settings.lock().unwrap().consent(&mine).unwrap();
+    app.manage(st);
+    let h = app.handle().clone();
+    let settings = || app.state::<AgentsState>().settings.lock().unwrap().clone();
+    let before = settings();
+
+    assert_eq!(
+        block_on(cmd::agents_add_custom(h.clone(), "  ".into(), vec![])),
+        Err(NAME_EMPTY.to_string())
+    );
+    assert_eq!(
+        block_on(cmd::agents_update_custom(
+            h.clone(),
+            id.clone(),
+            "Fake agent".into(),
+            vec!["fake\u{7}bell".into()],
+        )),
+        Err(ARG_HIDDEN.to_string())
+    );
+    assert_eq!(
+        block_on(cmd::agents_update_custom(
+            h.clone(),
+            "custom-404".into(),
+            "Fake agent".into(),
+            vec![],
+        )),
+        Err(NO_SUCH_CUSTOM.to_string())
+    );
+    assert_eq!(
+        block_on(cmd::agents_pick_program(h.clone(), id.clone())),
+        Err(NOT_A_ROW.to_string())
+    );
+    assert_eq!(
+        block_on(cmd::agents_forget(h.clone(), "fake-nobody".into())),
+        Err(NOT_KNOWN.to_string())
+    );
+    assert_eq!(settings(), before, "a refused command changed the settings");
+
+    assert_eq!(block_on(cmd::agents_forget(h, id.clone())), Ok(()));
+    let after = settings();
+    assert!(!after.is_consented(&mine), "the program is still consented");
+    assert_eq!(after.custom, before.custom);
+}
+
 #[test]
 fn commands_reach_their_state_once_it_exists() {
     let (_tmp, root) = root();
