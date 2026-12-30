@@ -442,7 +442,22 @@ pub async fn resolve_path(
             .try_state::<AgentState>()
             .map(|s| s.list())
             .unwrap_or_default();
-        commands::resolve_path(paths, sessions.iter().map(|s| s.cwd.as_str()), &cwd, &path)
+        let known = crate::known_folder::known_folders(app);
+        static HOME: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+        let home = HOME
+            .get_or_init(|| {
+                let env = peroun_paths::Env::current();
+                env.has_home().then_some(env.home)
+            })
+            .as_deref();
+        commands::resolve_path(
+            paths,
+            sessions.iter().map(|s| s.cwd.as_str()),
+            &known,
+            home,
+            &cwd,
+            &path,
+        )
     })
     .await
 }

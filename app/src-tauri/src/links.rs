@@ -188,31 +188,109 @@ pub(crate) fn lexically_under(candidate: &Path, root: &Path) -> bool {
     }
 }
 
-fn anchored(path: &Path) -> bool {
+pub(crate) fn anchored(path: &Path) -> bool {
     path.has_root() || matches!(path.components().next(), Some(Component::Prefix(_)))
 }
 
-/// The canonical form of `candidate`, relative to `root` or absolute, when it exists inside
-/// `root` after resolving symlinks and `..`.
-pub fn resolve_inside(root: &Path, candidate: &str) -> Option<PathBuf> {
-    if candidate.is_empty() || candidate.len() > MAX_CANDIDATE_LEN || candidate.contains('\0') {
-        return None;
+/// The file system calls path resolution makes, so a test can see which paths it touches.
+pub trait PathFs {
+    fn canonicalize(&self, p: &Path) -> std::io::Result<PathBuf>;
+}
+
+pub(crate) struct RealFs;
+
+impl PathFs for RealFs {
+    fn canonicalize(&self, p: &Path) -> std::io::Result<PathBuf> {
+        std::fs::canonicalize(p)
     }
-    let root_real = std::fs::canonicalize(root).ok()?;
-    if !root_real.is_dir() {
+}
+
+/// `.` and `..` removed without touching the file system; `None` when `..` climbs past the root.
+fn normalised(path: &Path) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    let mut depth = 0usize;
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if depth == 0 {
+                    return None;
+                }
+                depth -= 1;
+                out.pop();
+            }
+            Component::Normal(name) => {
+                depth += 1;
+                out.push(name);
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    Some(out)
+}
+
+fn names_a_scheme(candidate: &str) -> bool {
+    let Some((scheme, _)) = candidate.split_once("://") else {
+        return false;
+    };
+    scheme.len() > 1
+        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+}
+
+/// The canonical form of `candidate` when it exists inside one of `roots` after resolving
+/// symlinks and `..`. A relative candidate is taken inside the first root. An absolute one must lie
+/// lexically under a root, as given or canonical, before anything else touches the file system,
+/// so a network share or an automounted path is never opened just to be refused.
+pub fn resolve_inside_with(fs: &dyn PathFs, roots: &[PathBuf], candidate: &str) -> Option<PathBuf> {
+    if candidate.is_empty()
+        || candidate.len() > MAX_CANDIDATE_LEN
+        || candidate.contains('\0')
+        || names_a_scheme(candidate)
+    {
         return None;
     }
     let given = Path::new(candidate);
     let full = if anchored(given) {
-        if !lexically_under(given, root) && !lexically_under(given, &root_real) {
-            return None;
+        let plain = normalised(given)?;
+        let lexical = |reals: &[PathBuf]| {
+            roots
+                .iter()
+                .chain(reals)
+                .any(|r| lexically_under(&plain, r))
+        };
+        if !lexical(&[]) {
+            let reals: Vec<PathBuf> = roots
+                .iter()
+                .filter_map(|r| fs.canonicalize(r).ok())
+                .collect();
+            if !lexical(&reals) {
+                return None;
+            }
         }
-        given.to_path_buf()
+        plain
     } else {
-        root_real.join(given)
+        fs.canonicalize(roots.first()?).ok()?.join(given)
     };
-    let real = std::fs::canonicalize(full).ok()?;
-    (is_inside(&real, &root_real) && !refused_name(&real)).then_some(real)
+    let real = fs.canonicalize(&full).ok()?;
+    if refused_name(&real) {
+        return None;
+    }
+    roots
+        .iter()
+        .filter_map(|r| fs.canonicalize(r).ok())
+        .any(|r| is_inside(&real, &r))
+        .then_some(real)
+}
+
+/// [`resolve_inside_with`] on the real file system, inside one folder.
+pub fn resolve_inside(root: &Path, candidate: &str) -> Option<PathBuf> {
+    if !root.is_dir() {
+        return None;
+    }
+    resolve_inside_with(&RealFs, &[root.to_path_buf()], candidate)
 }
 
 /// Paths this app run resolved for the UI, each with the canonical root it was found inside.

@@ -61,8 +61,9 @@ pub use extensions::{
 pub use files::{FileListCache, FileMatch, FileMatchKind, FileMatches};
 pub use known_folder::{check_known, known_folders};
 pub use links::{
-    EntryFacts, OpenAction, PathRefusal, RESOLVED_PATHS_CAP, ResolvedPaths, entry_facts,
+    EntryFacts, OpenAction, PathFs, PathRefusal, RESOLVED_PATHS_CAP, ResolvedPaths, entry_facts,
     has_bookmark_magic, is_executable, is_inside, names_a_stream, open_action, resolve_inside,
+    resolve_inside_with,
 };
 pub use menu::{MenuSpec, menu_items};
 pub use notify::{

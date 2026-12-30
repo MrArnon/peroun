@@ -21,7 +21,14 @@ vi.setConfig({ testTimeout: 15_000 });
 
 const BETA = "/r/src/beta.ts";
 const LINK = "src/beta.ts:42";
-const ALL = ["Open in Peroun", "Open in the default app", OPEN_WITH, "Show in folder", "Copy path"];
+// The copy choice shows the path it copies.
+const ALL = [
+  "Open in Peroun",
+  "Open in the default app",
+  OPEN_WITH,
+  "Show in folder",
+  `Copy path ${BETA}`,
+];
 
 beforeEach(async () => {
   resetApi();
