@@ -9,8 +9,9 @@ export type AccountState = "signedIn" | "signedOut" | "unknown" | "notChecked";
 export type AccountKind = "subscription" | "organization" | "console" | "key" | null;
 export type AccountEvent = {
   loginId: string;
-  phase: "url" | "done" | "failed" | "fallback";
+  phase: "url" | "done" | "failed" | "fallback" | "codeRefused";
   url?: string;
+  noBrowser?: boolean;
   message?: string;
   ptyId?: string;
 };
@@ -60,6 +61,9 @@ export const NAMES = [
   "profilesDefaultSet",
   "accountSignOut",
   "onAccountSignIn",
+  "accountSignInCode",
+  "accountSignInTabCode",
+  "accountSignInTabState",
 ];
 
 export const resetAccount = () => {
@@ -72,6 +76,9 @@ export const resetAccount = () => {
   account.profilesDefaultGet = vi.fn().mockResolvedValue("inherit");
   account.profilesDefaultSet = vi.fn().mockResolvedValue(undefined);
   account.accountSignOut = vi.fn().mockResolvedValue({ supported: true, done: true });
+  account.accountSignInCode = vi.fn().mockResolvedValue(undefined);
+  account.accountSignInTabCode = vi.fn().mockResolvedValue(undefined);
+  account.accountSignInTabState = vi.fn().mockRejectedValue("Not available yet");
   account.onAccountSignIn = vi.fn((cb: (e: AccountEvent) => void) => {
     accountListeners.add(cb);
     return () => {

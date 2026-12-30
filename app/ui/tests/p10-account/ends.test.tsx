@@ -3,7 +3,17 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ProfilesPanel } from "../../src/profiles/ProfilesPanel";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
 import { mocks, resetApi } from "../workspace/helpers";
-import { account, CHOICES, emit, flush, LOGIN_ID, resetAccount, status, waitText } from "./helpers";
+import {
+  account,
+  CHOICES,
+  emit,
+  FALLBACK,
+  flush,
+  LOGIN_ID,
+  resetAccount,
+  status,
+  waitText,
+} from "./helpers";
 
 vi.mock("../../src/api", async () => (await import("../workspace/helpers")).createApiMock());
 vi.mock("../../src/profiles/accountApi", async () => (await import("./helpers")).accountApiMock());
@@ -33,15 +43,26 @@ afterEach(() => {
 });
 
 test("a_first_run_without_choices_opens_one_tab_then_offers_the_button", async () => {
+  const tab: { exit: ((p: { id: string; code: number | null }) => void) | null } = { exit: null };
+  mocks.onPtyExit = vi.fn((cb: (p: { id: string; code: number | null }) => void) => {
+    tab.exit = cb;
+    return Promise.resolve(() => {});
+  });
   account.accountSignInChoices.mockResolvedValue([]);
   mount("inherit", "card");
-  await waitFor(() => expect(signInButton()).toBeInTheDocument());
+  await waitFor(() => expect(opener.open).toHaveBeenCalledTimes(1));
   await flush();
   await flush();
   expect(account.accountSignInTerminal).toHaveBeenCalledTimes(1);
   expect(account.accountSignInChoices).toHaveBeenCalledTimes(1);
   expect(opener.open).toHaveBeenCalledTimes(1);
-  expect(account.accountAuthStatus).toHaveBeenCalledTimes(2);
+  expect(account.accountAuthStatus.mock.calls.filter((c) => c[1] !== true)).toHaveLength(2);
+  // The tab ends here, so the next cases find no sign-in in progress for the connection.
+  await act(async () => {
+    tab.exit?.({ id: FALLBACK.ptyId, code: 0 });
+  });
+  await flush();
+  await waitFor(() => expect(signInButton()).toBeInTheDocument());
 });
 
 test("cancelling_the_first_run_leaves_the_button", async () => {

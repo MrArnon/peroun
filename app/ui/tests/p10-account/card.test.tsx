@@ -162,6 +162,8 @@ test("first_run_opens_the_choices_in_the_card", async () => {
   });
   expect(account.accountSignIn).toHaveBeenCalledWith("inherit", CHOICES[2].id);
   await waitText(WAITING);
+  // The run ends here, so the next card finds no sign-in in progress for the connection.
+  await emit({ loginId: LOGIN_ID, phase: "failed", message: "Cancelled" });
   cleanup();
 
   resetAccount();
