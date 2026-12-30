@@ -1,0 +1,68 @@
+---
+id: P11-T05
+title: "An MCP server's sign-in in the core"
+plan: plan-11-release-1-1-1
+status: todo
+depends_on: [P11-T02]
+test_commit: null
+feat_commit: null
+---
+
+# P11-T05: An MCP server's sign-in in the core
+
+Lane C, first. Spec: Goal 7; Section 5; Decision 14; the Amendments from P11-S1 (E7's ruling holds
+over this file). A server that needed sign-in could only be reconnected from its problem row, which
+cannot sign in (spec, R4).
+
+## Files
+
+- Modify: `app/src-tauri/src/extensions/{core,mcp,commands}.rs` (the login's spec and answer
+  only: `login_spec`, `LoginTerminal`, `LoginOpened`, `ext_mcp_login`)
+- Tests: new `app/src-tauri/tests/mcp_sign_in.rs`, with a fake `Runner` and fake consent as
+  `app/src-tauri/tests/ext_login.rs` has; 1.1.0's `ext_login.rs` updated where it pins the one
+  route (named in the report); deletes `app/src-tauri/tests/stubs_11_c.rs`
+- Changelog: none here (P11-T06's covers the change)
+
+## Behaviour
+
+- **The route.** Once per agent program (path and modification time), `<agent> mcp --help`
+  through the core's `Runner` (5 s, output capped as the core's other runs), matched by P11-S1
+  E7's words: whether `mcp login` exists. With it, and for a name of a form E7 rules it takes
+  (configured, plugin `plugin:<plugin>:<server>`, stdio), `login_spec` answers the login,
+  `<agent> mcp login <name>`, in the folder, titled "Sign in: `<name>`", `via: Login`, as 1.1.0.
+  Otherwise it answers the agent itself, `<agent>` with no arguments, in the same folder and title,
+  `via: Agent`, and `hint` the spec's text: "In the terminal, type `/mcp`, pick `<name>` and choose
+  its sign-in. Peroun reconnects it in your open sessions when you come back."
+- **The name** is checked by `Name::parse`, widened to the plugin form only where E7 rules the
+  agent takes it or where the route is the agent's (the name then only appears in the hint, which
+  is shown as text); any other name is refused with 1.1.0's error.
+- **The folder** is the one the page passes (the problem row's first session's), resolved as
+  today; a folder Peroun does not know is refused as today.
+- Nothing else of the extensions core changes.
+
+## Interfaces
+
+The spec's Interfaces (Rust): `LoginVia { Login, Agent }`, `LoginTerminal.via`, `LoginOpened.via`
+(serialised `"login"` or `"agent"`).
+
+## Tests
+
+Rust, `app/src-tauri/tests/mcp_sign_in.rs`, with the fake `Runner` answering E7's recorded help
+(`fixtures/release-1-1-1/mcp/`):
+
+- `the_login_route_when_the_agent_has_it`: the login's arguments, folder, title, `via: "login"`.
+- `plugin_names_follow_the_ruling`, `stdio_servers_follow_the_ruling`: each route as E7 rules it.
+- `no_mcp_login_opens_the_agent`: a help without `login`: the agent with no arguments,
+  `via: "agent"`.
+- `the_agent_route_has_the_slash_mcp_hint`: the hint word for word, the name in it.
+- `the_tab_runs_in_the_session_folder`.
+- `names_are_still_checked`: a name with a space, a control character or a leading dash is refused
+  on both routes.
+- `the_help_is_asked_once`: two sign-ins, one help run; a new modification time asks again.
+
+## Steps
+
+- [ ] Test author (blind): the tests above; they fail; `test(P11-T05)` (deleting `stubs_11_c.rs`).
+- [ ] Implementer until green; `cargo xtask check --fast`, clippy, `cargo xtask windows-check`;
+  `feat(P11-T05)`.
+- [ ] Reviewer: spec compliance, the test diff empty, names checked on every route, the gate.

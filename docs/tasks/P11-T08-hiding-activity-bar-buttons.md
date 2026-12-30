@@ -1,0 +1,75 @@
+---
+id: P11-T08
+title: "Hiding activity bar buttons"
+plan: plan-11-release-1-1-1
+status: todo
+depends_on: [P11-T02]
+test_commit: null
+feat_commit: null
+---
+
+# P11-T08: Hiding activity bar buttons
+
+Lane E. Spec: Goal 11; Section 9; Limits (`ACTIVITY_VIEWS_MAX`); Budgets (lane E's 300 B);
+Decision 19. The owner asked to hide activity bar buttons from a right-click checklist, as an
+editor's sidebar does: all shown by default, then the owner's last choice.
+
+## Files
+
+- Modify: `app/ui/src/workspace/ActivityBar.tsx`, `app/ui/src/workspace/activityPrefs.ts`
+  (replacing P11-T02's stub)
+- Create: `app/ui/src/workspace/activityMenu.tsx` (replacing P11-T02's stub)
+- Tests: new `app/ui/tests/p11-activity/**`; 1.1.0's activity bar and marker tests updated only
+  where a new wrapper changes their setup (named in the report); deletes
+  `app/ui/tests/interfaces-11/lane-e.test.ts`
+- Changelog: `changelog.d/activity-bar-hide.added.md`
+
+## Behaviour
+
+- **The checklist.** A `contextmenu` event anywhere on the bar, or Shift+F10 or the context menu
+  key on one of its buttons, prevents the default menu and loads `activityMenu` (lazy), which
+  renders the frozen `ContextMenu` labelled "Activity bar buttons" at the pointer (or at the
+  focused button) with one `kind: "checkbox"` item per view in the bar's order, named by
+  `VIEW_TITLE`, `checked` when shown. Picking an item flips it through `setActivityHidden` and
+  closes the menu; focus returns as `ContextMenu` returns it.
+- **Settings** is always checked, with `disabled: "Settings always stays"`.
+- **Plugins and MCP**, when hidden, is drawn while `mcpWatch.problems()` lists one (with its
+  marker), and hidden again when none remains; its item then carries the description "Shown while
+  it has a problem" (`disabled` is not set: it can still be ticked).
+- **Storage** (`activityPrefs.ts`): `peroun.activityHidden`, a JSON list of view ids; unknown ids
+  and anything unreadable ignored, at most `ACTIVITY_VIEWS_MAX`; absent means all shown.
+  `useActivityHidden` follows the `storage` event (other windows) and its own writes, as
+  `groupPrefs.ts` does; `setActivityHidden` writes and answers `false` when the write is refused,
+  and the bar then stays as it was and the menu's place shows "Peroun could not save this choice."
+  (a polite status for 8 s).
+- **Hidden means not drawn.** A hidden button is not in the bar's tab order; its view stays
+  reachable by its keys and menus; a hidden button whose view is open stays hidden and the view
+  stays open.
+- The first chunk grows by at most 300 B: the stored list's read and the right-click wire; the
+  menu and its items load lazily.
+
+## Tests
+
+Vitest, `app/ui/tests/p11-activity/`, rendering `ActivityBar` alone and through App with
+`app/ui/tests/theme/harness.ts`; elements by role and accessible name:
+
+- `right_click_opens_the_checklist` (on a button and on the bar's empty end),
+  `the_menu_key_opens_it` (Shift+F10 and the context menu key on a focused button).
+- `unticking_hides_a_button`, `ticking_shows_it_again` (each of the five that can be hidden).
+- `settings_cannot_be_hidden`: its item is checked and disabled with "Settings always stays";
+  picking it changes nothing.
+- `plugins_shows_while_it_has_a_problem`: hidden, a problem arrives: the button and its marker
+  show; the problem clears: hidden again.
+- `the_choice_is_stored` (the key and its JSON), `other_windows_follow` (a `storage` event).
+- `unknown_and_unreadable_storage_show_all` (an unknown id, a non-list, invalid JSON, seven ids).
+- `a_refused_write_says_so` (a `setItem` that throws).
+- `a_hidden_view_stays_open`.
+- `the_menu_is_lazy`: `ActivityBar` imports `activityMenu` only through `lazy()`.
+
+## Steps
+
+- [ ] Test author (blind): the tests above; they fail; `test(P11-T08)` (deleting `lane-e.test.ts`).
+- [ ] Implementer until green; `cd app/ui && npx vitest run && npx tsc --noEmit`, `cargo xtask
+  check --fast`; the first chunk within lane E's 300 B and `activityMenu` within its budget,
+  recorded here; `feat(P11-T08)`.
+- [ ] Reviewer: spec compliance, the test diff empty, the first chunk, the gate.
