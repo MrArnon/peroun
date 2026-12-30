@@ -16,7 +16,7 @@ release workflow.
   `111b6fe8`), lanes A to E merged into `lane/p11-int` (to `b4a525d1`), P11-T09's two parts
   (xlane `835e195e`, demo `fb907e4c`, merged at `d779631e`), this record's commit `57c0550d`,
   R7's `1ef3ce8b`, the final review's fixes on `lane/p11-fx` (from `25047563`), and the release
-  commit, to be filled at release; the tag follows
+  commit `69672799`, which the tag `v1.1.1` names
 - Plan: [plan-11-release-1-1-1.md](../plans/plan-11-release-1-1-1.md); spec:
   [release 1.1.1](../specs/2027-01-12-release-1-1-1.md); tasks P11-S1 and P11-T02 to P11-T09
   under the umbrella [P11-T01](../tasks/P11-T01-release-1-1-1.md), with
@@ -81,7 +81,7 @@ the order made.
 | P11-T06 Sign in from the problem list, and a current list | C | `229a701e` (merged `97125445`) | `b97a79f0`, `ddff59e1`, `86301802`, `048e0ca0`, `ab524c73`, `9241519c` | — |
 | P11-T07 Other folders back in one step, and a calm first start | D | `d619a356`, `d7e35571`, `c2746ca2` (merged `ac662505`), `1ef3ce8b` (R7) | `df14cead`, `c7d3650b`, `1283cf3c` | `3687cbf4` (R4's zero-byte route), `dfd2cc7d` |
 | P11-T08 Hiding activity bar buttons | E | `22073b38` (merged `4e2f939d`, stubs retired `0e229bdb`) | `afc6d02c` | — (R3) |
-| P11-T09 Verification and 1.1.1 | — | — | xlane `835e195e`; demo `d6d544e7`, `23907013` (F1), `fb907e4c` (README shots); this record `57c0550d`; the release commit, to be filled at release | The final review's wave on `lane/p11-fx`: `25047563`, `6154b8d3`, `7703179a`, `da1a11c7`, `723ad382`, `016980ea`, `c4d0fbab`, `5cc87434`, `e22b1f06` ([Final review](#final-review)) |
+| P11-T09 Verification and 1.1.1 | — | — | xlane `835e195e`; demo `d6d544e7`, `23907013` (F1), `fb907e4c` (README shots); this record `57c0550d`; the release commit `69672799` | The final review's wave on `lane/p11-fx`: `25047563`, `6154b8d3`, `7703179a`, `da1a11c7`, `723ad382`, `016980ea`, `c4d0fbab`, `5cc87434`, `e22b1f06` ([Final review](#final-review)) |
 
 The lanes merged into `lane/p11-int`: C `85d20783`, D `dba85acb`, E `5b5ff66c`, A `9607ed08` and
 B `b4a525d1`; P11-T09's parts at `cb060ac1` (xlane) and `d779631e` (demo). P11-T01 is the
@@ -156,13 +156,13 @@ The verification round's own findings:
 
 | Check | Commit | Result |
 | --- | --- | --- |
-| `cargo xtask check` (macOS) | `b4a525d1`; the release commit to be filled at release | Pass in 1,009.9 s on `b4a525d1`, first try: nextest 2,466 passed, 54 skipped, then 166 passed, then the page policy run's 3; Vitest 712 files, 2,477 tests; sidecar 83 files (1 skipped), 522 passed, 6 skipped; bundle budget ok; `agent tests` ok; coverage floors met (`app/src-tauri` 81.5 %, `peroun-git` 92.8 %, `peroun-notify` 95.3 %, `peroun-edit` 86.3 %, `app/ui` 95.6 % lines, sidecar 97.7 % lines) |
+| `cargo xtask check` (macOS) | `b4a525d1`, `5eb00625`, the release commit `69672799` | Pass in 1,009.9 s on `b4a525d1`, first try: nextest 2,466 passed, 54 skipped, then 166 passed, then the page policy run's 3; Vitest 712 files, 2,477 tests; sidecar 83 files (1 skipped), 522 passed, 6 skipped; bundle budget ok; `agent tests` ok; coverage floors met (`app/src-tauri` 81.5 %, `peroun-git` 92.8 %, `peroun-notify` 95.3 %, `peroun-edit` 86.3 %, `app/ui` 95.6 % lines, sidecar 97.7 % lines). On `5eb00625` all steps passed in 670.0 s. On the release commit `69672799` all steps passed in 925.6 s: nextest 2,468 passed, 54 skipped, then 166 passed (136 in the coverage pass), then the page policy run's 3; Vitest 724 files, 2,509 tests; sidecar 83 files (1 skipped), 522 passed, 6 skipped; bundle budget ok (the first chunk 166.0 KB); the same coverage floors met at the same figures |
 | `cargo xtask linux` | `b4a525d1` | Pass in 1,374.2 s, first try: nextest 2,462 passed, 54 skipped, then 167 passed, then the page policy run's 3; Vitest 712 files, 2,477 tests; sidecar 522 passed, 6 skipped; every coverage floor met (`app/src-tauri` 81.6 %, `peroun-notify` 95.6 %, `peroun-edit` 87.9 %) |
-| `cargo xtask windows-check` | `b4a525d1`; the release commit to be filled at release | Pass on `b4a525d1`; also passed in each Rust lane (P11-T02, T03, T05, T07) and in P11-T09's xlane part (1 min 22 s) |
+| `cargo xtask windows-check` | `b4a525d1`, the release commit `69672799` | Pass on `b4a525d1`, and on `69672799` in 15 s (warm cache); also passed in each Rust lane (P11-T02, T03, T05, T07) and in P11-T09's xlane part (1 min 22 s) |
 | `cargo xtask check --fast` | every commit | The commit hook passed on each lane's and each P11-T09 part's commits (6.5 to 11.0 s) |
-| Hosted CI, Linux, Windows and macOS, the account, MCP sign-in and Windows-only tests | run 52798286086 on `b4a525d1`; the release commit to be filled at release | Run 52798286086: Linux passed; the macOS job was not acquired by a runner; Windows failed three `index_first_start` tests, which compared a folder with the canonical base while the helper's folders are not in the `\\?\` form, so R7 changed the test's mechanics (`1ef3ce8b`, the assertion unchanged). The two cross-lane Rust tests carry no `cfg` and run on all three hosted runners; the Windows tab tests rely on the console host turning the core's `\r` into a line the fake reads (P11-T03's tab tests too). The run on the release commit is to be filled at release |
+| Hosted CI, Linux, Windows and macOS, the account, MCP sign-in and Windows-only tests | run 52798286086 on `b4a525d1`, 52814316705 on `5eb00625`, 52820529258 on the release commit `69672799` | Run 52798286086: Linux passed; the macOS job was not acquired by a runner; Windows failed three `index_first_start` tests, which compared a folder with the canonical base while the helper's folders are not in the `\\?\` form, so R7 changed the test's mechanics (`1ef3ce8b`, the assertion unchanged). The two cross-lane Rust tests carry no `cfg` and run on all three hosted runners; the Windows tab tests rely on the console host turning the core's `\r` into a line the fake reads (P11-T03's tab tests too). Run 52814316705 on `5eb00625`: Linux and Windows passed, Windows with the `index_first_start` tests, so R7 holds on the hosted runner; the macOS job got no runner and was cancelled. Run 52820529258 on `69672799`: Linux, Windows and macOS all green |
 | Private-word `references` | `b4a525d1`; the run with the private list is the maintainer's | The full check passed `references` without the private list |
-| Product-name sweep of every line added since `5eec7046` | to be filled at release | The demo scenes' test asserts no brand name outside code spans (`tests/demo/release111-scenes.test.tsx`); the sweep over the whole diff is a release step |
+| Product-name sweep of every line added since `5eec7046` | `69672799` | Pass for app and demo text, the changelog and the README. The four model and agent names, as P3-T18 searches them, hit 154 of the 17,943 lines `git diff 5eec7046..69672799` adds (the lock files and the notices left out, as the references step leaves them): 73 in the probe's recorded frames in `fixtures/release-1-1-1/`, 30 in `app/src-tauri` (the account reader's `claude.ai` values and `CLAUDE_CONFIG_DIR` names, the tests' `claude auth` and `claude mcp login` commands and `.claude.json` names), 8 in `app/ui` and 43 in the spec, the plan, the probe records, the task files and this record. In `app/ui/src` the one hit is the profile form's hint, which names the command `claude` in a code span (A23); the other 7 are tests asserting no brand name (`tests/demo/release111-scenes.test.tsx` among them). `CHANGELOG.md` and the README have none. A wider pass for vendor, model, cloud and agent names finds 11 lines: in `app/ui/src` only the stylesheet property `cursor`; elsewhere the tests' brand guards, a test's console cursor query, and the key source `ANTHROPIC_API_KEY` the agent reports, in a fixture, its generator and the probe record. Outside code spans one line of the probe record quotes the agent's own sign-in hint (`Run claude auth login`); none is app or demo text, and nothing was changed |
 
 ## Bundle and binary
 
@@ -171,12 +171,12 @@ change the demo, the tests and the guide's lazy stylesheet only.
 
 | Part | Budget | 1.1.0 | 1.1.1 |
 | --- | --- | --- | --- |
-| Initial JavaScript, gate's encoder | Plan 9's cap 173,610 B, kept; allowances P11-T02 100 B, lane E 350 B (R3, was 300 B), lane B 50 B (R5), lane D 0 B by R4's zero-byte route, every other lane 0 B; reserve at least 3,000 B | 169,600 B (P11-S1 M1 at `5eec7046`; `gzip -9` gives 169,395 B) | 166.0 KB in the gate's line on `b4a525d1`, so 169,933 to 170,035 B, within the cap with about 3,600 B to spare; the lanes measured +7 B (P11-T02), +339 B (lane E), +48 B (lane B) and 0 B (lane D, after R4); `gzip -9` gives 169,744 B (+349 B); the exact encoder figure on the release commit to be filled at release |
+| Initial JavaScript, gate's encoder | Plan 9's cap 173,610 B, kept; allowances P11-T02 100 B, lane E 350 B (R3, was 300 B), lane B 50 B (R5), lane D 0 B by R4's zero-byte route, every other lane 0 B; reserve at least 3,000 B | 169,600 B (P11-S1 M1 at `5eec7046`; `gzip -9` gives 169,395 B) | 166.0 KB in the gate's line on `b4a525d1`, so 169,933 to 170,035 B, within the cap with about 3,600 B to spare; the lanes measured +7 B (P11-T02), +339 B (lane E), +48 B (lane B) and 0 B (lane D, after R4); `gzip -9` gives 169,744 B (+349 B); on the release commit `69672799` the gate's encoder measures the first chunk (`index-mmt36fMk.js`) at 170,007 B (166.0 KB in the gate's line), +407 B over 1.1.0 and 3,603 B under the cap |
 | Initial CSS, `gzip -9` | 20 KiB | 10,559 B | 10,559 B (the new stylesheets are lazy) |
 | New lazy chunks | `SignInGuide` 3 KiB, `activityMenu` 2 KiB | — | `SignInGuide` 2,216 B (its CSS 0.44 KB by the build's line), `activityMenu` 772 B |
 | Grown lazy chunks, budgets kept | `AccountSignIn` 4, `ProfileForm` 4, `ContextMenu` 2, `otherFolders` 3, `mcpRecheck` 2, `SettingsView` 5, `ExtensionsView` 30 KiB | `gzip -9`: `AccountSignIn` 2,346, `ProfileForm` 2,403, `ContextMenu` 739, `otherFolders` 1,026, `mcpRecheck` 1,484 B; the gate's encoder (M2): `SettingsView` 4,177, `ExtensionsView` 19,762 B | `gzip -9`: `AccountSignIn` 3,501, `ProfileForm` 2,461, `ContextMenu` 764, `otherFolders` 1,421, `mcpRecheck` 1,872 (176 B under its line, the closest), `SettingsView` 4,452, `ExtensionsView` 20,072 B |
 | Lazy chunks without a budget | none | — | none on `b4a525d1` (`bundle budget` passed) |
-| The installers, per target, file sizes only, never run | none | the published v1.1.0 files ([plan-10.md](plan-10.md#bundle-and-binary)) | measured from the published v1.1.1 files after release |
+| The installers, per target, file sizes only, never run | none | the published v1.1.0 files ([plan-10.md](plan-10.md#bundle-and-binary)) | The published v1.1.1 files, bytes: `aarch64.dmg` 13,591,391; `x64.dmg` 14,571,231; `amd64.deb` 17,121,932; `arm64.deb` 16,572,360; `x86_64.rpm` 17,125,328; `aarch64.rpm` 16,583,953; `amd64.AppImage` 94,325,240; `aarch64.AppImage` 91,785,736; `x64-setup.exe` 11,145,732; `x64_en-US.msi` 15,757,312; `x64-portable.zip` 15,939,445 (in it `peroun-notify.exe` 205,312 and `peroun-reader.exe` 3,250,176). In `amd64.deb` `usr/bin/peroun-notify` 370,840 and `usr/bin/peroun-reader` 3,327,688; in `arm64.deb` 349,008 and 2,950,232 |
 
 ## Browser checks
 
@@ -258,8 +258,9 @@ cross-lane bug was found.
   `accountSignInTabCode` on Enter; the next poll reads signed in, the guide closes and the card
   starts a new session that sends the kept first message once.
 
-The Windows and Linux runs of the two Rust tests come from the hosted runners, to be filled at
-release.
+The Windows and Linux runs of the two Rust tests come from the hosted runners: both passed on
+Linux and Windows in run 52814316705 (`5eb00625`) and on all three systems in run 52820529258
+(the release commit `69672799`).
 
 ## Final review
 
@@ -421,21 +422,22 @@ same way.
 
 ## Housekeeping
 
-To be filled at release: after the dry run, `release-dry/1.1.1` and every finished `ci/p11-*`
-branch deleted by its full ref; never a `release/*` branch, `main` or a tag.
+After the dry run, `release-dry/1.1.1` and the finished `ci/p11-int-b4a525d`,
+`ci/p11-int-5eb00625` and `ci/p11-int-69672799` were deleted by their full refs; the older `ci/`
+branches, not this plan's, were left. No `release/*` branch, `main` or tag was touched.
 
 ## Release
 
 | Step | Result |
 | --- | --- |
-| Gates on `lane/p11-int`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`, the hosted runners' account, MCP sign-in and Windows-only tests | `b4a525d1` passed all three local gates (see [Gates](#gates)); on the release commit and the hosted runners, to be filled at release |
-| Bundle and binary tables, the product-name sweep | Filled from `b4a525d1` (see [Bundle and binary](#bundle-and-binary)); the encoder's figure on the release commit, the installers and the sweep to be filled at release |
+| Gates on `lane/p11-int`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`, the hosted runners' account, MCP sign-in and Windows-only tests | Pass (see [Gates](#gates)): `cargo xtask check` on `b4a525d1` (1,009.9 s), `5eb00625` (670.0 s) and the release commit `69672799` (925.6 s); `cargo xtask linux` on `b4a525d1` only (1,374.2 s); `cargo xtask windows-check` on `b4a525d1` and `69672799` (15 s); the hosted run 52814316705 on `5eb00625` (Linux and Windows passed, R7 holding; macOS got no runner) and 52820529258 on `69672799`, green on Linux, Windows and macOS |
+| Bundle and binary tables, the product-name sweep | Filled from `b4a525d1` and the release commit `69672799` (see [Bundle and binary](#bundle-and-binary) and the sweep's row): the gate's encoder 170,007 B on `69672799`; the installers from the published files after release |
 | Final review, one wave of fixes, re-review | Five lenses and one wave of fixes on `lane/p11-fx` and a scoped re-review by three lenses, all Approved (see [Final review](#final-review)) |
-| `cargo xtask changelog 1.1.1`, the fragments deleted, version 1.1.1, task statuses | To be filled at release |
-| Dry run on `release-dry/1.1.1`, then the branch deleted | To be filled at release |
-| `release/1.1.1` pushed, `v1.1.1` tagged on it | To be filled at release |
-| Release workflow publishes "Peroun 1.1.1" | To be filled at release |
-| The release is a pre-release and not the latest; `releases/latest` still answers v1.0.0 | To be filled at release; pushing `release/1.1.1` runs `latest.yml`, which marks the newest published pre-release that is an ancestor of `main`: none is newer than v1.0.0, so v1.0.0 stays the latest and the badge reads 1.0.0 |
+| `cargo xtask changelog 1.1.1`, the fragments deleted, version 1.1.1, task statuses | `69672799` (`chore(P11-T09): release 1.1.1`): `CHANGELOG.md`'s 1.1.1 section (Added, Changed, Fixed) from 6 fragments, which it deleted; version 1.1.1 in the 18 Rust manifests (the app and 17 crates), `tauri.conf.json` and the page policy control's copy, the UI's and the sidecar's `package.json`, with both lock files; P11-T01 to P11-T09 set `done` with their test and feature commits, and the progress table (the full check's `tasks` step ok); P11-T10 stays planned |
+| Dry run on `release-dry/1.1.1`, then the branch deleted | Pass on `69672799` (run 52820538174): macOS, Linux x64, Linux arm64 and Windows built, publishing skipped; branch deleted (see [Housekeeping](#housekeeping)) |
+| `release/1.1.1` pushed, `v1.1.1` tagged on it | `release/1.1.1` at `69672799`, pushed once before the tag, never forced; the annotated tag `v1.1.1` ("Peroun 1.1.1", tag object `c13864ca`) on the same commit |
+| Release workflow publishes "Peroun 1.1.1" | Run 52831079402: all four builds and the publish job passed, first try. Read back: `SHA256SUMS` lists 11 files and checks the `aarch64.dmg`, both `.deb` files and the portable zip; the disk image's app reports 1.1.1 in both version keys and holds `peroun`, `peroun-key`, `peroun-mcp-env`, `peroun-notify` and `peroun-reader`, all arm64 and ad-hoc signed (the app was never run); both `.deb` files hold `usr/bin/peroun-notify` and `usr/bin/peroun-reader`; the portable zip holds `peroun-notify.exe` and `peroun-reader.exe` (sizes in [Bundle and binary](#bundle-and-binary)). The `aarch64.dmg`'s digest has one build provenance attestation on the hosting service, covering the 12 release files |
+| The release is a pre-release and not the latest; `releases/latest` still answers v1.0.0 | Pre-release, not a draft; `releases/latest` answers v1.0.0. Pushing `release/1.1.1` ran `latest.yml` (run 52831065739, success), which marks the newest published pre-release that is an ancestor of `main`: none is newer than v1.0.0, so v1.0.0 stays the latest and the badge reads 1.0.0 until the owner merges |
 | The remote `main`, the tap, the bucket and the README's download links | Left on 1.0.0 until the owner merges |
 
 ## The owner's steps after the merge
