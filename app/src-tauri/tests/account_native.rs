@@ -36,6 +36,7 @@ const NOT_WAITING: &str = "The sign-in is not waiting for a code.";
 const NOT_A_CODE: &str = "This does not look like a sign-in code";
 const PASTE_THERE: &str = "Paste it in the terminal";
 const NO_ANSWER: &str = "The agent did not answer; try again.";
+#[cfg_attr(not(unix), allow(dead_code))]
 const STILL_ENDING: &str = "The last sign-in is still ending; try again.";
 const NOT_A_TAB: &str = "Not a sign-in tab";
 const COULD_NOT: &str = "Couldn't log in: connect ECONNREFUSED 127.0.0.1:1";
@@ -290,6 +291,7 @@ impl Rig {
         tab_state_with(self.hub, self.tabs, id).map(|s| serde_json::to_value(s).unwrap())
     }
 
+    #[cfg_attr(not(unix), allow(dead_code))]
     fn during(&self, id: &str) -> Result<Value, String> {
         tab_state_during_with(&self.parts.deps(), self.hub, self.tabs, id)
             .map(|s| serde_json::to_value(s).unwrap())
