@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { type Profile, profileDelete, profileSave, profilesList } from "../api";
 import { PlanLimitsSlot } from "../chat/planLimits/PlanLimitsSlot";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
+import { profilesDefaultGet, profilesDefaultSet } from "./accountApi";
 
 const ProfileForm = lazyPart(
   () => import("./ProfileForm").then((m) => m.ProfileForm),
@@ -22,15 +23,37 @@ export function ProfilesPanel({ onChanged }: Props) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [selected, setSelected] = useState<string>(NEW);
   const [fresh, setFresh] = useState(0);
+  const [account, setAccount] = useState(false);
+  const [defaultId, setDefaultId] = useState(INHERIT);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
+      // Without the stored default the rows still show, marking "Use my settings".
+      void profilesDefaultGet().then(setDefaultId, () => {});
       setProfiles(await profilesList());
     } catch (e) {
       setError(message(e));
     }
   }, []);
+
+  const makeDefault = async (id: string) => {
+    try {
+      await profilesDefaultSet(id);
+      setDefaultId(await profilesDefaultGet());
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
+  const newForm = (asAccount: boolean) => {
+    setSelected(NEW);
+    setAccount(asAccount);
+    setFresh((n) => n + 1);
+  };
+
+  // A default whose connection is gone reads as "Use my settings".
+  const shownDefault = profiles.some((p) => p.id === defaultId) ? defaultId : INHERIT;
 
   useEffect(() => {
     reload();
@@ -78,8 +101,24 @@ export function ProfilesPanel({ onChanged }: Props) {
             </button>
             {(p.id === INHERIT || p.kind.type === "account") && (
               <Suspense>
-                <AccountSignIn connection={p.id} place="row" onSignedIn={reload} />
+                <AccountSignIn
+                  connection={p.id}
+                  place="row"
+                  onSignedIn={reload}
+                  onAddAccount={() => newForm(true)}
+                />
               </Suspense>
+            )}
+            {p.id === shownDefault ? (
+              <span className="profile-default">Default</span>
+            ) : (
+              <button
+                type="button"
+                className="profile-make-default"
+                onClick={() => makeDefault(p.id)}
+              >
+                Make default
+              </button>
             )}
             <PlanLimitsSlot connection={p.id} kind={p.kind?.type} place="row" />
             {p.id !== INHERIT && (
@@ -95,14 +134,7 @@ export function ProfilesPanel({ onChanged }: Props) {
           </li>
         ))}
       </ul>
-      <button
-        type="button"
-        className="dialog-button"
-        onClick={() => {
-          setSelected(NEW);
-          setFresh((n) => n + 1);
-        }}
-      >
+      <button type="button" className="dialog-button" onClick={() => newForm(false)}>
         New profile
       </button>
       {selected === INHERIT ? (
@@ -114,6 +146,7 @@ export function ProfilesPanel({ onChanged }: Props) {
             profile={current}
             onSave={save}
             focusFirst={!current && fresh > 0}
+            account={!current && account}
           />
         </Suspense>
       )}

@@ -3,7 +3,10 @@ import type { Models, Profile, ProfileKind } from "../api";
 import { useFieldText } from "../ui/field";
 import { Icon } from "../ui/icons";
 
-type KindType = Exclude<ProfileKind["type"], "inherit" | "account">;
+type KindType =
+  | Exclude<ProfileKind["type"], "inherit" | "account">
+  | "account:subscription"
+  | "account:organization";
 
 // Named by what each connection needs, never by a provider.
 const KIND_LABEL: Record<KindType, string> = {
@@ -11,7 +14,12 @@ const KIND_LABEL: Record<KindType, string> = {
   gateway: "Gateway URL",
   bedrock: "Cloud model service (region and credentials profile)",
   vertex: "Cloud model service (project and region)",
+  "account:subscription": "Subscription account",
+  "account:organization": "Organization account (SSO)",
 };
+
+const ACCOUNT_HINT =
+  "Starts with none of your own agent settings: no memory file, commands, skills, plugins or servers of yours. The project's own files still apply.";
 
 // The stored keys stay as the agent names its tiers; only the labels are generic.
 const MODEL_KEYS = ["opus", "sonnet", "haiku"] as const;
@@ -26,6 +34,8 @@ type Props = {
   profile: Profile | null;
   onSave: (p: Profile, secret: string | null) => void;
   focusFirst?: boolean;
+  // A new profile that starts on the subscription account kind.
+  account?: boolean;
 };
 
 const blank = (v: string): string | null => (v.trim() === "" ? null : v.trim());
@@ -39,12 +49,15 @@ function field(kind: ProfileKind, name: string): string {
   return typeof v === "string" ? v : "";
 }
 
-export function ProfileForm({ profile, onSave, focusFirst = false }: Props) {
-  const initial = profile?.kind.type ?? "anthropicApiKey";
+function initialType(kind: ProfileKind | undefined, account: boolean): KindType {
+  if (kind?.type === "account") return `account:${kind.signIn}`;
+  if (kind && kind.type !== "inherit") return kind.type;
+  return account ? "account:subscription" : "anthropicApiKey";
+}
+
+export function ProfileForm({ profile, onSave, focusFirst = false, account = false }: Props) {
   const [name, setName] = useState(profile?.name ?? "");
-  const [type, setType] = useState<KindType>(
-    initial === "inherit" || initial === "account" ? "anthropicApiKey" : initial,
-  );
+  const [type, setType] = useState<KindType>(() => initialType(profile?.kind, account));
   const [baseUrl, setBaseUrl] = useState(profile ? field(profile.kind, "baseUrl") : "");
   const [region, setRegion] = useState(profile ? field(profile.kind, "region") : "");
   const [awsProfile, setAwsProfile] = useState(profile ? field(profile.kind, "awsProfile") : "");
@@ -126,7 +139,12 @@ export function ProfileForm({ profile, onSave, focusFirst = false }: Props) {
     else if (type === "bedrock")
       kind = { type, region: region.trim(), awsProfile: blank(awsProfile) };
     else if (type === "vertex") kind = { type, projectId: projectId.trim(), region: region.trim() };
-    else kind = { type };
+    else if (type === "anthropicApiKey") kind = { type };
+    else
+      kind = {
+        type: "account",
+        signIn: type === "account:subscription" ? "subscription" : "organization",
+      };
     const m: Models = {
       opus: blank(models.opus),
       sonnet: blank(models.sonnet),
@@ -196,6 +214,7 @@ export function ProfileForm({ profile, onSave, focusFirst = false }: Props) {
       </fieldset>
       <fieldset className="field-group">
         <legend>Access</legend>
+        {type.startsWith("account:") && <p className="settings-hint">{ACCOUNT_HINT}</p>}
         {type === "gateway" && (
           <div className="field">
             <label>
