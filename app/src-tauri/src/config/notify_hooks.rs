@@ -20,6 +20,9 @@ pub const TEXT_NOTHING_TO_CHANGE: &str = "The entries are as asked already";
 const TEXT_NOT_SAVED: &str = "The settings were not saved";
 const TEXT_HELPER_PATH: &str =
     "Peroun's folder has a character a hook command cannot hold; move Peroun to another folder";
+const TEXT_HELPER_MISSING: &str = "Peroun's notify helper is missing from its folder, so the entries would run nothing; reinstall Peroun";
+const TEXT_TEMPORARY_MAC: &str = "Peroun runs from the disk image or a temporary copy that goes away when it quits; move it to the Applications folder and open it again";
+const TEXT_TEMPORARY_LINUX: &str = "Peroun runs from a temporary mount that goes away when it quits; install the .deb or .rpm package to turn this on";
 
 /// Peroun's two entries: the event and the helper's argument.
 const ENTRIES: [(&str, &str); 2] = [("Notification", "waiting"), ("Stop", "finished")];
@@ -93,6 +96,30 @@ fn fits_a_command(helper: &Path) -> bool {
     !text
         .chars()
         .any(|c| matches!(c, '"' | '$' | '`') || c.is_control() || (cfg!(unix) && c == '\\'))
+}
+
+/// Why the helper's place would be gone once Peroun quits: a mounted disk image or a translocated
+/// copy on macOS, a mounted app image on Linux.
+fn temporary_place(os: &str, helper: &Path, app_image: bool) -> Option<&'static str> {
+    let text = helper.to_string_lossy();
+    match os {
+        "macos" if text.starts_with("/Volumes/") || text.contains("/AppTranslocation/") => {
+            Some(TEXT_TEMPORARY_MAC)
+        }
+        "linux" if app_image || text.starts_with("/tmp/.mount_") => Some(TEXT_TEMPORARY_LINUX),
+        _ => None,
+    }
+}
+
+fn refusal(helper: &Path) -> Option<&'static str> {
+    if !helper.is_file() {
+        return Some(TEXT_HELPER_MISSING);
+    }
+    let app_image = std::env::var_os("APPIMAGE").is_some_and(|v| !v.is_empty());
+    if let Some(reason) = temporary_place(std::env::consts::OS, helper, app_image) {
+        return Some(reason);
+    }
+    (!fits_a_command(helper)).then_some(TEXT_HELPER_PATH)
 }
 
 // One of Peroun's entries that is not exactly as the helper's path now makes it.
@@ -196,8 +223,8 @@ pub fn notify_hooks_preview_with(
     ruled(deps, &entry.path, Level::User)?;
     let (value, hash) = settings_now(&entry.path)?;
     let edits = if on {
-        if !fits_a_command(helper) {
-            return Err(TEXT_HELPER_PATH.to_string());
+        if let Some(reason) = refusal(helper) {
+            return Err(reason.to_string());
         }
         adding(value, helper)?
     } else {
@@ -351,5 +378,49 @@ mod tests {
             fits_a_command(Path::new(r"C:\fake\peroun-notify.exe")),
             cfg!(windows)
         );
+    }
+
+    #[test]
+    fn a_helper_that_goes_away_when_peroun_quits_is_refused() {
+        let at = |os, path, image| temporary_place(os, Path::new(path), image);
+        for path in [
+            "/Volumes/Peroun/Peroun.app/Contents/MacOS/peroun-notify",
+            "/private/var/folders/xx/AppTranslocation/0FAKE/d/Peroun.app/Contents/MacOS/peroun-notify",
+        ] {
+            assert_eq!(at("macos", path, false), Some(TEXT_TEMPORARY_MAC), "{path}");
+        }
+        assert_eq!(
+            at(
+                "linux",
+                "/tmp/.mount_PerounFAKE/usr/bin/peroun-notify",
+                false
+            ),
+            Some(TEXT_TEMPORARY_LINUX)
+        );
+        assert_eq!(
+            at("linux", "/fake/elsewhere/usr/bin/peroun-notify", true),
+            Some(TEXT_TEMPORARY_LINUX)
+        );
+        for (os, path) in [
+            (
+                "macos",
+                "/Applications/Peroun.app/Contents/MacOS/peroun-notify",
+            ),
+            ("macos", "/fake/Volumes/peroun-notify"),
+            ("linux", "/usr/bin/peroun-notify"),
+            ("linux", "/tmp/fake-build/peroun-notify"),
+            ("windows", "/Volumes/fake/peroun-notify.exe"),
+        ] {
+            assert_eq!(at(os, path, false), None, "{os} {path}");
+        }
+    }
+
+    #[test]
+    fn a_missing_helper_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let helper = dir.path().join("peroun-notify");
+        assert_eq!(refusal(&helper), Some(TEXT_HELPER_MISSING));
+        std::fs::write(&helper, "fake helper\n").unwrap();
+        assert_eq!(refusal(&helper), None);
     }
 }

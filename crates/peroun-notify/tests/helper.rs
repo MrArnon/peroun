@@ -15,7 +15,7 @@ const MARGIN: Duration = Duration::from_secs(2);
 const HOOK_INPUT: &str =
     "{\"session_id\":\"fake-session\",\"last_assistant_message\":\"fake-reply-text\"}\n";
 
-// One fake channel at a time: on Windows every test shares the user's one pipe name.
+// One fake channel at a time, so the timed helper runs do not share the machine's load.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 fn lock() -> std::sync::MutexGuard<'static, ()> {
@@ -60,7 +60,7 @@ fn data_dir(home: &Path) -> PathBuf {
             .join("Application Support")
             .join(IDENTIFIER)
     } else if cfg!(windows) {
-        PathBuf::from(std::env::var_os("APPDATA").expect("APPDATA")).join(IDENTIFIER)
+        home.join("appdata").join(IDENTIFIER)
     } else {
         home.join(".local").join("share").join(IDENTIFIER)
     }
@@ -85,7 +85,8 @@ fn helper(home: &Path, args: &[&str], vars: &[(&str, &str)]) -> Ran {
         }
     } else {
         cmd.env_remove("PEROUN_TERMINAL_TAB")
-            .env_remove("PEROUN_SESSION");
+            .env_remove("PEROUN_SESSION")
+            .env("APPDATA", home.join("appdata"));
     }
     cmd.env("FAKE_AGENT_TOKEN", "fake-token-value");
     for (k, v) in vars {
