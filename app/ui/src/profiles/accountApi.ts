@@ -16,6 +16,9 @@ export const accountSignIn = (connection: string, choiceId: string) =>
   invoke<{ loginId: string }>("account_sign_in", { connection, choiceId });
 export const accountSignInCancel = (loginId: string) =>
   invoke<void>("account_sign_in_cancel", { loginId });
+// Opens the address of a sign-in in progress again in the default browser.
+export const accountSignInOpen = (loginId: string) =>
+  invoke<void>("account_sign_in_open", { loginId });
 export const accountSignInTerminal = (connection: string, choiceId: string | null) =>
   invoke<TerminalOpened>("account_sign_in_terminal", { connection, choiceId });
 export const accountSignOut = (connection: string) =>

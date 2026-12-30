@@ -1,13 +1,293 @@
 // The default agent's account: its state line and "Sign in…" in Settings, the panel in the card.
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { AccountChoice, AccountSignInEvent, AccountStatus } from "../agent-types";
+import { TerminalOpener } from "../workspace/terminalOpener";
+import { useModal } from "../workspace/useModal";
+import {
+  accountAuthStatus,
+  accountSignIn,
+  accountSignInCancel,
+  accountSignInChoices,
+  accountSignInOpen,
+  accountSignInTerminal,
+  accountSignOut,
+  onAccountSignIn,
+} from "./accountApi";
+import "./account.css";
 
 export type AccountSignInProps = {
   connection: string;
   place: "row" | "card";
   onSignedIn?: () => void;
+  // A row's "Add a subscription account" when "Use my settings" routes elsewhere.
+  onAddAccount?: () => void;
 };
 
-export function AccountSignIn(_props: AccountSignInProps) {
-  return null;
+type End = "done" | "closed";
+type Phase =
+  | { at: "choices"; list: AccountChoice[] | null }
+  | { at: "waiting"; url: string | null }
+  | { at: "failed"; message: string };
+
+const STATE: Record<AccountStatus["state"], string> = {
+  signedIn: "Signed in",
+  signedOut: "Not signed in",
+  unknown: "Unknown",
+  notChecked: "Not checked",
+};
+const KIND: Record<NonNullable<AccountStatus["kind"]>, string> = {
+  subscription: "subscription",
+  organization: "organization",
+  console: "developer console",
+  key: "key",
+};
+
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const quietly = (p: () => Promise<unknown>) =>
+  void Promise.resolve()
+    .then(p)
+    .catch(() => {});
+
+const stateLine = (s: AccountStatus) =>
+  s.state === "signedIn" && s.kind ? `${STATE.signedIn} (${KIND[s.kind]})` : STATE[s.state];
+
+// One sign-in: the choices, then the wait for the browser. Its address lives only here.
+function Flow({
+  connection,
+  inline = false,
+  onEnd,
+}: {
+  connection: string;
+  inline?: boolean;
+  onEnd: (how: End) => void;
+}) {
+  const opener = useContext(TerminalOpener);
+  const [phase, setPhase] = useState<Phase>({ at: "choices", list: null });
+  const login = useRef<string | null>(null);
+  // Events that arrive before the run's id are held until it comes.
+  const early = useRef<AccountSignInEvent[] | null>(null);
+  const alive = useRef(true);
+  const end = useRef(onEnd);
+  end.current = onEnd;
+
+  const onEvent = useRef((_: AccountSignInEvent) => {});
+  onEvent.current = (e) => {
+    if (early.current) {
+      early.current.push(e);
+      return;
+    }
+    if (login.current === null || e.loginId !== login.current) return;
+    if (e.phase === "url") {
+      setPhase((p) => (p.at === "waiting" ? { at: "waiting", url: e.url ?? null } : p));
+      return;
+    }
+    login.current = null;
+    if (e.phase === "done") end.current("done");
+    else if (e.phase === "failed")
+      setPhase({ at: "failed", message: e.message ?? "The sign-in did not finish." });
+    else {
+      if (e.ptyId) opener.open(e.ptyId, "Sign in");
+      end.current("closed");
+    }
+  };
+
+  useEffect(() => {
+    const stop = onAccountSignIn((e) => onEvent.current(e));
+    return () => {
+      alive.current = false;
+      stop();
+      const running = login.current;
+      if (running) quietly(() => accountSignInCancel(running));
+    };
+  }, []);
+
+  const loading = phase.at === "choices" && phase.list === null;
+  useEffect(() => {
+    if (!loading) return;
+    let live = true;
+    const failed = (e: unknown) => live && setPhase({ at: "failed", message: text(e) });
+    accountSignInChoices(connection).then((list) => {
+      if (!live) return;
+      if (list.length > 0) return setPhase({ at: "choices", list });
+      accountSignInTerminal(connection, null).then((tab) => {
+        if (!live) return;
+        opener.open(tab.ptyId, tab.title);
+        end.current("closed");
+      }, failed);
+    }, failed);
+    return () => {
+      live = false;
+    };
+  }, [loading, connection, opener]);
+
+  const choose = (choiceId: string) => {
+    early.current = [];
+    setPhase({ at: "waiting", url: null });
+    accountSignIn(connection, choiceId).then(
+      ({ loginId }) => {
+        if (!alive.current) return quietly(() => accountSignInCancel(loginId));
+        const held = early.current ?? [];
+        early.current = null;
+        login.current = loginId;
+        for (const e of held) onEvent.current(e);
+      },
+      (e) => {
+        early.current = null;
+        if (alive.current) setPhase({ at: "failed", message: text(e) });
+      },
+    );
+  };
+
+  const url = phase.at === "waiting" ? phase.url : null;
+  return (
+    <div className="account-flow">
+      {phase.at === "choices" &&
+        (phase.list ? (
+          <ul className="account-choices">
+            {phase.list.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="dialog-button" onClick={() => choose(c.id)}>
+                  {c.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p role="status">Loading…</p>
+        ))}
+      {phase.at === "waiting" && <p role="status">Waiting for you to finish in the browser…</p>}
+      {url && (
+        <p className="account-address">
+          <code>{url}</code>
+          <button type="button" onClick={() => quietly(() => navigator.clipboard.writeText(url))}>
+            Copy
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              login.current && quietly(() => accountSignInOpen(login.current as string))
+            }
+          >
+            Open again
+          </button>
+        </p>
+      )}
+      {phase.at === "failed" && (
+        <>
+          <p role="alert">{phase.message}</p>
+          <button
+            type="button"
+            className="dialog-button"
+            onClick={() => setPhase({ at: "choices", list: null })}
+          >
+            Try again
+          </button>
+        </>
+      )}
+      {(!inline || phase.at === "waiting") && (
+        <button type="button" className="dialog-button" onClick={() => end.current("closed")}>
+          Cancel
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Panel({ connection, onEnd }: { connection: string; onEnd: (how: End) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useModal(ref, () => onEnd("closed"));
+  return createPortal(
+    <div className="modal-backdrop">
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} className="modal">
+        <h2 id={id}>Sign in to the agent</h2>
+        <Flow connection={connection} onEnd={onEnd} />
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function AccountSignIn({ connection, place, onSignedIn, onAddAccount }: AccountSignInProps) {
+  const [status, setStatus] = useState<AccountStatus | null>(null);
+  const [open, setOpen] = useState(false);
+  const [out, setOut] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+  const signedIn = useRef(onSignedIn);
+  signedIn.current = onSignedIn;
+
+  const ask = useCallback(() => {
+    accountAuthStatus(connection).then(
+      (s) => {
+        setStatus(s);
+        if (s.state !== "signedOut") setOut(false);
+      },
+      () => setStatus({ state: "unknown", kind: null, routed: null }),
+    );
+  }, [connection]);
+  useEffect(ask, [ask]);
+
+  const ended = (how: End) => {
+    setOpen(false);
+    setRound((n) => n + 1);
+    if (how !== "done") return;
+    setOut(false);
+    ask();
+    signedIn.current?.();
+  };
+
+  const signOut = () => {
+    setNote(null);
+    accountSignOut(connection).then(
+      (r) => {
+        if (r.done) setOut(true);
+        else if (!r.supported)
+          setNote("This agent has no sign-out command here; use its own in a terminal.");
+        ask();
+      },
+      (e) => setNote(text(e)),
+    );
+  };
+
+  if (!status) return place === "card" ? <p role="status">Checking…</p> : null;
+  if (
+    place === "card" &&
+    connection === "inherit" &&
+    status.state === "signedOut" &&
+    !status.routed
+  )
+    return <Flow key={round} connection={connection} inline onEnd={ended} />;
+  const showSignIn = !status.routed && (out || status.state !== "signedIn");
+  return (
+    <div className={`account-${place}`}>
+      {status.routed ? (
+        <p className="account-routed">
+          Your agent settings send every run to {status.routed}; a sign-in here would not be used.
+        </p>
+      ) : (
+        <span className="account-state">{out ? "Signed out" : stateLine(status)}</span>
+      )}
+      {status.routed && place === "row" && (
+        <button type="button" onClick={() => onAddAccount?.()}>
+          Add a subscription account
+        </button>
+      )}
+      {showSignIn && (
+        <button type="button" onClick={() => setOpen(true)}>
+          Sign in…
+        </button>
+      )}
+      {place === "row" && (
+        <button type="button" onClick={signOut}>
+          Sign out
+        </button>
+      )}
+      {note && <span className="account-note">{note}</span>}
+      {open && <Panel connection={connection} onEnd={ended} />}
+    </div>
+  );
 }
 
 export default AccountSignIn;

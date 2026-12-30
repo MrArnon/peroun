@@ -1,0 +1,46 @@
+.account-row,
+.account-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.account-state,
+.account-note,
+.account-routed {
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
+.account-routed {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.account-flow,
+.account-choices {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.account-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 100%;
+}
+
+.account-address code {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
