@@ -28,7 +28,7 @@ fn fresh_machine() -> Machine {
     let agent = var("CLAUDE_CONFIG_DIR");
     for dir in [&home, &agent] {
         assert!(
-            dir.starts_with(&base),
+            fs::canonicalize(dir).unwrap().starts_with(&base),
             "{} is outside the test folder",
             dir.display()
         );
