@@ -473,6 +473,15 @@ fn terminal_sign_in_uses_the_recorded_method() {
     });
     let cwd = lab.work("work");
     let key = lab.start(&cwd);
+    // start() returns at the first event; the old method is stale only once the second is recorded.
+    let both = wait_for(WAIT, || {
+        let history = lab.host.history(&key).ok()?;
+        let auth = history
+            .iter()
+            .filter(|e| e["event"]["kind"] == "authRequired");
+        (auth.count() == 2).then_some(())
+    });
+    assert!(both.is_some(), "the second authRequired was not recorded");
     let resolver = |_: &str| Some(login_launch());
 
     let consent = FakeConsent::answering(true);
