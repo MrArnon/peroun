@@ -141,6 +141,8 @@ function Flow({
   const [codeKept, setCodeKept] = useState(false);
   const [checking, setChecking] = useState(false);
   const partId = useId();
+  const statusLine = useRef<HTMLParagraphElement>(null);
+  const startAgain = useRef<HTMLButtonElement>(null);
   const login = useRef<string | null>(null);
   const chosen = useRef("");
   // Events that arrive before the run's id are held until it comes.
@@ -199,6 +201,14 @@ function Flow({
       if (running) quietly(() => accountSignInCancel(running));
     };
   }, []);
+
+  // The field disables while a code is checked, and a refusal unmounts it: the focus follows.
+  useEffect(() => {
+    if (checking) statusLine.current?.focus();
+  }, [checking]);
+  useEffect(() => {
+    if (phase.at === "refused") startAgain.current?.focus();
+  }, [phase.at]);
 
   const loading = phase.at === "choices" && phase.list === null;
   const pick = useRef((_: string) => {});
@@ -275,7 +285,7 @@ function Flow({
         ))}
       {phase.at === "waiting" && (
         <>
-          <p role="status">
+          <p role="status" ref={statusLine} tabIndex={-1}>
             {checking ? "Checking the code…" : "Waiting for you to finish in the browser…"}
           </p>
           <p>
@@ -320,7 +330,7 @@ function Flow({
         <>
           <p role="alert">{REFUSED}</p>
           <div className="account-buttons">
-            <button type="button" className="dialog-button" onClick={openAgain}>
+            <button ref={startAgain} type="button" className="dialog-button" onClick={openAgain}>
               Start again
             </button>
             {cancel}

@@ -68,10 +68,8 @@ function CodeField({ send, busy }: { send: (code: string) => Promise<void>; busy
     setNoClipboard(false);
     Promise.resolve()
       .then(() => navigator.clipboard.readText())
-      .then(setValue, () => {
-        setNoClipboard(true);
-        input.current?.focus();
-      });
+      .then(setValue, () => setNoClipboard(true))
+      .then(() => input.current?.focus());
   };
   return (
     <>
@@ -279,7 +277,9 @@ function TabGuide({
         </li>
       </ol>
       {seen.refused && <p role="alert">{REFUSED}</p>}
-      {seen.failed && <p>The sign-in in the terminal ended without signing in.</p>}
+      {seen.failed && !seen.refused && (
+        <p role="status">The sign-in in the terminal ended without signing in.</p>
+      )}
       <div className="sign-in-guide-buttons">
         <button type="button" onClick={() => opener.focus(tab.ptyId)}>
           Show the terminal
