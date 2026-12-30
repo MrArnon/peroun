@@ -59,6 +59,17 @@ const KEY: Record<Release11State, Key> = {
   "p10-four-panes": { role: "textbox", options: { name: /Message/ } },
   "p10-links": { role: "link", options: { name: "the weekly notes" } },
   "p10-other-folders": { role: "button", options: { name: "Other folders", expanded: false } },
+  "p10-plan-limits": {
+    role: "dialog",
+    options: { name: "Plan limits" },
+    text: "5-hour: 6% left",
+  },
+  "p10-account-sign-in": {
+    role: "button",
+    options: { name: "Open again" },
+    text: "Your agent settings send every run to gateway.example.test",
+  },
+  "p10-terminal-notify": { role: "button", options: { name: /1 need you/ }, text: "Needs you" },
 };
 
 const BRAND = /claude|anthropic|openai|codex|gemini|copilot|cursor/i;
@@ -140,6 +151,38 @@ const STATES: Partial<Record<Release11State, () => void>> = {
   "p10-other-folders": () => {
     expect(screen.getByRole("button", { name: "alpha" })).toBeInTheDocument();
     expect(screen.queryByText("Try the new parser")).toBeNull();
+  },
+  "p10-plan-limits": () => {
+    const [low, reached] = [...document.querySelectorAll(".pane button.plan-limits-line")];
+    expect(low.textContent).toContain("nearly used");
+    expect(low).toHaveClass("plan-limits-low");
+    expect(reached.textContent).toMatch(/^Weekly limit reached · resets /);
+    expect(reached).toHaveAttribute("aria-expanded", "true");
+    const rows = within(screen.getByRole("dialog", { name: "Plan limits" })).getAllByRole(
+      "listitem",
+    );
+    expect(rows.map((r) => r.textContent?.split(" · ")[0])).toEqual([
+      "5-hour 78% left",
+      "Weekly limit reached",
+      "Weekly, demo-large Not reported yet",
+      "Extra usage, weekly 88% left",
+    ]);
+  },
+  "p10-account-sign-in": () => {
+    const rows = [...document.querySelectorAll(".profiles-panel li")];
+    const work = rows.find((r) => r.textContent?.startsWith("Work account"));
+    expect(work?.querySelector(".profile-default")?.textContent).toBe("Default");
+    expect(screen.getAllByRole("button", { name: "Make default" })).toHaveLength(4);
+    expect(screen.getByRole("button", { name: "Add a subscription account" })).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Sign in to the agent" });
+    expect(dialog.textContent).toContain("Waiting for you to finish in the browser…");
+    expect(within(dialog).getByText(/^https:\/\/example\.invalid\//)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Copy" })).toBeInTheDocument();
+  },
+  "p10-terminal-notify": () => {
+    const tab = screen.getByRole("tab", { name: /Terminal — granite/ });
+    expect(tab.textContent).toContain("Needs you");
+    expect(tab).toHaveAttribute("aria-selected", "false");
   },
 };
 

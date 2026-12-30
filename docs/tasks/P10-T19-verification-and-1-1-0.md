@@ -60,6 +60,9 @@ reachable as `demo.html?state=<id>`:
 | `p10-four-panes` | Four panes at 900×700, each message box's row in one line |
 | `p10-links` | A reply with a labelled link, a bare `file://` URL and a name with `..` |
 | `p10-other-folders` | The session list with known folders and a collapsed "Other folders" |
+| `p10-plan-limits` | A chat with a nearly used limit beside one with its weekly limit reached, the popover open; `&view=connections`: Settings → Connections with the last values and "Usage-based: no plan limit" |
+| `p10-account-sign-in` | Settings → Connections: the routed line with "Add a subscription account", an account marked "Default", "Make default", a sign-in panel waiting with "Copy" and "Open again"; `&view=first-run`: the first-run card with its choices |
+| `p10-terminal-notify` | A terminal tab marked "Needs you" and the status bar's count; `&view=settings`: Settings → Notifications with the switch's review of the two hook entries |
 
 ## Browser checks
 
@@ -73,8 +76,9 @@ background (P10-S1 E6's method); in `p10-four-panes` each message box's toolbar 
 widths of 180, 240 and 300 px; the marker's tooltip names the server; a fresh load of the `chat`
 scene fetches none of `SourceControl`, `FileActions`, `mcpRecheck`; with each scene open, and while
 the checks press the new buttons (a stage, a commit, a branch switch, Stop, a drop, a sign-in, an
-unfold, a link click), the log shows no request outside the app's origin. Findings are fixed in one
-wave and shot again.
+unfold, a link click; for the last three scenes, in both views, the popover, "Sign in…" and the
+switch), the log shows no request outside the app's origin. Findings are fixed in one wave and shot
+again.
 
 ## Cross-lane tests
 

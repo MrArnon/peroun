@@ -63,8 +63,12 @@ P10-T02 added every interface before the lanes started: the core's commands over
 consent module and the Trash's types, the shared types and their defaults, `retargetViewer` and
 `dirty.move`, the repository signal, the terminal targets, the moved `mcpWatch.ts`, the wires
 through the frozen files, the limits files and budgets, and the move of the Markdown syntax out of
-the first chunk (P10-S1 M1). P10-T26, by ruling, was the one later change to frozen files (the
-plan-limit event kinds and their store).
+the first chunk (P10-S1 M1). P10-T26 was the only addendum to the frozen interfaces (the
+plan-limit event kinds and their store). By ruling, lanes K, M, F and N each changed named lines in
+frozen files: K re-exported the path seam in `app/src-tauri/src/lib.rs` (R14, `c4d987a6`), M added
+the helper tests' JSON dev-dependency to `crates/peroun-notify/Cargo.toml` (R16, `5dae1bcf`), F
+put the sign-in record into `agent/host.rs` and `agent/commands.rs` (R17, `77f40156`), and N
+registered `account_sign_in_open` in `lib.rs` (R25, `9a639534`).
 
 ## Tasks
 
@@ -224,7 +228,7 @@ The verification round found causes of its own, each fixed on `lane/p10-int`:
 | Part | Budget | 1.0.0 | 1.1.0 |
 | --- | --- | --- | --- |
 | Initial JavaScript, gate's encoder | Plan 9's cap 173,610 B, kept; allowances P10-T02 900 B (R7), lanes E 150, H 400 (R10), I 300 (R21), J 360 (R19), K 250 (R14), L 300 (R18), M 100 (R24), P10-T26 with lane O 350 B (R20), every other lane 0 B | 172,851 B (P10-S1 M1; `gzip -9` gives 172,671 B) | 169,503 B after the first merge wave (`f188b790`); 169,598 B on the integ part's head (`64192770`), 4,012 B under the cap; the release head's figure and its `gzip -9` to be filled at release |
-| Initial CSS, `gzip -9` | none | 10,365 B (P10-S1 M1) | to be filled at release |
+| Initial CSS, `gzip -9` | 20 KiB | 10,365 B (P10-S1 M1) | to be filled at release |
 | New lazy chunks | `SourceControl` 8, `FileActions` 4, `ContextMenu` 2, `markdownGfm` 8, `targetLink` 3, `mcpRecheck` 2, `turnFold` 2, `otherFolders` 3, `terminalNotify` 2, `AccountSignIn` 4, `PlanLimits` 3, `agentsApi` 1, `accountApi` 1, `repoSignal` 1, `terminalTargets` 1 KiB | — | sizes to be filled at release; `accountApi`, `repoSignal` and `terminalTargets` are shared chunks the integration found without a budget (`30752e3f`, `3dffc022`) |
 | Raised budgets | `AgentSettings` 4 → 6, `ExplorerPanel` 7 → 8, `ProfileForm` 3 → 4, `SignInCard` 2 → 3, `dirty` 1 → 2, `terminalAttach` 2 → 3 KiB | — | sizes to be filled at release |
 | Lazy chunks without a budget | none | — | none on `29b2bd47` (`bundle budget` passed) |
@@ -280,6 +284,50 @@ a fresh browser context.
   (138,571 B) taken again; `source-control-light.png` (108,535 B, `p10-commit`) and
   `terminal-light.png` (59,050 B, `p10-terminal-moved`) new. The review shots stay outside the
   repository, in `/tmp/peroun-1-1-shots/`.
+
+The final review found that the thirteen scenes had none of the states Goals 21 to 23 add, and that
+the mocked core answered none of their commands, so the round above never covered them. A second
+round added three scenes (`6953b163`, `f50500c0`), each with a second view chosen by `?view=` for
+the state its first cannot show at the same time, and mocked answers for `account_auth_status`,
+`account_sign_in_choices`, the sign-in's run, cancel, "Open again" and sign-out,
+`profiles_default_get` and `_set`, `notify_hooks_state`, `_preview`, `_apply` and
+`notify_others_set`; the steps send the `planAccess` and `planLimits` events and a
+`terminal-attention` event. The same build and served policy, the three scenes in both views, in
+light and dark, at the three sizes, every load a fresh browser context:
+
+- `p10-plan-limits`: a chat whose 5-hour limit is nearly used ("5-hour: 6% left · resets … · nearly
+  used") beside one whose weekly limit is reached, its popover open with four rows (5-hour,
+  Weekly, "Weekly, demo-large" with no share, as the agent sends it, and "Extra usage, weekly"),
+  inside its pane and the window at every size; both lines say their state in words, in the
+  warning tokens (light `rgb(28, 20, 5)` on `rgb(168, 122, 36)`, dark `rgb(35, 24, 6)` on
+  `rgb(226, 178, 87)`), and each connection's last values are kept in the page's storage under
+  `peroun.planLimits.<connection>` (A76). `?view=connections`: Settings → Connections with "Use
+  my settings" and an account connection showing their last values, the reached one in words, and
+  the gateway and cloud rows reading "Usage-based: no plan limit".
+- `p10-account-sign-in`: Settings → Connections with "Use my settings" routed elsewhere (A64's
+  line and "Add a subscription account"), an account connection marked "Default", "Make default"
+  on the four other rows, and a signed-out account's sign-in panel waiting in the browser with its
+  address, "Copy", "Open again" and "Cancel", inside the window at every size. `?view=first-run`:
+  a session of "Use my settings" that is not signed in, its start card offering the three choices
+  with no button first (A69).
+- `p10-terminal-notify`: a terminal tab in the background marked "Needs you" and the status bar's
+  "1 need you". `?view=settings`: Settings → Notifications after the switch, its review naming the
+  file, nine added lines and the two commands of the hook entries, with "Cancel" and "Add".
+- 36 of 36 loads pass: each scene's steps finished, no console error, no page scroll, nothing past
+  the window, no text cut, and no control in the browser's own look. A fresh load makes 26 to 38
+  requests; the Settings views fetch `AccountSignIn` and `accountApi`, the first-run card
+  `SignInCard` and `AccountSignIn`.
+- With each scene open and while the checks pressed the new controls, no request left the app's
+  origin: 0 of 1,327. The presses: Escape on the popover, the first pane's line (its two rows
+  open) and a press outside, which closes it; "Cancel" on the sign-in panel, "Sign in…" again, the
+  organization choice, "Open again" and "Copy" (no error note), and "Make default" on another
+  account, which then reads "Default"; the first-run card's "Subscription account", which waits
+  with "Copy" and "Open again"; "Add" in the switch's review (the switch on), the switch again
+  (its review offers "Remove"), "Cancel", and "Also from other terminals"; the status bar's count,
+  which shows the terminal and clears its mark. No UI bug was found.
+- README shot, headless at 1280×800: `plan-limits-light.png` (90,506 B, `p10-plan-limits`,
+  `f26e3e6e`). The review shots of the three scenes in both views and themes are in
+  `/tmp/peroun-1-1-shots/`.
 
 ## Cross-lane tests
 
