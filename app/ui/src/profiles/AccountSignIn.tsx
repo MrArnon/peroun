@@ -22,6 +22,8 @@ export type AccountSignInProps = {
   onSignedIn?: () => void;
   // A row's "Add a subscription account" when "Use my settings" routes elsewhere.
   onAddAccount?: () => void;
+  // The id of the row's name, so each row's buttons say whose they are.
+  describedBy?: string;
 };
 
 type End = "done" | "closed";
@@ -42,6 +44,8 @@ const KIND: Record<NonNullable<AccountStatus["kind"]>, string> = {
   console: "developer console",
   key: "key",
 };
+
+const NO_LOGOUT = "This agent does not sign out through Peroun; use its own command.";
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const quietly = (p: () => Promise<unknown>) =>
@@ -64,6 +68,7 @@ function Flow({
 }) {
   const opener = useContext(TerminalOpener);
   const [phase, setPhase] = useState<Phase>({ at: "choices", list: null });
+  const [openNote, setOpenNote] = useState<string | null>(null);
   const login = useRef<string | null>(null);
   // Events that arrive before the run's id are held until it comes.
   const early = useRef<AccountSignInEvent[] | null>(null);
@@ -140,6 +145,15 @@ function Flow({
     );
   };
 
+  const openAgain = () => {
+    const running = login.current;
+    setOpenNote(null);
+    if (!running) return;
+    Promise.resolve()
+      .then(() => accountSignInOpen(running))
+      .catch((e) => alive.current && setOpenNote(text(e)));
+  };
+
   const url = phase.at === "waiting" ? phase.url : null;
   return (
     <div className="account-flow">
@@ -164,14 +178,10 @@ function Flow({
           <button type="button" onClick={() => quietly(() => navigator.clipboard.writeText(url))}>
             Copy
           </button>
-          <button
-            type="button"
-            onClick={() =>
-              login.current && quietly(() => accountSignInOpen(login.current as string))
-            }
-          >
+          <button type="button" onClick={openAgain}>
             Open again
           </button>
+          {openNote && <span className="account-note">{openNote}</span>}
         </p>
       )}
       {phase.at === "failed" && (
@@ -210,11 +220,20 @@ function Panel({ connection, onEnd }: { connection: string; onEnd: (how: End) =>
   );
 }
 
-export function AccountSignIn({ connection, place, onSignedIn, onAddAccount }: AccountSignInProps) {
+export function AccountSignIn({
+  connection,
+  place,
+  onSignedIn,
+  onAddAccount,
+  describedBy,
+}: AccountSignInProps) {
   const [status, setStatus] = useState<AccountStatus | null>(null);
   const [open, setOpen] = useState(false);
   const [out, setOut] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [noLogout, setNoLogout] = useState(false);
+  // The card's inline sign-in, once it ended without signing in, gives way to "Sign in…".
+  const [dismissed, setDismissed] = useState(false);
   const [round, setRound] = useState(0);
   const signedIn = useRef(onSignedIn);
   signedIn.current = onSignedIn;
@@ -233,9 +252,9 @@ export function AccountSignIn({ connection, place, onSignedIn, onAddAccount }: A
   const ended = (how: End) => {
     setOpen(false);
     setRound((n) => n + 1);
-    if (how !== "done") return;
-    setOut(false);
     ask();
+    if (how !== "done") return setDismissed(true);
+    setOut(false);
     signedIn.current?.();
   };
 
@@ -244,8 +263,10 @@ export function AccountSignIn({ connection, place, onSignedIn, onAddAccount }: A
     accountSignOut(connection).then(
       (r) => {
         if (r.done) setOut(true);
-        else if (!r.supported)
-          setNote("This agent has no sign-out command here; use its own in a terminal.");
+        else if (!r.supported) {
+          setNoLogout(true);
+          setNote(NO_LOGOUT);
+        }
         ask();
       },
       (e) => setNote(text(e)),
@@ -257,7 +278,8 @@ export function AccountSignIn({ connection, place, onSignedIn, onAddAccount }: A
     place === "card" &&
     connection === "inherit" &&
     status.state === "signedOut" &&
-    !status.routed
+    !status.routed &&
+    !dismissed
   )
     return <Flow key={round} connection={connection} inline onEnd={ended} />;
   const showSignIn = !status.routed && (out || status.state !== "signedIn");
@@ -271,18 +293,22 @@ export function AccountSignIn({ connection, place, onSignedIn, onAddAccount }: A
         <span className="account-state">{out ? "Signed out" : stateLine(status)}</span>
       )}
       {status.routed && place === "row" && (
-        <button type="button" onClick={() => onAddAccount?.()}>
+        <button type="button" aria-describedby={describedBy} onClick={() => onAddAccount?.()}>
           Add a subscription account
         </button>
       )}
       {showSignIn && (
-        <button type="button" onClick={() => setOpen(true)}>
+        <button type="button" aria-describedby={describedBy} onClick={() => setOpen(true)}>
           Sign in…
         </button>
       )}
       {place === "row" && (
-        <button type="button" onClick={signOut}>
-          Sign out
+        <button
+          type="button"
+          aria-describedby={describedBy}
+          onClick={noLogout ? () => setNote(NO_LOGOUT) : signOut}
+        >
+          {noLogout ? "How to sign out" : "Sign out"}
         </button>
       )}
       {note && <span className="account-note">{note}</span>}

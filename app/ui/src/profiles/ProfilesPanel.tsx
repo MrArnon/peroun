@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useState } from "react";
 import { type Profile, profileDelete, profileSave, profilesList } from "../api";
 import { PlanLimitsSlot } from "../chat/planLimits/PlanLimitsSlot";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
@@ -28,6 +28,7 @@ export function ProfilesPanel({ onChanged }: Props) {
   const [account, setAccount] = useState(false);
   const [defaultId, setDefaultId] = useState(INHERIT);
   const [error, setError] = useState<string | null>(null);
+  const rowId = useId();
 
   const reload = useCallback(async () => {
     try {
@@ -94,10 +95,11 @@ export function ProfilesPanel({ onChanged }: Props) {
     <section className="profiles-panel" aria-label="Profiles">
       {error && <p role="alert">{error}</p>}
       <ul>
-        {profiles.map((p) => (
+        {profiles.map((p, i) => (
           <li key={p.id}>
             <button
               type="button"
+              id={`${rowId}-${i}`}
               className="profile-item"
               aria-current={selected === p.id || undefined}
               onClick={() => setSelected(p.id)}
@@ -111,6 +113,7 @@ export function ProfilesPanel({ onChanged }: Props) {
                   place="row"
                   onSignedIn={reload}
                   onAddAccount={() => newForm(true)}
+                  describedBy={`${rowId}-${i}`}
                 />
               </Suspense>
             )}
@@ -120,6 +123,7 @@ export function ProfilesPanel({ onChanged }: Props) {
               <button
                 type="button"
                 className="profile-make-default"
+                aria-describedby={`${rowId}-${i}`}
                 onClick={() => makeDefault(p.id)}
               >
                 Make default
