@@ -49,6 +49,7 @@ export function BranchMenu({ cwd, state, held, onSwitch, onCreate }: Props) {
   const why = useId();
   const m = useMenu(() => {
     const at = ++run.current;
+    setList(null);
     setFilter("");
     setName(null);
     setFailed(false);
@@ -83,7 +84,8 @@ export function BranchMenu({ cwd, state, held, onSwitch, onCreate }: Props) {
         {visibleText(branchLabel(state))}
       </button>
       {m.open && (
-        <div {...m.list} role="menu" aria-label="Branches">
+        // A dialog, so the fields sit beside the menu rather than in it.
+        <div {...m.list} role="dialog" aria-label="Switch or create a branch">
           <input
             className="scm-filter"
             aria-label="Filter branches"
@@ -91,28 +93,48 @@ export function BranchMenu({ cwd, state, held, onSwitch, onCreate }: Props) {
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           />
-          {failed && <Note>Could not list the branches</Note>}
-          {list && all.length === 0 && <Note>No branches yet</Note>}
-          {local.filter(shown).map((b) => (
-            <Item
-              key={b.name}
-              role="menuitemradio"
-              aria-checked={b.current}
-              reason={held}
-              onRun={() =>
-                pick(() => {
-                  if (!b.current) onSwitch(b.name, false);
-                })
-              }
-            >
-              <span className="scm-check" aria-hidden="true">
-                {b.current ? "✓" : ""}
-              </span>
-              {visibleText(b.name)}
-            </Item>
-          ))}
-          {list?.truncated && <Note>More branches than are listed</Note>}
-          {creating ? (
+          <div role="menu" aria-label="Branches" className="scm-items">
+            {failed && <Note>Could not list the branches</Note>}
+            {list && all.length === 0 && <Note>No branches yet</Note>}
+            {local.filter(shown).map((b) => (
+              <Item
+                key={b.name}
+                role="menuitemradio"
+                aria-checked={b.current}
+                reason={held}
+                onRun={() =>
+                  pick(() => {
+                    if (!b.current) onSwitch(b.name, false);
+                  })
+                }
+              >
+                <span className="scm-check" aria-hidden="true">
+                  {b.current ? "✓" : ""}
+                </span>
+                {visibleText(b.name)}
+              </Item>
+            ))}
+            {list?.truncated && <Note>More branches than are listed</Note>}
+            {!creating && (
+              <Item reason={held} onRun={() => setName("")}>
+                Create branch…
+              </Item>
+            )}
+            {remote.some(shown) && (
+              // biome-ignore lint/a11y/useSemanticElements: a menu cannot own a fieldset
+              <div role="group" aria-label="Remote" className="scm-group">
+                <span className="scm-legend" aria-hidden="true">
+                  Remote
+                </span>
+                {remote.filter(shown).map((b) => (
+                  <Item key={b.name} reason={held} onRun={() => pick(() => onSwitch(b.name, true))}>
+                    {visibleText(b.name)}
+                  </Item>
+                ))}
+              </div>
+            )}
+          </div>
+          {creating && (
             <>
               <input
                 ref={field}
@@ -128,32 +150,20 @@ export function BranchMenu({ cwd, state, held, onSwitch, onCreate }: Props) {
                   create();
                 }}
               />
-              <Item
-                reason={problem ?? held ?? (name ? null : "Write a branch name")}
-                onRun={create}
-              >
-                Create
-              </Item>
+              <div role="menu" aria-label="New branch" className="scm-items">
+                <Item
+                  reason={problem ?? held ?? (name ? null : "Write a branch name")}
+                  onRun={create}
+                >
+                  Create
+                </Item>
+              </div>
             </>
-          ) : (
-            <Item reason={held} onRun={() => setName("")}>
-              Create branch…
-            </Item>
           )}
           {problem && (
-            <div role="none" id={why} className="scm-invalid">
+            <div id={why} className="scm-invalid">
               {problem}
             </div>
-          )}
-          {remote.some(shown) && (
-            <fieldset className="scm-group">
-              <legend>Remote</legend>
-              {remote.filter(shown).map((b) => (
-                <Item key={b.name} reason={held} onRun={() => pick(() => onSwitch(b.name, true))}>
-                  {visibleText(b.name)}
-                </Item>
-              ))}
-            </fieldset>
           )}
         </div>
       )}
