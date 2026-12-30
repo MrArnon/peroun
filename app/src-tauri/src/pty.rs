@@ -153,6 +153,7 @@ mod cursor_query {
     pub(super) const QUERY: &[u8] = b"\x1b[6n";
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(super) const ANSWER: &[u8] = b"\x1b[1;1R";
+    // The query is ConPTY's first output, so only reads that start in the first KiB are searched.
     const LOOK: usize = 1024;
 
     #[derive(Default)]
@@ -191,6 +192,13 @@ mod cursor_query {
         pub(super) fn done(&self) -> bool {
             self.done
         }
+
+        /// Ends the scan, giving back the bytes held as a possible start of the query.
+        #[cfg_attr(not(windows), allow(dead_code))]
+        pub(super) fn finish(&mut self) -> Vec<u8> {
+            self.done = true;
+            std::mem::take(&mut self.held)
+        }
     }
 }
 
@@ -204,13 +212,27 @@ struct Startup {
 #[cfg(windows)]
 fn answer_startup_query(g: &mut Gate, bytes: Vec<u8>) -> Vec<u8> {
     let (bytes, found) = g.startup.scan.feed(bytes);
-    if found && let Some(answer) = g.startup.answer.take() {
-        let _ = answer.try_send(cursor_query::ANSWER.to_vec());
+    if found
+        && let Some(answer) = g.startup.answer.take()
+        && let Err(e) = answer.try_send(cursor_query::ANSWER.to_vec())
+    {
+        eprintln!("[pty] warning: could not answer the pseudo-console's cursor query: {e}");
     }
     if g.startup.scan.done() {
         g.startup.answer = None;
     }
     bytes
+}
+
+#[cfg(windows)]
+fn startup_tail(g: &mut Gate) -> Vec<u8> {
+    g.startup.answer = None;
+    g.startup.scan.finish()
+}
+
+#[cfg(not(windows))]
+fn startup_tail(_: &mut Gate) -> Vec<u8> {
+    Vec::new()
 }
 
 struct Entry {
@@ -320,12 +342,19 @@ impl PtyHub {
             },
             move |code| {
                 let mut g = lock(&exit_gate);
+                let tail = startup_tail(&mut g);
                 // PtyInfo.exited has no room for an unknown code, so it is reported as -1.
                 g.exited = Some(code.unwrap_or(-1));
                 if g.attached {
                     drop(g);
+                    if !tail.is_empty() {
+                        exit_emit(data_event(&exit_id, &tail));
+                    }
                     exit_emit(PtyEvent::Exit { id: exit_id, code });
                 } else {
+                    if g.backlog.len() < BACKLOG_MAX {
+                        g.backlog.extend_from_slice(&tail);
+                    }
                     g.exit = Some(code);
                 }
             },
@@ -499,15 +528,40 @@ mod tests {
         );
     }
 
-    #[test]
-    fn startup_query_is_answered_once_and_kept_from_the_screen() {
+    fn feed_all(chunks: &[&[u8]]) -> (Vec<u8>, usize) {
         let mut scan = cursor_query::Scan::default();
-        assert_eq!(
-            scan.feed(b"\x1b[?9001h\x1b".to_vec()),
-            (b"\x1b[?9001h".to_vec(), false)
-        );
-        assert_eq!(scan.feed(b"[6nhi".to_vec()), (b"hi".to_vec(), true));
-        assert_eq!(scan.feed(b"\x1b[6n".to_vec()), (b"\x1b[6n".to_vec(), false));
+        let (mut out, mut found) = (Vec::new(), 0);
+        for chunk in chunks {
+            let (bytes, hit) = scan.feed(chunk.to_vec());
+            out.extend(bytes);
+            found += usize::from(hit);
+        }
+        out.extend(scan.finish());
+        (out, found)
+    }
+
+    #[test]
+    fn startup_query_is_answered_once_and_kept_from_the_screen_at_every_split() {
+        let cases: [(&[u8], &[u8], usize); 4] = [
+            (b"\x1b[?9001h\x1b[6nhi\x1b[6n", b"\x1b[?9001hhi\x1b[6n", 1),
+            (
+                b"a\x1b[31m\x1b\x1b[\x1b[6\x1b[6nb",
+                b"a\x1b[31m\x1b\x1b[\x1b[6b",
+                1,
+            ),
+            (b"plain\x1b[", b"plain\x1b[", 0),
+            (b"x\x1b", b"x\x1b", 0),
+        ];
+        for (input, want, hits) in cases {
+            for at in 0..=input.len() {
+                let (head, tail) = input.split_at(at);
+                assert_eq!(
+                    feed_all(&[head, tail]),
+                    (want.to_vec(), hits),
+                    "{input:?} split at {at}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -516,6 +570,18 @@ mod tests {
         assert!(!scan.feed(vec![b'x'; 1024]).1);
         assert!(scan.done());
         assert_eq!(scan.feed(b"\x1b[6n".to_vec()), (b"\x1b[6n".to_vec(), false));
+    }
+
+    #[test]
+    fn a_held_prefix_is_released_when_the_budget_ends() {
+        let mut first = vec![b'x'; 1020];
+        first.extend_from_slice(b"\x1b[6");
+        let (out, found) = feed_all(&[&first, b"n"]);
+        assert_eq!((out.len(), found), (1020, 1));
+        let mut scan = cursor_query::Scan::default();
+        assert_eq!(scan.feed(first.clone()).0, vec![b'x'; 1020]);
+        assert_eq!(scan.feed(b"y".to_vec()), (b"\x1b[6y".to_vec(), false));
+        assert!(scan.done());
     }
 
     #[test]

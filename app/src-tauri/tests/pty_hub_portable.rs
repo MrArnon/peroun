@@ -8,9 +8,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use peroun_lib::{Emit, PtyEvent, PtyHub, PtySpec, Runs};
 
-// ConPTY asks for the cursor position and holds its output until a terminal answers.
+// ConPTY's start-up cursor query; the hub answers it, so it never reaches a terminal.
 const CURSOR_QUERY: &str = "\x1b[6n";
-const CURSOR_ANSWER: &str = "\x1b[1;1R";
 const ENTER: &str = "\r";
 
 fn node() -> PathBuf {
@@ -63,15 +62,11 @@ impl Sink {
         String::from_utf8_lossy(&self.output.lock().unwrap()).into_owned()
     }
 
-    fn wait_for(&self, hub: &PtyHub, id: &str, needle: &str) -> String {
+    fn wait_for(&self, needle: &str) -> String {
         let deadline = Instant::now() + Duration::from_secs(10);
-        let mut answered = 0;
         loop {
             let text = self.text();
-            while answered < text.matches(CURSOR_QUERY).count() {
-                let _ = hub.write(id, &STANDARD.encode(CURSOR_ANSWER));
-                answered += 1;
-            }
+            assert!(!text.contains(CURSOR_QUERY), "{text:?}");
             if text.contains(needle) {
                 return text;
             }
@@ -119,10 +114,10 @@ fn a_session_terminal_answers_input_and_reports_its_exit_code() {
         .open_session("s-portable", spec(&[]), emit, Runs::Agent)
         .unwrap();
     hub.resize(&id, 100, 30).unwrap();
-    out.wait_for(&hub, &id, "ready");
+    out.wait_for("ready");
 
     send(&hub, &id, "hello-there");
-    out.wait_for(&hub, &id, "HELLO-THERE");
+    out.wait_for("HELLO-THERE");
     send(&hub, &id, "quit 3");
     assert_eq!(out.exit(), Some(3));
 
@@ -138,10 +133,6 @@ fn a_session_terminal_answers_input_and_reports_its_exit_code() {
 }
 
 #[test]
-#[cfg_attr(
-    windows,
-    ignore = "the line program does not exit under the hosted runner's pseudo-console; peroun-pty covers exit codes there"
-)]
 fn output_and_exit_before_the_first_resize_are_held_for_it() {
     let hub = PtyHub::default();
     let (emit, out) = sink();
@@ -160,9 +151,9 @@ fn output_and_exit_before_the_first_resize_are_held_for_it() {
 
     hub.resize(&id, 80, 24).unwrap();
     assert_eq!(out.exit(), Some(4));
-    if cfg!(unix) {
-        assert!(out.text().contains("early-output"), "{:?}", out.text());
-    }
+    let text = out.text();
+    assert!(text.contains("early-output"), "{text:?}");
+    assert!(!text.contains(CURSOR_QUERY), "{text:?}");
     hub.resize(&id, 90, 24).unwrap();
     assert!(out.exits.try_recv().is_err(), "exit emitted twice");
     hub.close(&id);
@@ -181,7 +172,7 @@ fn command_terminals_report_to_the_command_sink_with_their_title() {
         .open_session("s-plain", spec(&[]), session_emit, Runs::Agent)
         .unwrap();
     hub.resize(&command, 80, 24).unwrap();
-    out.wait_for(&hub, &command, "ready");
+    out.wait_for("ready");
     assert!(session_out.text().is_empty(), "{:?}", session_out.text());
 
     let listed = hub.list();
@@ -236,10 +227,10 @@ fn unknown_terminals_and_bad_input_are_refused() {
         .open_session("s-bad", spec(&[]), emit, Runs::Agent)
         .unwrap();
     hub.resize(&id, 80, 24).unwrap();
-    out.wait_for(&hub, &id, "ready");
+    out.wait_for("ready");
     assert!(hub.write(&id, "not base64!").is_err());
     send(&hub, &id, "still-here");
-    out.wait_for(&hub, &id, "STILL-HERE");
+    out.wait_for("STILL-HERE");
     hub.close(&id);
     assert_eq!(
         hub.write(&id, &STANDARD.encode("x")).unwrap_err(),
@@ -257,7 +248,7 @@ fn close_all_stops_every_terminal() {
             .open_session(&format!("s-{n}"), spec(&[]), emit, Runs::Agent)
             .unwrap();
         hub.resize(&id, 80, 24).unwrap();
-        out.wait_for(&hub, &id, "ready");
+        out.wait_for("ready");
         sinks.push(out);
     }
     let ids: Vec<String> = hub.list().into_iter().map(|i| i.id).collect();
