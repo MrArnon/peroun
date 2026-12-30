@@ -144,7 +144,7 @@ pub fn linux_run_args(root: &Path, user: Option<&str>, git_dir: Option<&Path>) -
             LINUX_IMAGE,
             "sh",
             "-c",
-            "npm ci --no-audit --no-fund && cargo xtask check",
+            "npm ci --no-audit --no-fund && cargo fetch --locked && cargo xtask check",
         ]
         .map(String::from),
     );
@@ -319,6 +319,16 @@ mod tests {
         let channel = toolchain_channel(&toml).unwrap();
         assert_eq!(channel.split('.').count(), 3, "{channel}");
         assert!(channel.split('.').all(|p| p.parse::<u32>().is_ok()));
+    }
+
+    // The reader's tree test runs `cargo metadata --offline`, which needs every target's crates.
+    #[test]
+    fn linux_gate_fetches_every_target_first() {
+        let joined = linux_run_args(Path::new("/repo"), None, None).join(" ");
+        assert!(
+            joined.contains("cargo fetch --locked && cargo xtask check"),
+            "{joined}"
+        );
     }
 
     #[test]
