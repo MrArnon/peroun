@@ -269,11 +269,18 @@ fn login(ctl: &Path) -> i32 {
             }
             "await" => await_file(ctl, rest),
             "escaper" => {
+                let ready = ctl.join("escaper.ready");
                 let child = Command::new("perl")
-                    .args(["-MPOSIX", "-e", "POSIX::setsid(); sleep 25"])
+                    .args(["-MPOSIX", "-e", "POSIX::setsid(); open(F, '>', $ARGV[0]); close(F); sleep 25"])
+                    .arg(&ready)
                     .stdin(Stdio::null())
                     .spawn();
                 if let Ok(child) = child {
+                    // Only once it has left the process group does it hold the output alone.
+                    let until = SystemTime::now() + Duration::from_secs(10);
+                    while !ready.exists() && SystemTime::now() < until {
+                        sleep(Duration::from_millis(5));
+                    }
                     fs::write(ctl.join("escaper.pid"), child.id().to_string()).unwrap();
                 }
             }

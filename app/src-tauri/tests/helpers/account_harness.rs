@@ -154,8 +154,13 @@ pub struct RunRecord {
 }
 
 impl RunRecord {
+    // A help run is only what names `--help` asks for, so `auth login` counts the logins alone.
     pub fn is(&self, words: &[&str]) -> bool {
-        self.args.len() >= words.len() && self.args.iter().zip(words).all(|(a, w)| a == w)
+        let help = |args: &[&str]| args.contains(&"--help");
+        let args: Vec<&str> = self.args.iter().map(String::as_str).collect();
+        help(&args) == help(words)
+            && args.len() >= words.len()
+            && args.iter().zip(words).all(|(a, w)| a == w)
     }
 }
 
