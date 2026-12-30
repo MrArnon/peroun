@@ -456,16 +456,10 @@ mod tests {
         }
     }
 
-    fn wait_text(state: &AppState, id: &str, out: &Mutex<Vec<u8>>, needle: &str) {
+    fn wait_text(out: &Mutex<Vec<u8>>, needle: &str) {
         let deadline = Instant::now() + Duration::from_secs(10);
-        let mut answered = 0;
         loop {
             let text = String::from_utf8_lossy(&out.lock().unwrap()).into_owned();
-            // ConPTY waits for an answer to its cursor query before it shows output.
-            while answered < text.matches("\x1b[6n").count() {
-                let _ = pty_write(state, id, &STANDARD.encode("\x1b[1;1R"));
-                answered += 1;
-            }
             if text.contains(needle) {
                 return;
             }
@@ -491,9 +485,9 @@ mod tests {
             .open_session(MAIN, fake_terminal(), emit, Runs::Agent)
             .unwrap();
         pty_resize(&state, &id, 100, 30).unwrap();
-        wait_text(&state, &id, &out, "ready");
+        wait_text(&out, "ready");
         pty_write(&state, &id, &STANDARD.encode("via-state\r")).unwrap();
-        wait_text(&state, &id, &out, "VIA-STATE");
+        wait_text(&out, "VIA-STATE");
 
         let listed = pty_list(&state);
         assert_eq!(listed.len(), 1);
