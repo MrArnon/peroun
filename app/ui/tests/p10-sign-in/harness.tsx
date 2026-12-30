@@ -192,7 +192,7 @@ export async function renderAgents(open: Mock = vi.fn(), rows: AgentInfo[] = [RO
   const AgentSettings = (await import("../../src/agents/AgentSettings")).default;
   const { TerminalOpener } = await import("../../src/workspace/terminalOpener");
   const result = render(
-    <TerminalOpener.Provider value={{ open }}>
+    <TerminalOpener.Provider value={{ open, focus() {} }}>
       <AgentSettings />
     </TerminalOpener.Provider>,
   );

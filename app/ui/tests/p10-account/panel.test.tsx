@@ -22,7 +22,7 @@ vi.mock("../../src/profiles/accountApi", async () => (await import("./helpers"))
 
 const AccountSignIn = (await import("../../src/profiles/AccountSignIn")).default;
 
-const opener = { open: vi.fn() };
+const opener = { open: vi.fn(), focus: vi.fn() };
 const WAITING = "Waiting for you to finish in the browser…";
 
 const row = (connection = "inherit") =>
@@ -133,7 +133,7 @@ test("the_address_shows_with_copy_and_open_again", async () => {
     fireEvent.click(again);
   });
   expect(screen.getByRole("dialog")).toBeInTheDocument();
-  expect(account.accountSignInCancel).not.toHaveBeenCalled();
+  await waitFor(() => expect(account.accountSignInCancel).toHaveBeenCalledWith(LOGIN_ID));
 });
 
 test("done_closes_and_refreshes", async () => {

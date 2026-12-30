@@ -5,20 +5,28 @@ import type {
   AccountChoice,
   AccountSignInEvent,
   AccountStatus,
+  SignInTabState,
   TerminalOpened,
 } from "../agent-types";
 
-export const accountAuthStatus = (connection: string) =>
-  invoke<AccountStatus>("account_auth_status", { connection });
+// `during`: a sign-in waits, so the status always runs.
+export const accountAuthStatus = (connection: string, during?: boolean) =>
+  invoke<AccountStatus>(
+    "account_auth_status",
+    during === undefined ? { connection } : { connection, during },
+  );
 export const accountSignInChoices = (connection: string) =>
   invoke<AccountChoice[]>("account_sign_in_choices", { connection });
 export const accountSignIn = (connection: string, choiceId: string) =>
   invoke<{ loginId: string }>("account_sign_in", { connection, choiceId });
 export const accountSignInCancel = (loginId: string) =>
   invoke<void>("account_sign_in_cancel", { loginId });
-// Opens the address of a sign-in in progress again in the default browser.
-export const accountSignInOpen = (loginId: string) =>
-  invoke<void>("account_sign_in_open", { loginId });
+export const accountSignInCode = (loginId: string, code: string) =>
+  invoke<void>("account_sign_in_code", { loginId, code });
+export const accountSignInTabCode = (ptyId: string, code: string) =>
+  invoke<void>("account_sign_in_tab_code", { ptyId, code });
+export const accountSignInTabState = (ptyId: string) =>
+  invoke<SignInTabState>("account_sign_in_tab_state", { ptyId });
 export const accountSignInTerminal = (connection: string, choiceId: string | null) =>
   invoke<TerminalOpened>("account_sign_in_terminal", { connection, choiceId });
 export const accountSignOut = (connection: string) =>

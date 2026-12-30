@@ -33,7 +33,7 @@ test("one_terminal_sign_in_at_a_time", async () => {
   const onRetry = vi.fn();
   const open = vi.fn();
   render(
-    <TerminalOpener.Provider value={{ open }}>
+    <TerminalOpener.Provider value={{ open, focus() {} }}>
       <SignInCard
         methods={[TERMINAL]}
         onSignIn={() => {}}

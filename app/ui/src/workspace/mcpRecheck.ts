@@ -7,6 +7,8 @@ import { dropSession, type Entry, entries, problems, request, setFromStatus } fr
 export const MCP_RECHECK_MS = 30_000;
 export const MCP_READY_RECHECK_MS = 3_000;
 export const MCP_RECHECK_SESSIONS = 8;
+// A needs-sign-in server is also reconnected on focus and by the periodic ask.
+export const AUTO_AUTH_RECONNECT = true;
 
 type Handle = { recheckAll(): void; stop(): void };
 

@@ -354,6 +354,9 @@ export function Workspace() {
     open(ptyId: string, title: string) {
       dispatch({ type: "addTerminal", ptyId, sessionId: "", title });
     },
+    focus(ptyId: string) {
+      dispatch({ type: "activate", tabId: `pty:${ptyId}` });
+    },
   }).current;
   const openCommandTerminal = opener.open;
 

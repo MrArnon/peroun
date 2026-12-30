@@ -10,7 +10,7 @@ vi.mock("../../src/profiles/accountApi", async () => (await import("./helpers"))
 
 const AccountSignIn = (await import("../../src/profiles/AccountSignIn")).default;
 
-const opener = { open: vi.fn() };
+const opener = { open: vi.fn(), focus: vi.fn() };
 const signInButton = () => screen.queryByRole("button", { name: /^Sign in/ });
 
 const mount = (connection: string, place: "row" | "card") =>

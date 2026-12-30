@@ -9,7 +9,7 @@ vi.mock("../../src/profiles/accountApi", async () => (await import("./helpers"))
 
 const AccountSignIn = (await import("../../src/profiles/AccountSignIn")).default;
 
-const opener = { open: vi.fn() };
+const opener = { open: vi.fn(), focus: vi.fn() };
 
 const row = (connection = "inherit") =>
   render(

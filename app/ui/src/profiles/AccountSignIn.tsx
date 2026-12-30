@@ -11,7 +11,6 @@ import {
   accountSignIn,
   accountSignInCancel,
   accountSignInChoices,
-  accountSignInOpen,
   accountSignInTerminal,
   accountSignOut,
   onAccountSignIn,
@@ -87,8 +86,8 @@ function Flow({
 }) {
   const opener = useContext(TerminalOpener);
   const [phase, setPhase] = useState<Phase>({ at: "choices", list: null });
-  const [openNote, setOpenNote] = useState<string | null>(null);
   const login = useRef<string | null>(null);
+  const chosen = useRef("");
   // Events that arrive before the run's id are held until it comes.
   const early = useRef<AccountSignInEvent[] | null>(null);
   const alive = useRef(true);
@@ -147,6 +146,7 @@ function Flow({
   }, [loading, connection, opener]);
 
   const choose = (choiceId: string) => {
+    chosen.current = choiceId;
     early.current = [];
     setPhase({ at: "waiting", url: null });
     accountSignIn(connection, choiceId).then(
@@ -164,13 +164,15 @@ function Flow({
     );
   };
 
+  // A new run with the same choice; the old one's events are no longer followed.
   const openAgain = () => {
     const running = login.current;
-    setOpenNote(null);
     if (!running) return;
-    Promise.resolve()
-      .then(() => accountSignInOpen(running))
-      .catch((e) => alive.current && setOpenNote(text(e)));
+    login.current = null;
+    void Promise.resolve()
+      .then(() => accountSignInCancel(running))
+      .catch(() => {})
+      .then(() => alive.current && choose(chosen.current));
   };
 
   const url = phase.at === "waiting" ? phase.url : null;
@@ -200,11 +202,6 @@ function Flow({
           <button type="button" onClick={openAgain}>
             Open again
           </button>
-          {openNote && (
-            <span role="status" className="account-note">
-              {openNote}
-            </span>
-          )}
         </p>
       )}
       {phase.at === "failed" && (

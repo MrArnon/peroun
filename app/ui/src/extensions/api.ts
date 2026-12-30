@@ -143,7 +143,7 @@ export type McpAddRequest = {
   folder: string | null;
   server: McpAddServer;
 };
-export type LoginOpened = { ptyId: string; hint: string | null };
+export type LoginOpened = { ptyId: string; hint: string | null; via?: "login" | "agent" };
 
 export type HealthCommand = { program: string; args: string[] };
 export type HealthSettings = {
@@ -190,8 +190,13 @@ export const extMcpRemove = (
 ) => invoke<string>("ext_mcp_remove", { name, scope, folder, inKeychain });
 export const extSessionsInFolder = (folder: string) =>
   invoke<string[]>("ext_sessions_in_folder", { folder });
-export const extMcpLogin = (name: string, folder: string | null, cols: number, rows: number) =>
-  invoke<LoginOpened>("ext_mcp_login", { name, folder, cols, rows });
+export const extMcpLogin = (
+  name: string,
+  folder: string | null,
+  cols: number,
+  rows: number,
+  agent?: boolean,
+) => invoke<LoginOpened>("ext_mcp_login", { name, folder, cols, rows, agent });
 export const extHealthSettings = () => invoke<HealthSettings>("ext_health_settings");
 export const extHealthSetInterval = (minutes: number) =>
   invoke<void>("ext_health_set_interval", { minutes });

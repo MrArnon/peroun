@@ -27,7 +27,7 @@ vi.mock("../../src/profiles/accountApi", async () =>
 const AccountSignIn = (await import("../../src/profiles/AccountSignIn")).default;
 
 const SENTENCE = "Peroun did not recognise this sign-in; finish it here";
-const opener = { open: vi.fn() };
+const opener = { open: vi.fn(), focus: vi.fn() };
 const onSignedIn = vi.fn();
 let exit: ((p: PtyExit) => void) | null = null;
 let notices: NoticeAsk[] = [];

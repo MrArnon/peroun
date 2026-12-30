@@ -105,7 +105,7 @@ test("texts_name_no_brand", async () => {
   ).default;
   const cardOpen = vi.fn();
   render(
-    <TerminalOpener.Provider value={{ open: cardOpen }}>
+    <TerminalOpener.Provider value={{ open: cardOpen, focus() {} }}>
       <Card
         methods={methods}
         onSignIn={() => new Promise(() => {})}

@@ -143,20 +143,34 @@ export type AuthStatus = {
     | "notChecked";
   account: string | null;
 };
-export type TerminalOpened = { ptyId: string; title: string };
+// `login`: the tab runs a login command, not the agent itself.
+export type TerminalOpened = { ptyId: string; title: string; login?: boolean };
 export type AccountStatus = {
   state: "signedIn" | "signedOut" | "unknown" | "notChecked";
   kind: "subscription" | "organization" | "console" | "key" | null;
   routed: string | null;
 };
 export type AccountChoice = { id: string; label: string };
+export type SignInPhase = "url" | "done" | "failed" | "fallback" | "codeRefused";
 export type AccountSignInEvent = {
   loginId: string;
-  phase: "url" | "done" | "failed" | "fallback";
+  // `url` is the address the agent printed: the page that shows a code.
+  phase: SignInPhase;
   url?: string;
   message?: string;
   ptyId?: string;
+  // On the `url` event: the agent said it could not open the browser.
+  noBrowser?: boolean;
 };
+export type SignInTabState = {
+  address: string | null;
+  atPrompt: boolean;
+  refused: boolean;
+  ended: boolean;
+  code: number | null;
+};
+// The plain login's choice when the login's help lists no option.
+export const PLAIN_CHOICE = "plain";
 
 export type PlanLimit = {
   window: "fiveHour" | "sevenDay" | "sevenDayModel" | "overage" | "other";

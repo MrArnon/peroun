@@ -50,7 +50,7 @@ vi.mock("../../src/profiles/accountApi", async () => (await import("./helpers"))
 const api = await import("../../src/api");
 const AccountSignIn = (await import("../../src/profiles/AccountSignIn")).default;
 
-const opener = { open: vi.fn() };
+const opener = { open: vi.fn(), focus: vi.fn() };
 const WAITING = "Waiting for you to finish in the browser…";
 const RESTART = /^agent(Start|Authenticate|Restart|Resume|Prompt|Retry)/;
 

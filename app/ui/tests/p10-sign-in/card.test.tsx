@@ -60,7 +60,7 @@ async function renderCard(
         }
       ).default;
   render(
-    <TerminalOpener.Provider value={{ open }}>
+    <TerminalOpener.Provider value={{ open, focus() {} }}>
       <Card
         methods={methods}
         onSignIn={onSignIn}

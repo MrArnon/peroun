@@ -4,6 +4,8 @@ export type MenuChoice = {
   label: ReactNode;
   key: string;
   checked?: boolean;
+  // With `checked`: a checklist item for "checkbox", one of a set otherwise.
+  kind?: "radio" | "checkbox";
   run: () => void;
   // Shown at the item's end, such as its key.
   hint?: string;
@@ -42,7 +44,7 @@ export function ContextMenu({ label, at, choices, onClose }: Props) {
       role="menu"
       aria-label={label}
       className="explorer-menu"
-      style={{ left: Math.max(0, at.x), top: Math.max(0, at.y) }}
+      style={{ left: Math.max(0, at?.x ?? 0), top: Math.max(0, at?.y ?? 0) }}
       onKeyDown={(e) => {
         const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
         if (e.key === "Tab") return onClose(false);
@@ -65,30 +67,30 @@ export function ContextMenu({ label, at, choices, onClose }: Props) {
             {c.hint && <span className="explorer-menu-hint">{c.hint}</span>}
           </>
         );
-        const off = c.disabled ? true : undefined;
-        return c.checked === undefined ? (
+        const item = {
+          "aria-disabled": c.disabled ? true : undefined,
+          "aria-description": c.disabled,
+          tabIndex: -1,
+          onClick: pick,
+        };
+        if (c.checked === undefined)
+          return (
+            <button key={c.key} type="button" role="menuitem" {...item}>
+              {inside}
+            </button>
+          );
+        return c.kind === "checkbox" ? (
           <button
             key={c.key}
             type="button"
-            role="menuitem"
-            aria-disabled={off}
-            aria-description={c.disabled}
-            tabIndex={-1}
-            onClick={pick}
+            role="menuitemcheckbox"
+            aria-checked={c.checked}
+            {...item}
           >
             {inside}
           </button>
         ) : (
-          <button
-            key={c.key}
-            type="button"
-            role="menuitemradio"
-            aria-checked={c.checked}
-            aria-disabled={off}
-            aria-description={c.disabled}
-            tabIndex={-1}
-            onClick={pick}
-          >
+          <button key={c.key} type="button" role="menuitemradio" aria-checked={c.checked} {...item}>
             {inside}
           </button>
         );
