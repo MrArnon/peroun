@@ -1,7 +1,10 @@
 //! End-to-end probe against the installed agent. Every test is ignored: it starts the real
-//! sidecar and the user's own `claude`, with the user's settings, and spends a few model tokens.
-//! Run with `cargo nextest run -p peroun --run-ignored only --test e2e_agent` after building the
-//! sidecar and `peroun-secrets`. The `gateway_*` tests, `no_model_request_before_first_prompt` and
+//! sidecar and the installed `claude` under a temporary home and agent config folder, never the
+//! user's own, so no run reaches the user's history or keychain. Before each run the agent must
+//! report the made-up key from that temporary folder. Tests that need a real model read their key
+//! from `PEROUN_E2E_API_KEY` and are skipped, with a line, without it. Run with
+//! `cargo nextest run -p peroun --run-ignored only --test e2e_agent` after building the sidecar
+//! and `peroun-secrets`. The `gateway_*` tests, `no_model_request_before_first_prompt` and
 //! `values_known_before_first_prompt` reach only a local fake gateway that answers 401, so they
 //! spend no tokens; select them with `-E 'test(/^gateway_/) |
 //! test(=no_model_request_before_first_prompt) | test(=values_known_before_first_prompt)'`.
@@ -24,12 +27,19 @@ use peroun_secrets::MemoryStore;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+// The crate is not a dependency of this package, so its helper is compiled in from source.
+#[allow(dead_code)]
+#[path = "../../../crates/peroun-test-tools/src/agent_env.rs"]
+mod agent_env;
+use agent_env::{AGENT_KEY_VAR, isolated_agent_env};
+
 const CHECK_BUDGET: Duration = Duration::from_secs(60);
 const PROBE_HOOK_TAG: &str = "peroun probe hook";
 const NOTE_FILE: &str = "probe-note.txt";
 const DUMMY_KEY: &str = "sk-peroun-probe-not-real";
 const GATEWAY_PROFILE: &str = "probe-gateway";
 const FOREIGN_CREDENTIAL: &str = "a credential other than the profile's key reached the gateway";
+const REAL_KEY_VAR: &str = "PEROUN_E2E_API_KEY";
 
 type Events = Arc<Mutex<Vec<(String, Value)>>>;
 
@@ -40,6 +50,7 @@ struct Probe {
     // Every emitted event with its sequence number, as a reattaching window would compare.
     seqs: Arc<Mutex<Vec<(String, u64, Value)>>>,
     keys: Vec<String>,
+    _home: TempDir,
 }
 
 fn sidecar_script() -> PathBuf {
@@ -52,20 +63,52 @@ fn sidecar_script() -> PathBuf {
 }
 
 fn probe(extra_env: Vec<(String, String)>) -> Probe {
-    let env = peroun_paths::with_login_path(Env::current(), Duration::from_secs(5));
-    let node = peroun_paths::find_node(&env).expect("Node.js not found on the login PATH");
-    let claude = peroun_paths::find_claude(&env).expect("claude not found on the login PATH");
+    probe_with(extra_env, None)
+}
+
+/// A probe for a test that needs a real model, or `None`, with a line, when no key is set.
+fn real_probe() -> Option<Probe> {
+    match std::env::var(REAL_KEY_VAR) {
+        Ok(key) if !key.trim().is_empty() => Some(probe_with(vec![], Some(key))),
+        _ => {
+            eprintln!("skipped: set {REAL_KEY_VAR} to a key for a real model to run this test");
+            None
+        }
+    }
+}
+
+fn probe_with(extra_env: Vec<(String, String)>, real_key: Option<String>) -> Probe {
+    let home = tempfile::Builder::new()
+        .prefix("peroun-e2e-home-")
+        .tempdir()
+        .unwrap();
+    let root = fs::canonicalize(home.path()).unwrap();
+    let isolated: Vec<(String, String)> = isolated_agent_env(&root)
+        .into_iter()
+        .map(|(k, v)| (k, v.to_string_lossy().into_owned()))
+        .collect();
+    let login = peroun_paths::with_login_path(Env::current(), Duration::from_secs(5));
+    let node = peroun_paths::find_node(&login).expect("Node.js not found on the login PATH");
+    let claude = peroun_paths::find_claude(&login).expect("claude not found on the login PATH");
     let script = sidecar_script();
     assert!(
         script.is_file(),
         "build the sidecar first: npm run --workspace sidecar build"
     );
-    let path = std::env::join_paths(&env.path).expect("PATH entries cannot be joined");
-    let mut spec_env = vec![("PATH".to_string(), path.to_string_lossy().into_owned())];
+    let path = std::env::join_paths(&login.path).expect("PATH entries cannot be joined");
+    let path = path.to_string_lossy().into_owned();
+    check_isolation(&claude, &path, &isolated);
+    let mut spec_env = vec![("PATH".to_string(), path)];
+    spec_env.extend(isolated.iter().cloned());
+    if let Some(key) = real_key {
+        spec_env.retain(|(k, _)| k != AGENT_KEY_VAR);
+        spec_env.push((AGENT_KEY_VAR.to_string(), key));
+    }
     spec_env.extend(extra_env);
+    let agent_env = isolated_host_env(&login, &spec_env);
     let spec = SidecarSpec {
         node: Some(node),
-        searched: env.path.clone(),
+        searched: login.path.clone(),
         script,
         env: spec_env,
     };
@@ -88,13 +131,15 @@ fn probe(extra_env: Vec<(String, String)>) -> Probe {
             sink.lock().unwrap().push((key, payload["event"].clone()));
         }
     })
-    .with_request_timeout(Duration::from_secs(45));
+    .with_request_timeout(Duration::from_secs(45))
+    .with_env(agent_env);
     Probe {
         host,
         claude,
         events,
         seqs,
         keys: Vec::new(),
+        _home: home,
     }
 }
 
@@ -105,6 +150,63 @@ impl Drop for Probe {
         }
         self.host.shutdown();
     }
+}
+
+fn var<'a>(vars: &'a [(String, String)], name: &str) -> &'a str {
+    vars.iter()
+        .rev()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.as_str())
+        .unwrap_or_else(|| panic!("{name} is not set"))
+}
+
+/// The host's own view of the agent's environment: the login shell's, under the temporary home.
+fn isolated_host_env(login: &Env, vars: &[(String, String)]) -> Env {
+    let mut env = login.clone();
+    env.home = PathBuf::from(var(vars, "HOME"));
+    env.vars.extend(vars.iter().cloned());
+    env
+}
+
+fn status_of(
+    claude: &Path,
+    path: &str,
+    isolated: &[(String, String)],
+    args: &[&str],
+) -> Option<Value> {
+    let out = Command::new(claude)
+        .args(args)
+        .env("PATH", path)
+        .envs(isolated.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .output()
+        .expect("could not ask the agent for its sign-in state");
+    let text = String::from_utf8_lossy(&out.stdout);
+    let (start, end) = (text.find('{')?, text.rfind('}')?);
+    serde_json::from_str(text.get(start..=end)?).ok()
+}
+
+/// Panics unless the agent, given only the made-up key, reports it from the temporary folder.
+fn check_isolation(claude: &Path, path: &str, isolated: &[(String, String)]) {
+    let status = status_of(claude, path, isolated, &["auth", "status"])
+        .or_else(|| status_of(claude, path, isolated, &["auth", "status", "--json"]))
+        .expect("the agent did not report its sign-in state");
+    for (field, want) in [
+        ("loggedIn", json!(true)),
+        ("authMethod", json!("api_key")),
+        ("apiKeySource", json!(AGENT_KEY_VAR)),
+    ] {
+        assert_eq!(
+            status[field], want,
+            "refusing to run: the agent's {field} is not the made-up key's: {status}"
+        );
+    }
+    let canon = |p: &str| fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p));
+    let reported = status["configDirectory"].as_str().unwrap_or_default();
+    assert_eq!(
+        canon(reported),
+        canon(var(isolated, "CLAUDE_CONFIG_DIR")),
+        "refusing to run: the agent's configDirectory is not the temporary folder"
+    );
 }
 
 fn scratch() -> (TempDir, PathBuf) {
@@ -379,7 +481,9 @@ fn write_note(
 #[ignore = "drives the installed agent"]
 fn start_prompt_and_close() {
     let (_tmp, dir) = scratch();
-    let mut p = probe(vec![]);
+    let Some(mut p) = real_probe() else {
+        return;
+    };
     let t0 = Instant::now();
     let deadline = t0 + CHECK_BUDGET;
     let key = p.start(&dir, "default", None, haiku(json!({})), None);
@@ -468,7 +572,9 @@ fn start_prompt_and_close() {
 #[ignore = "drives the installed agent"]
 fn write_asks_permission_then_writes() {
     let (_tmp, dir) = scratch();
-    let mut p = probe(vec![]);
+    let Some(mut p) = real_probe() else {
+        return;
+    };
     let deadline = Instant::now() + CHECK_BUDGET;
     let key = p.start(&dir, "default", None, haiku(json!({})), None);
     let mut cursor = 0;
@@ -497,7 +603,9 @@ fn write_asks_permission_then_writes() {
 fn ask_user_question_round_trip() {
     let check = "AskUserQuestion -> answer";
     let (_tmp, dir) = scratch();
-    let mut p = probe(vec![]);
+    let Some(mut p) = real_probe() else {
+        return;
+    };
     let deadline = Instant::now() + CHECK_BUDGET;
     let key = p.start(&dir, "default", None, haiku(json!({})), None);
     let mut cursor = 0;
@@ -546,7 +654,9 @@ fn ask_user_question_round_trip() {
 fn plan_mode_asks_for_approval() {
     let check = "plan mode -> planRequest -> approve";
     let (_tmp, dir) = scratch();
-    let mut p = probe(vec![]);
+    let Some(mut p) = real_probe() else {
+        return;
+    };
     let deadline = Instant::now() + CHECK_BUDGET;
     // Keeps the plan file in the scratch folder instead of the user's plans folder.
     let settings = haiku(json!({ "plansDirectory": ".claude/plans" }));
@@ -615,7 +725,9 @@ fn plan_mode_asks_for_approval() {
 fn interrupt_ends_a_running_sleep() {
     let check = "interrupt during sleep 30 -> turnEnd within 3 s";
     let (_tmp, dir) = scratch();
-    let mut p = probe(vec![]);
+    let Some(mut p) = real_probe() else {
+        return;
+    };
     let deadline = Instant::now() + CHECK_BUDGET;
     let key = p.start(&dir, "default", None, haiku(json!({})), None);
     let mut cursor = 0;
@@ -716,7 +828,9 @@ fn project_hook_blocks_the_prompt() {
         dir.join(".claude").join("settings.json"),
     )
     .unwrap();
-    let mut p = probe(vec![]);
+    let Some(mut p) = real_probe() else {
+        return;
+    };
     let deadline = Instant::now() + CHECK_BUDGET;
     let key = p.start(&dir, "default", None, haiku(json!({})), None);
     let mut cursor = 0;
@@ -755,7 +869,9 @@ fn project_hook_blocks_the_prompt() {
 fn resume_remembers_the_file() {
     let check = "resume by agentSessionId remembers the file";
     let (_tmp, dir) = scratch();
-    let mut p = probe(vec![]);
+    let Some(mut p) = real_probe() else {
+        return;
+    };
     let deadline = Instant::now() + CHECK_BUDGET;
     let first = p.start(&dir, "default", None, haiku(json!({})), None);
     let mut cursor = 0;
@@ -1614,7 +1730,9 @@ fn gateway_profile_non_model_traffic() {
 fn history_replays_after_reattach() {
     let check = "agent_history replays the events in order";
     let (_tmp, dir) = scratch();
-    let mut p = probe(vec![]);
+    let Some(mut p) = real_probe() else {
+        return;
+    };
     let deadline = Instant::now() + CHECK_BUDGET;
     let key = p.start(&dir, "default", None, haiku(json!({})), None);
     let mut cursor = 0;
@@ -2217,7 +2335,9 @@ fn values_known_before_first_prompt() {
 fn replies_stream_before_they_complete() {
     let check = "a reply streams text before its message completes";
     let (_tmp, dir) = scratch();
-    let mut p = probe(vec![]);
+    let Some(mut p) = real_probe() else {
+        return;
+    };
     let deadline = Instant::now() + CHECK_BUDGET;
     let key = p.start(&dir, "default", None, haiku(json!({})), None);
     let mut cursor = 0;

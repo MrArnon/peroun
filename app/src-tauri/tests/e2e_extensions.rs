@@ -35,6 +35,24 @@ const SEVERAL_SCOPES: &str =
     "This server is set up in more than one scope. Open its details to choose which to remove.";
 const NOT_INSTALLED: &str = "This plugin is not installed here";
 
+// The crate is not a dependency of this package, so its helper is compiled in from source.
+#[allow(dead_code)]
+#[path = "../../../crates/peroun-test-tools/src/agent_env.rs"]
+mod agent_env;
+
+/// The isolated home variables this test does not set itself, secure storage in its config
+/// folder; no made-up key, since the runs carry their own credentials.
+fn isolation_extras(root: &Path, config: &Path, own: &[(String, String)]) -> Vec<(String, String)> {
+    agent_env::isolated_agent_env(root)
+        .into_iter()
+        .filter(|(k, _)| k != agent_env::AGENT_KEY_VAR && !own.iter().any(|(o, _)| o == k))
+        .map(|(k, v)| match k.as_str() {
+            "CLAUDE_SECURESTORAGE_CONFIG_DIR" => (k, text(config)),
+            _ => (k, v.to_string_lossy().into_owned()),
+        })
+        .collect()
+}
+
 #[cfg(windows)]
 const HOME_VAR: &str = "USERPROFILE";
 #[cfg(not(windows))]
@@ -367,6 +385,8 @@ impl Ext {
             (HOME_VAR.into(), text(&home)),
             ("PEROUN_KEY_TEST_STORE".into(), text(&store_file)),
         ];
+        let extras = isolation_extras(&root, &config, &env);
+        env.extend(extras);
         for name in ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"] {
             env.push((name.into(), proxy_url.clone()));
         }

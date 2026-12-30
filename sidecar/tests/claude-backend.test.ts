@@ -1,7 +1,11 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AgentSession } from "../src/backend.js";
 import { createClaudeBackend } from "../src/claude/backend.js";
 import type { AgentEvent, StartParams } from "../src/protocol.js";
+import { isolatedAgentEnv } from "./helpers/isolated-env.js";
 
 type Dict = Record<string, unknown>;
 
@@ -98,10 +102,14 @@ const makeFake = (): Fake => {
   };
 };
 
+const agentRoot = mkdtempSync(join(tmpdir(), "peroun-backend-test-"));
+afterAll(() => rmSync(agentRoot, { recursive: true, force: true }));
+
 const baseParams: StartParams = {
   sessionKey: "k1",
   cwd: "/tmp/work",
   claudePath: "/opt/claude/bin/claude",
+  env: isolatedAgentEnv(agentRoot),
 };
 
 let events: AgentEvent[];
