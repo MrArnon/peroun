@@ -460,6 +460,22 @@ fn account_removed() -> impl Iterator<Item = &'static str> {
         ])
 }
 
+/// What a terminal tab of an account connection sets over Peroun's own environment, which the
+/// tab inherits: every removed name blanked, and the configuration and secure storage folders
+/// set to the account's own.
+pub(crate) fn tab_env(folder: &Path) -> Vec<(String, String)> {
+    let folder = folder.to_string_lossy().into_owned();
+    account_removed()
+        .map(|name| {
+            let value = match name {
+                "CLAUDE_CONFIG_DIR" | "CLAUDE_SECURESTORAGE_CONFIG_DIR" => folder.clone(),
+                _ => String::new(),
+            };
+            (name.to_string(), value)
+        })
+        .collect()
+}
+
 /// The environment a connection's account runs get: the owner's for "inherit", else the
 /// account's own folder with the isolation policy's names and the owner's folder removed.
 /// Session variables of a surrounding agent are removed either way.
@@ -990,18 +1006,9 @@ fn open_terminal(
         .ok_or_else(|| TEXT_STARTING.to_string())?;
     let mut env = run_env_with(&store, connection, &owner.env)?;
     if connection != INHERIT_ID {
-        // The tab inherits Peroun's own environment, so a removed name is overridden there.
         let folder = connection_key(&env);
-        for name in account_removed() {
-            if !env.iter().any(|(k, _)| same_name(k, name)) {
-                let value = if name == "CLAUDE_SECURESTORAGE_CONFIG_DIR" {
-                    folder.clone()
-                } else {
-                    String::new()
-                };
-                env.push((name.to_string(), value));
-            }
-        }
+        env.retain(|(k, _)| !account_removed().any(|r| same_name(k, r)));
+        env.extend(tab_env(Path::new(&folder)));
     }
     let state = app
         .try_state::<AppState>()
