@@ -93,7 +93,8 @@ The Global Constraints of Plans 1 to 10 hold unchanged, plus:
    `a_code_is_checked_first`, `a_code_is_never_logged_or_sent_as_an_event`,
    `tab_codes_only_reach_live_sign_in_tabs`, `a_tab_code_is_refused_before_its_prompt`,
    `a_tab_code_is_refused_at_an_unknown_question`, `a_login_false_tab_takes_no_code`,
-   `a_code_before_the_prompt_is_refused`, `a_code_bound_to_another_state_is_refused`; P11-T04
+   `a_code_before_the_prompt_is_refused`, `a_code_bound_to_another_state_is_refused`,
+   `a_code_without_a_seen_address_is_refused`; P11-T04
    `the_code_is_never_stored`, `the_field_keeps_nothing`).
 4. "Open again" never opens the code page, and Peroun opens no address at all (P11-T02
    `new_commands_are_registered`, without `account_sign_in_open`; P11-T03
@@ -104,9 +105,11 @@ The Global Constraints of Plans 1 to 10 hold unchanged, plus:
 6. A new account connection runs nothing until "Sign in…" (P11-T03
    `a_fresh_account_connection_runs_nothing`; P11-T04 `saving_an_account_starts_no_sign_in`).
 7. An MCP server's sign-in is the agent's own, and the problem list follows a sign-in made anywhere
-   without a flood of reconnects (P11-T05 `the_login_route_when_the_agent_has_it`,
+   without opening pages or a flood of reconnects: automatic reconnects stay off until P11-S1 E8
+   shows a reconnect opens no browser (P11-T05 `the_login_route_when_the_agent_has_it`,
    `no_mcp_login_opens_the_agent`; P11-T06 `a_finished_login_reconnects_everywhere`,
-   `the_rows_clear_after_a_sign_in_elsewhere`, `reconnects_are_capped_per_server_and_session`).
+   `automatic_reconnects_are_off_by_default`, `the_rows_clear_after_a_sign_in_elsewhere`,
+   `reconnects_are_capped_per_server_and_session`).
 8. Hiding never deletes and always comes back in one step (P11-T07 `show_all_brings_the_group_back`,
    `settings_show_brings_it_back`); a hidden activity bar button never hides Settings or a problem
    (P11-T08 `settings_cannot_be_hidden`, `plugins_shows_while_it_has_a_problem`).
@@ -188,6 +191,9 @@ Cross-lane facts that hold without shared files:
   the card already passes.
 - Lane A opens every sign-in tab through `PtyHub::open_command_tapped` (P11-T02, A1), which hands
   the tab's output to lane A's bounded tail as well as to the page.
+- Where a rule waits on a P11-S1 measure (the code's binding, the no-browser sign, automatic MCP
+  reconnects), P11-T02 freezes the spec's safe default (fail closed, or the owner's own action),
+  and the probe's ruling replaces it only as the spec's A33, A35, A39 and A41 say.
 - `ActivityBar.tsx` (lane E) reads `mcpWatch.problems()` (frozen, unchanged) for the "shows while
   it has a problem" rule, and opens the checklist through the frozen `ContextMenu` with
   `kind: "checkbox"` (P11-T02 makes it real).
@@ -269,8 +275,14 @@ tap, `OpenTerminal.focus`, `ext_mcp_login`'s `agent` argument; `account_sign_in_
 `a_help_without_options_offers_the_plain_login`, `a_help_time_out_is_asked_again`,
 `the_help_limit_holds_at_n_and_n_plus_one`, `the_help_runs_as_the_owner`,
 `the_status_runs_during_a_sign_in`, `a_sign_in_starts_only_when_signed_out`,
-`the_tab_state_names_the_printed_address`, `the_tab_state_reads_a_refused_code`, and the tests
-P11-S1's E3 ruling names for item 3's cause on both routes.
+`the_tab_state_names_the_printed_address`, `the_tab_state_reads_a_refused_code`,
+`the_tab_state_reads_the_end_and_forgets`, `an_unknown_pty_is_an_error`,
+`a_resize_does_not_rearm_the_prompt`, `the_tail_drops_the_code_line`,
+`a_code_without_a_seen_address_is_refused`, `a_code_for_another_page_is_named`,
+`the_progress_after_a_code_is_no_question`, `the_status_during_a_sign_in_always_runs`,
+`cancel_stops_a_status_in_flight`, `a_cancelled_run_still_ending_is_named`,
+`no_browser_rides_on_the_url_event`, `the_terminal_route_says_the_agent_did_not_answer`, and the
+tests P11-S1's E3 ruling names for item 3's cause on both routes.
 
 ### P11-T04: The sign-in in the page (lane B)
 
@@ -289,7 +301,9 @@ P11-S1's E3 ruling names for item 3's cause on both routes.
 `the_guide_names_the_printed_address`, `a_login_false_guide_has_no_field`,
 `the_field_keeps_nothing`,
 `a_slow_agent_offers_try_again`, `step_four_waits_for_an_address`,
-`show_the_terminal_focuses_the_tab`.
+`show_the_terminal_focuses_the_tab`, `a_second_window_follows_the_running_sign_in`,
+`a_foreign_code_offers_a_terminal`, `no_browser_opens_step_four`, `the_guide_asks_with_during`,
+`the_field_waits_for_the_outcome`, `paste_fills_only_without_a_binding`.
 
 ### P11-T05: An MCP server's sign-in in the core (lane C, first)
 
@@ -306,9 +320,10 @@ P11-S1's E3 ruling names for item 3's cause on both routes.
 `focus_reconnects_needs_sign_in_problems`, `check_now_reconnects_them`,
 `reconnects_are_capped_per_server_and_session`, `failed_problems_are_not_reconnected_on_their_own`,
 `not_checked_yet_hides_under_problems`, `the_rows_clear_after_a_sign_in_elsewhere`,
+`automatic_reconnects_are_off_by_default`, `the_list_says_press_check_now`, and with the switch on
 `the_tick_reconnects_at_most_every_two_minutes`, `the_periodic_ask_reconnects_nothing_sooner`,
-`sign_in_through_the_agent_forces_its_route`, `a_browser_opening_reconnect_waits_for_check_now`
-(if P11-S1 E8 rules it).
+`the_tick_stops_after_five_tries`, `only_the_focused_window_ticks`, `one_spacing_across_causes`;
+`sign_in_through_the_agent_forces_its_route`.
 
 ### P11-T07: Other folders back in one step, and a calm first start (lane D)
 

@@ -30,14 +30,16 @@ only (spec, R1).
 ## Behaviour
 
 The spec's Amendments from the design review (A1 to A3, A7 to A9, A12, A13, A15 to A18, A20,
-A27, A28, A32) are part of this file.
+A27, A28, A32 to A38, A40 to A42, A45, A46, A49, A50) are part of this file.
 
 - **The route by the help** (`offers_with`): `<agent> auth --help` and `<agent> auth login --help`,
   each within `ACCOUNT_HELP_MS` with output capped at `ACCOUNT_OUTPUT_MAX`, matched by P11-S1's
-  words, run once per program with the owner's environment ("Use my settings"), never with a
-  connection's folder. Only a help run that exited and was read is cached (per program path and
+  words, run once per program as the owner: `offers_with` removes `CLAUDE_CONFIG_DIR` and
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR` from `deps.env` before its runs, whatever deps it gets. Only a
+  help run that exited and was read is cached (per program path and
   modification time, for the app's life); a time-out or a failed start answers `Err`, is not
-  cached, and the commands answer "The agent did not answer; try again." `login` and `status`
+  cached, and the commands (`account_sign_in_terminal` included) answer "The agent did not
+  answer; try again." `login` and `status`
   listed: the hidden run; the choices are the listed options among the three 1.1.0 knows, in that
   order, or, with none listed, the one choice `{ id: PLAIN_CHOICE, label: "Sign in" }`, which runs
   `auth login` with no option. Otherwise `account_sign_in_choices` answers none and
@@ -48,9 +50,10 @@ A27, A28, A32) are part of this file.
 - **The status** (`status_with`): only when `status` is offered; `auth status` (with `--json` where
   the help lists it), 30 s, read as JSON by `loggedIn` and, for the kind, P11-S1's `authMethod` and
   `subscriptionType` values; anything else `unknown`.
-- **A fresh account connection runs nothing** (Goal 6): asked by the row, an account connection
-  whose folder is missing or empty answers `signedOut` with no program run. The poll, the run's end
-  and the guide's asks always run the status.
+- **A fresh account connection runs nothing** (Goal 6): `status_with` (the row's ask,
+  `account_auth_status` without `during`) answers `signedOut` with no program run for an account
+  connection whose folder is missing or empty. `status_during_with` (the poll, the run's end, and
+  `account_auth_status` with `during: true`, the guide's) always runs the status.
 - **The hidden run** (`sign_in_announced`): as 1.1.0 (1.1.0's refusal of a connection already
   signed in first; one run per connection; its own process group; the environment and folder
   rules; the output in memory, capped and dropped) without the silence fallback; in pipes or a pty
@@ -59,34 +62,48 @@ A27, A28, A32) are part of this file.
   once, `status_with` every `ACCOUNT_STATUS_POLL_MS` after the previous answer, on the deps'
   clock: the first `signedIn` gives the run `ACCOUNT_DONE_DRAIN_MS` to exit, then stops its group,
   and emits `done`; an exit 0 then `signedIn` is `done`; another exit is `failed` with the last
-  line; `ACCOUNT_SIGN_IN_MS` is `failed` "Signing in took too long". The printed address is emitted
-  once as `url` (the code page, as before). Peroun's opener is never called (`open_url` stays an
+  line; P11-S1 E3's ruled error lines after a hand-back are `failed` while the run still waits;
+  `ACCOUNT_SIGN_IN_MS` is `failed` "Signing in took too long". The printed address is emitted once
+  as `url` (the code page, as before), with `noBrowser: true` when a line beside it matches P11-S1
+  E1's ruled no-browser words (until the ruling names them, never sent). Peroun's opener is never
+  called (`open_url` stays an
   unused field).
-- **Cancel** stops the run's group and unregisters it before it answers, within
-  `ACCOUNT_CANCEL_MS` even while a status run hangs; `account_sign_in` for the same connection
-  waits up to `ACCOUNT_CANCEL_MS` for a cancelled run to end, so "Open again" (cancel, then sign in
-  with the same choice) always answers a new `loginId`.
+- **Cancel** (async, off the main thread) stops the run's group and any status run in flight, and
+  unregisters it before it answers, within `ACCOUNT_CANCEL_MS` even while a status run hangs;
+  `account_sign_in` for the same connection waits up to `ACCOUNT_CANCEL_MS` for a cancelled run to
+  end, so "Open again" (cancel, then sign in with the same choice) answers a new `loginId`, and
+  after that wait refuses with "The last sign-in is still ending; try again."
 - **The paste prompt waits and arms**: a settled unfinished line matching P11-S1's pattern keeps
   the run waiting and arms it for one code; any other settled unfinished line stops the run and
-  opens the terminal (`fallback`), as 1.1.0.
+  opens the terminal (`fallback`), as 1.1.0, except after a code was written and until the next
+  paste prompt, an exit or `signedIn`: then an unfinished line is the agent's progress, never a
+  question. A new appearance of the prompt is the prompt after a line end that follows the last
+  write; a repaint or a resize does not re-arm.
 - **A code** (`account_sign_in_code`): refused with "The sign-in is not waiting for a code." unless
   the run is armed; `check_code(code, state)` (trimmed; `ACCOUNT_CODE_MIN` to `ACCOUNT_CODE_MAX`
   characters, each printable ASCII `!` to `~`; where P11-S1 confirmed `<code>#<state>`, the part
-  after `#` equal to the printed address's `state`; else "This does not look like a sign-in
-  code"); then written once with its line end into that run's input, which disarms it. After a
+  after `#` equal to the printed address's `state`, and a run with no printed address read refuses
+  every code with "Peroun has not seen this sign-in's address; press Start again."; a code whose
+  state differs answers "This code belongs to another sign-in page."; any other failure "This does
+  not look like a sign-in code"; if P11-S1 rules no binding is possible, the shape check alone);
+  then written once with its line end into that run's input, which disarms it. After a
   code, P11-S1's signs of a refused code (a new paste prompt, or an exit other than 0) emit
   `codeRefused`; a new prompt arms the run again. An unknown or ended `loginId` is refused.
 - **The sign-in tabs** (`SignInTabs`, `terminal_spec_with`): every tab this module opens (from
   `account_sign_in_terminal` and from a fallback) is opened through `PtyHub::open_command_tapped`
   and recorded with its `login` flag; its tap keeps a tail of at most `ACCOUNT_OUTPUT_MAX` in
-  memory, from which `tab_state_with` reads the printed address (the line after the agent's "visit"
+  memory, read through 1.1.0's `Output` (`strip_escapes`, `\r`, `PROMPT_SETTLE`); the tap only
+  appends under a short lock and never blocks the pty's reader, and the line holding a code the
+  core wrote is dropped. From it and the hub's exit, `tab_state_with(hub, tabs, pty_id)` reads the
+  printed address (the line after the agent's "visit"
   line, checked as 1.1.0's `good_address`), whether the settled last line is the paste prompt
   (`atPrompt`), whether a code was refused (`refused`, by the same signs), and the end with its
-  code. A tab is forgotten when it ends.
+  code. An ended tab is kept until its state is read once after the end, or
+  `ACCOUNT_TAB_KEEP_MS`, then forgotten; an unknown pty answers the error "Not a sign-in tab".
 - **A tab code** (`account_sign_in_tab_code`, `tab_code_with`): written only into a recorded
   `login: true` tab whose process runs and which sits at its paste prompt, once per appearance of
-  the prompt, after `check_code` with that tab's printed state; any other pty or moment is refused
-  with "Paste it in the terminal".
+  the prompt, after `check_code` with that tab's printed state (no printed address read: refused);
+  any other pty or moment is refused with "Paste it in the terminal".
 - **Nothing of a code leaks**: no emitted event (any phase, `message` included), no error the code
   commands answer, and no kept line holds any part of it.
 - **Item 3's fix**: as P11-S1's E3 ruling names it for the hidden run and the sign-in tab, where it
@@ -140,8 +157,18 @@ helper's temporary home, a recording opener and an injected clock:
 - `a_tab_code_is_refused_before_its_prompt` (and a second code before the next prompt),
   `a_tab_code_is_refused_at_an_unknown_question` (a fallback tab whose fake asks something else),
   `a_login_false_tab_takes_no_code`; each answers "Paste it in the terminal".
-- `the_tab_state_names_the_printed_address` (and `null` for a bad address),
-  `the_tab_state_reads_a_refused_code`.
+- `the_tab_state_names_the_printed_address` (and `null` for a bad address, through escapes and
+  `\r` redraws), `the_tab_state_reads_a_refused_code` (a new prompt; an exit 1 read after the
+  end), `the_tab_state_reads_the_end_and_forgets` (kept until read once, or
+  `ACCOUNT_TAB_KEEP_MS`), `an_unknown_pty_is_an_error`, `a_resize_does_not_rearm_the_prompt`,
+  `the_tail_drops_the_code_line`.
+- `a_code_without_a_seen_address_is_refused` (a run and a tab),
+  `a_code_for_another_page_is_named`, `the_progress_after_a_code_is_no_question` (the fake prints
+  an unfinished progress line after the code).
+- `the_status_during_a_sign_in_always_runs` (`during: true` with an empty folder runs the fake),
+  `cancel_stops_a_status_in_flight`, `a_cancelled_run_still_ending_is_named`,
+  `no_browser_rides_on_the_url_event` (with the ruled words; never without them),
+  `the_terminal_route_says_the_agent_did_not_answer`.
 - `open_again_starts_a_new_run`: cancel then sign in answers a new id; the first run's group is
   stopped. `the_opener_is_never_called` (also when the fake says the browser could not open).
 - `a_fresh_account_connection_runs_nothing`: asked by the row, a missing and an empty folder

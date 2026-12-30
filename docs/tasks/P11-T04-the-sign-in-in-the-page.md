@@ -22,22 +22,26 @@ what happens next.
 - Create: `app/ui/src/profiles/SignInGuide.tsx` (replacing P11-T02's stub),
   `app/ui/src/profiles/signInGuide.css`
 - Tests: new `app/ui/tests/p11-sign-in/**`; 1.1.0's `app/ui/tests/{p10-account,p10-fx-ui}/**`
-  updated where they pin the plain fallback notice, "Copy" and "Open again" on the waiting line,
-  or the kinds' labels (each named in the report); deletes
+  updated where they pin the plain fallback notice, "Copy" on the waiting line or the kinds'
+  labels (each named in the report; `p10-account/ends.test.tsx`'s "Open again" case is P11-T02's,
+  spec A44); deletes
   `app/ui/tests/interfaces-11/lane-b.test.ts`
 - Changelog: `changelog.d/sign-in-guide.changed.md`
 
 ## Behaviour
 
 The spec's Amendments from the design review (A1, A3, A4, A8, A10, A15, A17, A19, A22, A23, A27,
-A28, A30) are part of this file.
+A28, A30, A33, A35, A37, A41, A47, A48, A51) are part of this file; the spec's Sections 1 to 4
+are the word-for-word source as they now read.
 
 - **The choices**: with exactly one choice (the plain login, `PLAIN_CHOICE`, or one listed option)
   the panel skips the choice step and starts it; an answer "The agent did not answer; try again."
   shows with "Try again" (asking the choices again), never a terminal.
 - **"Signing in…"**: a module-level record keeps, per connection, the sign-in in progress (a hidden
   run's `loginId` or a tab's `ptyId`); while it lasts every row and card of that connection reads
-  "Signing in…" with "Cancel" (a hidden run) or "Show the guide" (a tab).
+  "Signing in…" with "Cancel" (a hidden run) or "Show the guide" (a tab). The record is per window;
+  in another window "Sign in…" gets the running run's `loginId` from the core, follows it and
+  reads "Signing in…" too.
 
 - **The waiting panel** reads as the spec's Section 2 writes it, word for word: the status line,
   the line, "Open the page again" and "Cancel", and the disclosure "The page shows a code
@@ -54,11 +58,16 @@ A28, A30) are part of this file.
   not look like a sign-in code." and sends nothing; the core also binds it to the run's state), then
   calls
   `accountSignInCode(loginId, code)`, empties the field, shows "Checking the code…" and disables
-  the field and Paste until an answer; a refusal from the core shows its text. The field has
+  the field and Paste from the send until `codeRefused`, `done`, `failed` or a new prompt; a
+  refusal from the core shows its text ("The sign-in is not waiting for a code.", "Peroun has not
+  seen this sign-in's address; press Start again.", or "This code belongs to another sign-in
+  page." with "Finish in a terminal instead", which opens the sign-in tab with its guide). The field
+  has
   `autoComplete="off"`, `autoCorrect="off"`, `autoCapitalize="off"`, `spellCheck={false}` and no
   `name`. Step 4 shows the printed address (the event's `url`) in a code span with "Copy address",
-  and is left out until a `url` arrives; when the agent says it could not open the browser, the
-  code part opens at step 4.
+  and is left out until a `url` arrives; a `url` event with `noBrowser: true` opens the code part
+  at step 4 (without it the part stays folded). Paste sends at once while the binding is in force;
+  if P11-S1 rules no binding, Paste only fills the field and Enter sends it.
 - **Outcomes:** `done` closes the panel (or the card's inline flow), refreshes the row and calls
   `onSignedIn` (a waiting session starts and sends its kept message, as 1.1.0); `codeRefused`
   shows the spec's alert with "Start again" (the restart above) and "Cancel"; `failed` as 1.1.0.
@@ -71,7 +80,8 @@ A28, A30) are part of this file.
   field: steps 1, 2 and 4 and "Paste the code in the terminal and press Enter." With `login: true`
   the field types through `accountSignInTabCode(ptyId, code)`; the core's refusal ("Paste it in
   the terminal") shows in place. Every `ACCOUNT_STATUS_POLL_MS` while it shows, and when the tab's
-  pty ends, it asks `accountAuthStatus(connection)` and `accountSignInTabState(ptyId)`: the
+  pty ends, it asks `accountAuthStatus(connection, true)` and `accountSignInTabState(ptyId)`
+  (an error answer means nothing is known yet): the
   state's `address` fills step 1's code span with "Copy address" (left out while `null`);
   `refused` shows Section 2's refused-code alert with "Start again"; `signedIn` closes it,
   refreshes the row and calls `onSignedIn`; an end other than 0 while not signed in shows the
@@ -109,7 +119,11 @@ as the 1.1.0 account tests next to them do; elements by role and accessible name
   `an_agent_without_login_gets_the_slash_login_line`, `a_login_false_guide_has_no_field`,
   `the_guide_names_the_printed_address`, `the_guide_says_a_refused_code`,
   `show_the_terminal_focuses_the_tab`, `the_guide_comes_back_after_the_row_unmounts`.
-- `the_row_reads_signing_in` (a hidden run and a tab).
+- `the_row_reads_signing_in` (a hidden run and a tab),
+  `a_second_window_follows_the_running_sign_in` (the core answers the running id).
+- `a_foreign_code_offers_a_terminal`, `no_browser_opens_step_four`, `the_guide_asks_with_during`,
+  `the_field_waits_for_the_outcome`, `paste_fills_only_without_a_binding` (the no-binding
+  setting).
 - `kinds_name_the_default_agent`, `saving_an_account_starts_no_sign_in`.
 - `the_code_is_never_stored`: after a send, neither `localStorage`, `sessionStorage`, the field
   nor any rendered text holds the code.

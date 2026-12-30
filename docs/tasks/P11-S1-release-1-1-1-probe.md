@@ -21,8 +21,9 @@ own scratch folders, makes the synthetic fixtures the lanes share and applies it
 **Files:** `docs/spikes/s15-release-1-1-1-probe.md` (S15, the next free spike number);
 `fixtures/release-1-1-1/**`, each file described in `fixtures/release-1-1-1/README.md` with the
 script that made it: `account/help-<version>.txt` (`auth --help` and `auth login --help`),
-`account/login-pipes.txt` and `account/login-pty.txt` (the login's lines, in order, with their
-timing in milliseconds), `account/handback.json` (the fake hand-back's answer and what followed),
+`account/login-pipes.txt` (the login's lines, in order, with their timing in milliseconds) and
+`account/login-pty.txt` (the raw bytes, escapes included, with their timing),
+`account/handback.json` (the fake hand-back's answer and what followed),
 `account/code-refused.txt`, `account/status-*.json`, `mcp/help.txt`, `mcp/login-*.txt`; every
 address replaced by `https://example.invalid/…`, every state, code, port and path by obvious fakes
 (`FAKE_STATE_0000`, `FAKE_CODE_0000`, port `1`); scratch under `spike/p11/` (ignored) or
@@ -32,8 +33,9 @@ files they touch; the rows that need a real desktop in
 
 ## Rules
 
-The spec's Amendments from the design review (A5, A11, A13, A16, A17, A18, A26) are part of this
-file.
+The spec's Amendments from the design review (A5, A11, A13, A16, A17, A18, A26, A33, A35, A36,
+A39 to A41, A46, A49) are part of this file. Where a measure below decides a rule, the spec already
+holds the safe default P11-T02 freezes; the ruling replaces it only as the amendment says.
 
 1. P10-S1's Rules 1 to 4 hold unchanged: synthetic content only; measurements first; the owner's
    configuration never read or written (every process under `env -i` with `HOME`, `USERPROFILE`,
@@ -95,7 +97,8 @@ option its help lists) in pipes: record the lines in order with their timing, th
 `BROWSER` received, and how it differs from the printed address (`redirect_uri`, the port, the
 state, anything else). Record when the agent prints the address and when it calls `BROWSER`, what
 it does when `BROWSER` exits other than 0 or is unset (in the sandbox `open` is denied), and
-whether it ever prints the automatic address. Stop each run at its paste prompt.
+whether it ever prints the automatic address, and the exact words it prints when it could not open
+the browser (for the `noBrowser` sign, A35). Stop each run at its paste prompt.
 
 ### E2: the paste prompt in pipes and in a pty (items 1, 2)
 
@@ -123,7 +126,10 @@ Against R1's candidates, each with outbound connections denied, so no exchange s
 - **A pasted code.** Write `FAKE_CODE_0000#FAKE_STATE_0000` and a line end into the waiting
   prompt, in pipes and in a pty: what a refused code prints, whether the agent prompts again or
   exits, and with what code. Record the code's shape from the shipped code (its characters, its
-  length) for `ACCOUNT_CODE_MAX`.
+  length) for `ACCOUNT_CODE_MIN` and `ACCOUNT_CODE_MAX`; from E1 and the shipped code, whether
+  every page that can show a code carries the printed address's `state` (A41); what the agent
+  prints after a code while it exchanges it (progress lines without a line end, A36); and the
+  error lines it prints after a hand-back that fails (A49).
 - **The status beside a waiting login.** `auth status` every 5 s beside a waiting `auth login` in
   the same folder: its duration, whether it disturbs the login, and which files it touches (names
   and SHA-256 in the temporary folder), for the spec's poll (A13).
@@ -138,7 +144,9 @@ Against R1's candidates, each with outbound connections denied, so no exchange s
 (the hidden run and the core's sign-in tab) and the task that makes each (P11-T03 for the core,
 P11-T04 for the page, the orchestrator with P11-T02 for `pty.rs` or `crates/**`), the tests that
 show the cause on each route, the signs of a refused code, and the code's shape (whether it reads
-`<code>#<state>`, for the spec's A3). If no candidate reproduces, the ruling says so, and the
+`<code>#<state>`, for the spec's A3, and whether a page with another state can show one, A41),
+the post-code progress lines (A36) and the hand-back's error lines (A49). If no candidate
+reproduces, the ruling says so, and the
 status poll of the spec's Section 1 is the fix that ends a sign-in the agent finished without
 reporting it. The spec's A18 table says what each other result changes.
 
@@ -157,7 +165,8 @@ kind, for the kind the row shows.
 the choice options are listed; the words the spec's help check matches, so that all three versions
 pass it and a program without `auth` (a stand-in script printing another tool's help) does not.
 Also whether `/login` exists in the interactive agent of each version (its help or shipped code),
-for the terminal of the spec's Section 3.
+for the terminal of the spec's Section 3; and the cold (first run after the package lands) and warm
+durations of each help run, per version and system, for `ACCOUNT_HELP_MS` (A17, A46).
 
 ### E6: an account connection's status in an empty folder (item 6)
 
@@ -185,12 +194,16 @@ login against the two fakes on `127.0.0.1` (a fake sign-in: no real account, no 
 which stores the fake token in that temporary folder; then, in the first session, the status, and
 the status after `reconnectMcpServer`. Record whether the session sees the sign-in without a
 reconnect, with one, or not at all, and, with the `BROWSER` recorder and the launch services
-denied, whether a reconnect of a server that still needs sign-in calls `BROWSER` or `open`. If the
+denied, whether a reconnect of a server that still needs sign-in opens a browser: in the
+container every exec of `open`, `xdg-open` and `wslview` through recording shims on `PATH` beside
+the `BROWSER` recorder; on macOS, a reconnect under Rule 2's sandbox with its launch-services
+denials recorded; and the shipped code's opener path. Any sign of an opener counts as "opens a
+browser" (A39). If the
 fake flow does not complete in the time box, read the
-rule from the shipped code and say so in the ruling. **Ruling:** the triggers of the spec's
-A6 (focus, Check now, a sign-in tab's end, the slower periodic one), kept, or cut to Check now and
-a sign-in tab's end if a reconnect opens a browser; if a session never sees a sign-in made
-elsewhere, A18's line for that case.
+rule from the shipped code and say so in the ruling. **Ruling:** `AUTO_AUTH_RECONNECT` stays
+`false` (the default: Check now and a sign-in tab's end only) unless every sign above shows no
+opener, when it is set on with A43's spacing; if a session never sees a sign-in made elsewhere,
+A18's line for that case.
 
 ### E9: the clipboard and the real-desktop rows (item 2)
 
@@ -207,7 +220,9 @@ Each ruling goes in the spec's "Amendments from P11-S1" as S1, S2, … with what
 into the plan and the task files it touches, before P11-T02 starts. At least: the paste-prompt
 pattern (E2, E5), the help words (E5), the status fields and kinds (E4), item 3's cause and fix
 (E3), pipes or a pty for the hidden run (E2, E3), the code's shape (E3), the empty-folder rule
-(E6), the MCP sign-in route and names (E7), the reconnect trigger (E8), the budgets (M1, M2).
+(E6), the MCP sign-in route and names (E7), the reconnect trigger and `AUTO_AUTH_RECONNECT`
+(E8), the no-browser words (E1), which pages carry the printed state (E3), the post-code and
+hand-back lines (E3), the help's durations (E5), the budgets (M1, M2).
 
 ## Steps
 

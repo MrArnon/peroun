@@ -18,17 +18,25 @@ module or a real prop, so the lanes start at once and the blind test authors hav
 against. Behaviour does not change: every stub answers what 1.1.0 does, with one exception the
 design review asked for (spec A4): the command that opened the code page goes, and "Open again"
 becomes the restart Section 1 describes. It spends at most 100 B of the first chunk. The spec's
-Amendments from the design review (A1, A3, A4, A15, A17, A19 to A21, A29) are part of this file.
+Amendments from the design review (A1, A3, A4, A15, A17, A19 to A21, A29, A34, A35, A37, A39,
+A44, A50) are part of this file.
 
 ## Files
 
+- Modify: `app/ui/tests/p10-account/ends.test.tsx` (its "Open again" case expects the restart,
+  cancel then sign in with the same choice, and no longer mocks `accountSignInOpen`; named in the
+  report, spec A44)
 - Modify: `app/src-tauri/src/agents/account.rs` (the constants of the spec's Rust block;
   `Offers`, `offers_with`, `check_code`, `SignInTabs`, `terminal_spec_with`, `tab_code_with`,
   `tab_state_with` as stubs answering 1.1.0's route, refusing every code and knowing no tab; the
-  three new commands as stubs: the two code commands answer "Not available yet", the tab state
-  answers every field empty; `SignInPhase::CodeRefused`, never sent; `account_sign_in_open` and
+  three new commands as stubs, each answering the error "Not available yet";
+  `account_auth_status` takes `during: Option<bool>`, accepted and ignored; `status_during_with`
+  as a stub that calls `status_with`; `AccountSignInEvent.no_browser` (`bool`, skipped when
+  false, never set); `ACCOUNT_TAB_KEEP_MS`; `SignInPhase::CodeRefused`, never sent;
+  `account_sign_in_open` and
   `sign_in_address` deleted), `app/src-tauri/src/agents/signin.rs` (`TerminalOpened.login`,
-  `true`), `app/src-tauri/src/lib.rs` (the three commands registered, `account_sign_in_open`
+  `true`; `SignInTabState`, camelCase), `app/src-tauri/src/lib.rs` (the three commands registered,
+  `account_sign_in_open`
   unregistered, `LoginVia` re-exported), `app/src-tauri/src/pty.rs` (`PtyHub::open_command_tapped`:
   as `open_command`, and every output chunk, attached or not, also handed to `tap`),
   `app/src-tauri/src/extensions/mod.rs` (`LoginVia` re-exported),
@@ -36,7 +44,8 @@ Amendments from the design review (A1, A3, A4, A15, A17, A19 to A21, A29) are pa
   until lane C), `app/src-tauri/src/extensions/mcp.rs` (`LoginVia`, `LoginTerminal.via` and
   `LoginOpened.via`, always `Login`), `app/ui/src/agent-types.ts` (`SignInPhase`,
   `TerminalOpened.login?`), `app/ui/src/extensions/api.ts` (`LoginOpened.via?`),
-  `app/ui/src/profiles/accountApi.ts` (the three wrappers; `accountSignInOpen` removed),
+  `app/ui/src/profiles/accountApi.ts` (the three wrappers; `accountAuthStatus`'s `during?`;
+  `accountSignInOpen` removed),
   `app/ui/src/profiles/AccountSignIn.tsx` (its "Open again" calls cancel then sign in with the same
   choice, nothing else), `app/ui/src/extensions/api.ts` (`extMcpLogin`'s `agent?`),
   `app/ui/src/workspace/terminalOpener.ts` and `app/ui/src/workspace/Workspace.tsx` (`focus(ptyId)`:
@@ -60,9 +69,9 @@ Amendments from the design review (A1, A3, A4, A15, A17, A19 to A21, A29) are pa
 
 ## Behaviour
 
-- The two code commands are registered and answer `Err("Not available yet")`;
-  `account_sign_in_tab_state` answers `{ address: null, atPrompt: false, refused: false, ended:
-  false, code: null }`; `account_sign_in_open` is gone from the handler list and the code.
+- The two code commands and `account_sign_in_tab_state` are registered and answer
+  `Err("Not available yet")`; `account_auth_status` accepts `during` and answers as 1.1.0;
+  `account_sign_in_open` is gone from the handler list and the code.
 - `PtyHub::open_command_tapped` behaves as `open_command` for the page and hands the tap the same
   bytes in the same order; `open_command` is unchanged.
 - `OpenTerminal.focus(ptyId)` activates the tab already holding that pty (pane and tab), and does
@@ -90,6 +99,8 @@ export const accountSignInTabCode = (ptyId: string, code: string) =>
   invoke<void>("account_sign_in_tab_code", { ptyId, code });
 export const accountSignInTabState = (ptyId: string) =>
   invoke<SignInTabState>("account_sign_in_tab_state", { ptyId });
+export const accountAuthStatus = (connection: string, during?: boolean) =>
+  invoke<AccountStatus>("account_auth_status", { connection, during });
 export const extMcpLogin = (name: string, folder: string | null, cols: number, rows: number,
   agent?: boolean) => invoke<LoginOpened>("ext_mcp_login", { name, folder, cols, rows, agent });
 export type OpenTerminal = { open(ptyId: string, title: string): void; focus(ptyId: string): void };
@@ -114,7 +125,8 @@ export function setActivityHidden(views: readonly View[]): boolean;
 - `release_1_1_1_limits_match_the_spec` (Rust over the account constants; the UI's tests over
   `releaseLimits.ts`'s six rows).
 - `new_commands_are_registered` (the three commands in `lib.rs`'s handler list;
-  `account_sign_in_open` not in it),
+  `account_sign_in_open` not in it), `new_wrappers_invoke_their_commands` covering `during` and
+  `agent`,
   `new_wrappers_invoke_their_commands` (each with its arguments).
 - `checkbox_items_are_menuitemcheckbox`, `radio_items_stay_radio` (role, `aria-checked`, the
   pick closing the menu, a disabled item saying why).
