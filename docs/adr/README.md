@@ -24,4 +24,4 @@ supersedes an earlier one and both say so.
 | [0017](0017-windows-process-control.md) | Windows process control | Accepted |
 | [0018](0018-agent-configuration-writes.md) | Agent configuration writes | Accepted |
 | [0019](0019-git-steps.md) | Git steps | Accepted |
-| [0019](0019-file-operations-and-the-trash.md) | File operations and the Trash | Accepted |
+| [0020](0020-file-operations-and-the-trash.md) | File operations and the Trash | Accepted |

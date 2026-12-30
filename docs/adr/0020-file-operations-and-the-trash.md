@@ -1,4 +1,4 @@
-# 0019: File operations and the Trash
+# 0020: File operations and the Trash
 
 - Status: accepted
 - Date: 2026-12-30
