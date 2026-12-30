@@ -31,11 +31,19 @@ fn main() {
     };
     let run = record(&ctl, &args);
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    touch_config(&ctl);
     let code = match words.as_slice() {
         ["--version"] => {
-            println!("2.1.358 (fake)");
+            if ctl.join("version.hang").exists() {
+                sleep(WAIT_MAX);
+            }
+            let text = read(&ctl, "version.out").unwrap_or_else(|| "2.1.358 (fake)\n".into());
+            out(text.as_bytes());
             0
         }
+        ["auth", "--help"] => help(&ctl, "help.auth"),
+        ["auth", "login", "--help"] => help(&ctl, "help.login"),
+        [] => login(&ctl),
         ["auth", "status", ..] => status(&ctl),
         ["auth", "login", ..] => login(&ctl),
         ["auth", "logout", ..] => logout(&ctl),
@@ -117,6 +125,59 @@ fn safe_config_dir(ctl: &Path) -> Option<PathBuf> {
     }
 }
 
+// With `writes-config` in the control folder, a run leaves `.claude.json` in its folder, as the
+// agent's first run does.
+fn touch_config(ctl: &Path) {
+    if ctl.join("writes-config").exists() {
+        if let Some(dir) = safe_config_dir(ctl) {
+            let _ = fs::write(dir.join(".claude.json"), "{\"fake\":true}");
+        }
+    }
+}
+
+// Prints the help text the control folder holds; `help.sleep` delays it, `help.exit` sets the exit.
+fn help(ctl: &Path, name: &str) -> i32 {
+    if let Some(ms) = number(ctl, "help.sleep") {
+        sleep(Duration::from_millis(ms as u64).min(WAIT_MAX));
+    }
+    out(read(ctl, name).unwrap_or_default().as_bytes());
+    number(ctl, "help.exit").unwrap_or(0) as i32
+}
+
+fn await_file(ctl: &Path, name: &str) {
+    let until = SystemTime::now() + WAIT_MAX;
+    while !ctl.join(name).exists() && SystemTime::now() < until {
+        sleep(Duration::from_millis(20));
+    }
+}
+
+fn hex(text: &str) -> Vec<u8> {
+    (0..text.len() / 2)
+        .map(|i| u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).unwrap())
+        .collect()
+}
+
+// One line of input, its bytes appended to input.log as they came.
+fn read_line(ctl: &Path) -> Vec<u8> {
+    use std::io::Read;
+    let mut line = Vec::new();
+    let mut stdin = std::io::stdin().lock();
+    let mut byte = [0u8; 1];
+    while let Ok(1) = stdin.read(&mut byte) {
+        line.push(byte[0]);
+        if byte[0] == b'\n' {
+            break;
+        }
+    }
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(ctl.join("input.log"))
+        .unwrap();
+    file.write_all(&line).unwrap();
+    line
+}
+
 fn credentials(ctl: &Path) -> Option<PathBuf> {
     safe_config_dir(ctl).map(|dir| dir.join(".credentials.json"))
 }
@@ -186,15 +247,36 @@ fn open_browser(ctl: &Path, url: &str) {
     }
 }
 
-// One step per line of login.script: print, prompt, fill, browser, sleep, sleeper, credentials,
-// wait, exit.
+// One step per line of login.script: print, prompt, hex, fill, browser, sleep, sleeper, escaper,
+// credentials, read, echo, noecho, mark, await, wait, exit.
 fn login(ctl: &Path) -> i32 {
     let script = read(ctl, "login.script").unwrap_or_default();
+    let mut input = Vec::new();
     for line in script.split('\n').filter(|l| !l.is_empty()) {
         let (step, rest) = line.split_once(' ').unwrap_or((line, ""));
         match step {
             "print" => out(format!("{rest}\n").as_bytes()),
             "prompt" => out(rest.as_bytes()),
+            "hex" => out(&hex(rest)),
+            "read" => input = read_line(ctl),
+            "echo" => {
+                let said = String::from_utf8_lossy(&input);
+                out(format!("{rest}{}\n", said.trim_end()).as_bytes());
+            }
+            "mark" => fs::write(ctl.join(rest), "").unwrap(),
+            "noecho" => {
+                let _ = Command::new("stty").arg("-echo").status();
+            }
+            "await" => await_file(ctl, rest),
+            "escaper" => {
+                let child = Command::new("perl")
+                    .args(["-MPOSIX", "-e", "POSIX::setsid(); sleep 25"])
+                    .stdin(Stdio::null())
+                    .spawn();
+                if let Ok(child) = child {
+                    fs::write(ctl.join("escaper.pid"), child.id().to_string()).unwrap();
+                }
+            }
             "fill" => fill(rest.parse().unwrap()),
             "browser" => open_browser(ctl, rest),
             "sleep" => sleep(Duration::from_millis(rest.parse().unwrap())),

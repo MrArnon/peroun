@@ -29,6 +29,68 @@ pub fn fixture(name: &str) -> Value {
         .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
+pub fn fixture_text(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/release-1-1-1/account")
+        .join(name);
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+pub fn fixture_json(name: &str) -> Value {
+    serde_json::from_str(&fixture_text(name)).unwrap()
+}
+
+// A help fixture's sections, each `$ <command>` line with the text printed after it.
+pub fn help_sections(name: &str) -> Vec<(String, String)> {
+    let mut sections: Vec<(String, String)> = Vec::new();
+    for line in fixture_text(name).lines() {
+        if let Some(command) = line.strip_prefix("$ ") {
+            sections.push((command.to_string(), String::new()));
+        } else if let Some((_, text)) = sections.last_mut() {
+            text.push_str(line);
+            text.push('\n');
+        }
+    }
+    sections
+}
+
+pub fn help_of(name: &str, command: &str) -> String {
+    help_sections(name)
+        .into_iter()
+        .find(|(c, _)| c.starts_with(command))
+        .map(|(_, t)| t.trim_end().to_string() + "\n")
+        .unwrap_or_else(|| panic!("{name} has no {command}"))
+}
+
+// A recorded run's sections: the heading and each chunk the agent wrote, in order.
+pub fn recorded_chunks(name: &str) -> Vec<(String, Vec<Vec<u8>>)> {
+    let mut sections: Vec<(String, Vec<Vec<u8>>)> = Vec::new();
+    for line in fixture_text(name).lines() {
+        if let Some(heading) = line.strip_prefix("# ") {
+            if heading.starts_with("ms from the start") {
+                continue;
+            }
+            sections.push((heading.to_string(), Vec::new()));
+            continue;
+        }
+        let Some((_, rest)) = line.split_once('\t') else {
+            continue;
+        };
+        if rest.starts_with('"') {
+            let text: String = serde_json::from_str(rest).unwrap();
+            if let Some((_, chunks)) = sections.last_mut() {
+                chunks.push(text.into_bytes());
+            }
+        }
+    }
+    sections
+}
+
+pub fn hex_step(bytes: &[u8]) -> String {
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!("hex {hex}")
+}
+
 pub fn ruled_version() -> &'static str {
     static VERSION: OnceLock<String> = OnceLock::new();
     VERSION.get_or_init(|| {
@@ -126,12 +188,75 @@ impl Lab {
         signed_in["authMethod"] = Value::String("_fake_browser_sign_in".into());
         fs::write(ctl.join("status-signed-out.out"), out.to_string()).unwrap();
         fs::write(ctl.join("status-signed-in.out"), signed_in.to_string()).unwrap();
-        Lab {
+        // The owner's folder is never empty, so the empty-folder rule never reads it.
+        fs::write(home.join(".claude").join("settings.json"), "{}").unwrap();
+        let lab = Lab {
             root,
             ctl,
             home,
             program,
+        };
+        lab.help_from("help-2.1.358.txt");
+        lab
+    }
+
+    pub fn help(&self, auth: &str, login: &str) {
+        fs::write(self.ctl.join("help.auth"), auth).unwrap();
+        fs::write(self.ctl.join("help.login"), login).unwrap();
+    }
+
+    pub fn help_from(&self, name: &str) {
+        self.help(
+            &help_of(name, "claude auth --help"),
+            &help_of(name, "claude auth login --help"),
+        );
+    }
+
+    pub fn help_sleep(&self, ms: Option<u64>) {
+        match ms {
+            Some(ms) => fs::write(self.ctl.join("help.sleep"), ms.to_string()).unwrap(),
+            None => {
+                let _ = fs::remove_file(self.ctl.join("help.sleep"));
+            }
         }
+    }
+
+    pub fn version_text(&self, text: &str) {
+        fs::write(self.ctl.join("version.out"), text).unwrap();
+    }
+
+    pub fn version_hang(&self) {
+        fs::write(self.ctl.join("version.hang"), "").unwrap();
+    }
+
+    pub fn writes_config(&self) {
+        fs::write(self.ctl.join("writes-config"), "").unwrap();
+    }
+
+    pub fn mark(&self, name: &str) {
+        fs::write(self.ctl.join(name), "").unwrap();
+    }
+
+    pub fn wait_mark(&self, name: &str, wait: Duration) -> bool {
+        let until = Instant::now() + wait;
+        while Instant::now() < until {
+            if self.ctl.join(name).exists() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        self.ctl.join(name).exists()
+    }
+
+    // What the fake read from its input, byte for byte.
+    pub fn input(&self) -> String {
+        fs::read_to_string(self.ctl.join("input.log")).unwrap_or_default()
+    }
+
+    pub fn escaper_pid(&self) -> Option<u32> {
+        fs::read_to_string(self.ctl.join("escaper.pid"))
+            .ok()
+            .and_then(|t| t.trim().parse().ok())
     }
 
     pub fn owner_config(&self) -> PathBuf {
