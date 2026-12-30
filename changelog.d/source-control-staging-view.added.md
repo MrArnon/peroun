@@ -1,2 +1,0 @@
-- The Changes view stages, unstages and discards files, lists and hunks, by button, menu or key.
-- A conflict can be marked as resolved, and a failed step shows git's output a click away.
