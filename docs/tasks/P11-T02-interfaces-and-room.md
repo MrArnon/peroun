@@ -139,8 +139,12 @@ export function setActivityHidden(views: readonly View[]): boolean;
 
 ## Record
 
-- **Room.** The first chunk by the gate's encoder before and after this task, and the room left
-  under 173,610 B after the allowances (written here when done).
+- **Room.** The first chunk by the gate's encoder (`xtask::budget::measure`, from a scratch
+  program): **169,600 B** before (the task's base, as P11-S1 M1) and **169,607 B** after (+7 B of
+  its 100 B: `focus` on the workspace's opener and the lazy chunks' names). Room under 173,610 B:
+  4,003 B, so **3,703 B** after lane E's 300 B allowance. Lazy chunks after: `AccountSignIn`
+  2,313 B, `ContextMenu` 735 B, `accountApi` 428 B, `mcpRecheck` 1,465 B; `SignInGuide` and
+  `activityMenu` not built yet (nothing loads them until their lanes).
 
 ## Amendments from P11-S1
 
@@ -158,6 +162,6 @@ The spec's Amendments from P11-S1 (record `docs/spikes/s15-release-1-1-1-probe.m
 
 ## Steps
 
-- [ ] Types, constants, commands, stubs, the checkbox kind, the stub modules, budgets; measure the
+- [x] Types, constants, commands, stubs, the checkbox kind, the stub modules, budgets; measure the
   first chunk; record it here.
 - [ ] `cargo xtask check`; commit `test(P11-T02)` then `feat(P11-T02)`.
