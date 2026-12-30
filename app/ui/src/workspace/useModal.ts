@@ -11,7 +11,10 @@ export function useModal(ref: RefObject<HTMLElement | null>, onClose: () => void
     const root = ref.current;
     if (!root) return;
     const opener = document.activeElement as HTMLElement | null;
-    const items = () => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    const items = () =>
+      [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+        (el) => !el.closest("[hidden]") && el.checkVisibility?.() !== false,
+      );
     (root.querySelector<HTMLElement>("[data-autofocus]") ?? items()[0])?.focus();
 
     const onKey = (e: KeyboardEvent) => {
