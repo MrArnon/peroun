@@ -33,16 +33,27 @@ const folder = (root: string, ...parts: string[]) => {
   return dir;
 };
 
+// On Windows the temporary folder lies in the home, so a root in it is allowed when the
+// temporary folder lies deeper than the home.
+export function refuseReal(root: string, realHome: string, realAgentDir: string, temp: string) {
+  const inTemp =
+    !!temp && !!realHome && inside(root, temp) && inside(temp, realHome) && !inside(realHome, temp);
+  for (const [owned, allowed] of [
+    [realHome, inTemp],
+    [realAgentDir, false],
+  ] as const) {
+    if (owned && !allowed && inside(root, owned)) {
+      throw new Error(`the isolated root ${root} lies inside the real folder ${owned}`);
+    }
+  }
+}
+
 export function isolatedAgentEnv(
   root: string = mkdtempSync(join(tmpdir(), "peroun-agent-env-")),
   realHome: string = homedir(),
   realAgentDir: string = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
 ): Record<string, string> {
-  for (const owned of [realHome, realAgentDir]) {
-    if (owned && inside(root, owned)) {
-      throw new Error(`the isolated root ${root} lies inside the real folder ${owned}`);
-    }
-  }
+  refuseReal(root, realHome, realAgentDir, tmpdir());
   const home = folder(root, "home");
   const config = folder(root, "agent-config");
   const { root: drive } = parse(home);
