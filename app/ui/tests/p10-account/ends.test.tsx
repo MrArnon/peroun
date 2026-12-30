@@ -6,13 +6,7 @@ import { mocks, resetApi } from "../workspace/helpers";
 import { account, CHOICES, emit, flush, LOGIN_ID, resetAccount, status, waitText } from "./helpers";
 
 vi.mock("../../src/api", async () => (await import("../workspace/helpers")).createApiMock());
-vi.mock("../../src/profiles/accountApi", async () => {
-  const h = await import("./helpers");
-  return {
-    ...h.accountApiMock(),
-    accountSignInOpen: (...args: unknown[]) => h.account.accountSignInOpen?.(...args),
-  };
-});
+vi.mock("../../src/profiles/accountApi", async () => (await import("./helpers")).accountApiMock());
 
 const AccountSignIn = (await import("../../src/profiles/AccountSignIn")).default;
 
@@ -29,7 +23,6 @@ const mount = (connection: string, place: "row" | "card") =>
 beforeEach(() => {
   resetApi();
   resetAccount();
-  account.accountSignInOpen = vi.fn().mockResolvedValue(undefined);
   opener.open.mockReset();
   localStorage.clear();
 });
@@ -86,29 +79,44 @@ test("without_a_logout_the_button_reads_how_to_sign_out", async () => {
   expect(account.accountSignOut).toHaveBeenCalledTimes(1);
 });
 
-test("open_again_shows_why_it_could_not", async () => {
-  account.accountSignInOpen.mockRejectedValue(new Error("This sign-in has ended"));
+test("open_again_restarts_the_sign_in_with_the_same_choice", async () => {
+  const NEXT_ID = "login-fake-2";
+  account.accountSignIn
+    .mockResolvedValueOnce({ loginId: LOGIN_ID })
+    .mockResolvedValueOnce({ loginId: NEXT_ID });
   mount("acct-fake-1", "row");
   const button = await screen.findByRole("button", { name: /^Sign in/ });
   await act(async () => {
     fireEvent.click(button);
   });
-  const choice = await screen.findByRole("button", { name: CHOICES[0].label });
+  const choice = await screen.findByRole("button", { name: CHOICES[1].label });
   await act(async () => {
     fireEvent.click(choice);
   });
+  expect(account.accountSignIn).toHaveBeenCalledWith("acct-fake-1", CHOICES[1].id);
   await emit({ loginId: LOGIN_ID, phase: "url", url: "https://example.invalid/fake" });
   const panel = screen.getByRole("dialog");
   await act(async () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Open again" }));
   });
-  await waitText("This sign-in has ended", panel);
-  expect(
-    within(panel)
-      .getAllByRole("status")
-      .map((n) => n.textContent),
-  ).toContain("This sign-in has ended");
-  expect(account.accountSignInOpen).toHaveBeenCalledWith(LOGIN_ID);
+
+  await waitFor(() => expect(account.accountSignIn).toHaveBeenCalledTimes(2));
+  expect(account.accountSignInCancel).toHaveBeenCalledTimes(1);
+  expect(account.accountSignInCancel).toHaveBeenCalledWith(LOGIN_ID);
+  expect(account.accountSignIn).toHaveBeenNthCalledWith(2, "acct-fake-1", CHOICES[1].id);
+  const cancelled = account.accountSignInCancel.mock.invocationCallOrder[0] ?? 0;
+  const restarted = account.accountSignIn.mock.invocationCallOrder[1] ?? 0;
+  expect(cancelled, "the old run is cancelled first").toBeLessThan(restarted);
+  expect(account.accountSignInTerminal).not.toHaveBeenCalled();
+  expect(opener.open).not.toHaveBeenCalled();
+
+  account.accountAuthStatus.mockResolvedValue(status("signedIn", "organization"));
+  await emit({ loginId: LOGIN_ID, phase: "done" });
+  await flush();
+  expect(screen.getByRole("dialog"), "the old run's end is not followed").toBeInTheDocument();
+  await emit({ loginId: NEXT_ID, phase: "done" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(account.accountSignIn).toHaveBeenCalledTimes(2);
 });
 
 test("each_row_says_whose_buttons_they_are", async () => {
