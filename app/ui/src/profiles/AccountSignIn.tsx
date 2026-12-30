@@ -2,7 +2,9 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AccountChoice, AccountSignInEvent, AccountStatus } from "../agent-types";
-import { TerminalOpener } from "../workspace/terminalOpener";
+import { onPtyExit, type PtyExit, ptyList } from "../api";
+import { type OpenTerminal, TerminalOpener } from "../workspace/terminalOpener";
+import { raiseNotice } from "../workspace/toast/signal";
 import { useModal } from "../workspace/useModal";
 import {
   accountAuthStatus,
@@ -54,6 +56,22 @@ const quietly = (p: () => Promise<unknown>) =>
     .then(p)
     .catch(() => {});
 
+export const FALLBACK_NOTICE = "Peroun did not recognise this sign-in; finish it here";
+
+// The tab takes the core's title and says why it opened.
+function openFallback(opener: OpenTerminal, ptyId: string, title?: string) {
+  const named = title
+    ? Promise.resolve(title)
+    : ptyList().then(
+        (all) => all.find((p) => p.id === ptyId)?.title || "Sign in",
+        () => "Sign in",
+      );
+  void named.then((t) => {
+    opener.open(ptyId, t);
+    raiseNotice({ sessionKey: "", title: FALLBACK_NOTICE, state: "needsYou", plain: true });
+  });
+}
+
 const stateLine = (s: AccountStatus) =>
   s.state === "signedIn" && s.kind ? `${STATE.signedIn} (${KIND[s.kind]})` : STATE[s.state];
 
@@ -65,7 +83,7 @@ function Flow({
 }: {
   connection: string;
   inline?: boolean;
-  onEnd: (how: End) => void;
+  onEnd: (how: End, tab?: string) => void;
 }) {
   const opener = useContext(TerminalOpener);
   const [phase, setPhase] = useState<Phase>({ at: "choices", list: null });
@@ -93,8 +111,8 @@ function Flow({
     else if (e.phase === "failed")
       setPhase({ at: "failed", message: e.message ?? "The sign-in did not finish." });
     else {
-      if (e.ptyId) opener.open(e.ptyId, "Sign in");
-      end.current("closed");
+      if (e.ptyId) openFallback(opener, e.ptyId);
+      end.current("closed", e.ptyId);
     }
   };
 
@@ -119,8 +137,8 @@ function Flow({
       if (list.length > 0) return setPhase({ at: "choices", list });
       accountSignInTerminal(connection, null).then((tab) => {
         if (!live) return;
-        opener.open(tab.ptyId, tab.title);
-        end.current("closed");
+        openFallback(opener, tab.ptyId, tab.title);
+        end.current("closed", tab.ptyId);
       }, failed);
     }, failed);
     return () => {
@@ -210,7 +228,13 @@ function Flow({
   );
 }
 
-function Panel({ connection, onEnd }: { connection: string; onEnd: (how: End) => void }) {
+function Panel({
+  connection,
+  onEnd,
+}: {
+  connection: string;
+  onEnd: (how: End, tab?: string) => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
   useModal(ref, () => onEnd("closed"));
@@ -243,22 +267,43 @@ export function AccountSignIn({
   const signedIn = useRef(onSignedIn);
   signedIn.current = onSignedIn;
 
+  // Only the latest question's answer is shown.
+  const asks = useRef(0);
   const ask = useCallback(() => {
-    accountAuthStatus(connection).then(
-      (answer) => {
-        const s = answer ?? UNKNOWN;
-        setStatus(s);
-        if (s.state !== "signedOut") setOut(false);
-      },
-      () => setStatus(UNKNOWN),
+    const n = ++asks.current;
+    const shown = (s: AccountStatus) => {
+      if (n !== asks.current) return s;
+      setStatus(s);
+      if (s.state !== "signedOut") setOut(false);
+      return s;
+    };
+    return accountAuthStatus(connection).then(
+      (answer) => shown(answer ?? UNKNOWN),
+      () => shown(UNKNOWN),
     );
   }, [connection]);
-  useEffect(ask, [ask]);
+  useEffect(() => void ask(), [ask]);
 
-  const ended = (how: End) => {
+  // A sign-in finished in a fallback tab counts once the agent says so.
+  const tab = useRef<string | null>(null);
+  const exits = useRef<Promise<() => void> | null>(null);
+  const exited = useRef<(p: PtyExit) => void>(() => {});
+  useEffect(() => () => void exits.current?.then((u) => u()), []);
+  exited.current = (p) => {
+    if (p.id !== tab.current) return;
+    tab.current = null;
+    if (p.code !== 0) return;
+    void ask().then((s) => s.state === "signedIn" && ended("done"));
+  };
+
+  const ended = (how: End, pty?: string) => {
     setOpen(false);
     setRound((n) => n + 1);
-    ask();
+    void ask();
+    if (pty) {
+      tab.current = pty;
+      exits.current ??= onPtyExit((p) => exited.current(p)).catch(() => () => {});
+    }
     if (how !== "done") return setDismissed(true);
     setOut(false);
     signedIn.current?.();
@@ -273,7 +318,7 @@ export function AccountSignIn({
           setNoLogout(true);
           setNote(NO_LOGOUT);
         }
-        ask();
+        void ask();
       },
       (e) => setNote(text(e)),
     );
