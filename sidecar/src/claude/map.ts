@@ -1,4 +1,5 @@
 import type { AgentEvent, Block, SlashCommand, TaskInfo } from "../protocol.js";
+import { planLimitEvents } from "./planLimits.js";
 import { applyTaskFrame, MAX_TASKS } from "./tasks.js";
 
 type HeldBlock = { type: string; key: string; block: Block | null };
@@ -167,6 +168,10 @@ function mapSystem(m: Dict, state: MapState): AgentEvent[] {
       const text = str(m.content);
       return text ? [{ kind: "notice", text }] : [otherEvent(m)];
     }
+    case "api_retry":
+      return isDict(m.usage_limit) && !Array.isArray(m.usage_limit)
+        ? planLimitEvents(m)
+        : [otherEvent(m)];
     case "status": {
       const error = str(m.compact_error);
       if (error) return [{ kind: "notice", text: error }];
@@ -362,6 +367,8 @@ export function mapMessage(m: unknown, state: MapState): AgentEvent[] {
       return mapAssistant(m, state);
     case "user":
       return mapUser(m);
+    case "rate_limit_event":
+      return planLimitEvents(m);
     case "result":
       state.held.clear();
       state.started.clear();

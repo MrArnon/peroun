@@ -44,6 +44,7 @@ import { touchedFiles } from "../changes/touched";
 import { ChatView } from "../chat/ChatView";
 import { Glyph } from "../chat/glyphs";
 import { restartMode, startMode } from "../chat/modes";
+import { forgetPlan, notePlan } from "../chat/planSeen";
 import type { ChatAction, ChatState } from "../chat/reducer";
 import { type ChatStore, createChatStore, type HistoryEntry } from "../chat/sessionStore";
 import { ConfigViewSlot } from "../config/ConfigViewSlot";
@@ -627,6 +628,7 @@ export function Workspace() {
         const s = current.current;
         const session = s.chatSessions[p.sessionKey] ?? s.live.find((l) => l.key === p.sessionKey);
         if (session?.agentId) noteAuth(session.agentId, p.event);
+        notePlan(p.sessionKey, p.event);
         const next = stateFromEvent(p.event);
         if (next) {
           lastState.current.set(p.sessionKey, next);
@@ -642,6 +644,7 @@ export function Workspace() {
         if (p.event.kind === "closed") {
           closedKeys.current.add(p.sessionKey);
           mcpWatch.dropSession(p.sessionKey);
+          forgetPlan(p.sessionKey);
         }
         if (p.event.kind === "turnEnd" && session?.cwd)
           dispatch({ type: "turnEnded", cwd: session.cwd });

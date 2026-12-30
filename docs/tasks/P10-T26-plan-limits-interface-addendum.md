@@ -53,8 +53,9 @@ Exactly these, and nothing else:
   lane O's stub tests `sidecar/tests/stubs-10-o.test.ts` and
   `app/ui/tests/interfaces-10/lane-o.test.ts`.
 
-The first chunk grows by at most 250 B (`planSeen.ts`, the listener's call and the slot's import),
-spent from the reserve P10-S1's P1 made; P10-T26 records its measure here.
+The first chunk grows by at most 320 B (250 B before the controller's ruling R15; `planSeen.ts`,
+the listener's call and the slot's import), spent from the reserve P10-S1's P1 made; P10-T26
+records its measure here.
 
 ## Interfaces
 
@@ -91,3 +92,18 @@ export function PlanLimitsSlot(props: { sessionKey?: string; connection: string;
 - [ ] Test author: the tests above; they fail; `test(P10-T26)`.
 - [ ] Implementer until green; measure the first chunk; `cargo xtask check`; `feat(P10-T26)`.
 - [ ] The controller rebases the running lanes onto it; lanes I and N keep the lines it adds.
+
+## Record
+
+- **First chunk.** By the gate's measure (`xtask::budget`'s encoder, `flate2` best): 167,494 B at
+  `53ddd4bc`, 167,772 B with this task, so +278 B; 167,805 B (+311 B) once the lazy `PlanLimits`
+  reads `planSeen` and `onPlanSeen` (they are tree-shaken while the stub reads nothing). The
+  controller's ruling R15 sets this task's allowance to 320 B (was 250 B), from the reserve. After
+  the fix round (one event's duplicate windows, empty listener sets removed): 167,773 B, +279 B;
+  chunk-name hashes move each figure by a few bytes. The lazy `PlanLimits` chunk holds the stub
+  only.
+- **Connection kind.** The start parameters carry no connection kind yet, so `profileKind` reads
+  an optional `profileKind` start parameter and is `null` without one.
+- **Keyless isolation** (controller's ruling R4): `isolated_agent_env_with(root,
+  IsolationOptions { key: false })` in `peroun-test-tools` answers `isolated_agent_env(root)`
+  without the key variables; `peroun-test-tools` is a dev-dependency of the app crate.

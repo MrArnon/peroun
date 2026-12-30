@@ -158,6 +158,18 @@ export type AccountSignInEvent = {
   ptyId?: string;
 };
 
+export type PlanLimit = {
+  window: "fiveHour" | "sevenDay" | "sevenDayModel" | "overage" | "other";
+  /** The agent's own word or model name, else null. */
+  label: string | null;
+  usedPercent: number | null;
+  status: "allowed" | "warning" | "reached" | null;
+  /** Unix seconds. */
+  resetsAt: number | null;
+  /** Milliseconds. */
+  seenAt: number;
+};
+
 export type AgentEvent =
   | {
       kind: "ready";
@@ -216,6 +228,8 @@ export type AgentEvent =
   | { kind: "authRequired"; methods: AuthMethod[]; account?: string }
   | { kind: "optionsQueued"; mode?: string; model?: string; effort?: string }
   | { kind: "promptsReturned"; prompts: { uuid?: string; text: string }[] }
+  | { kind: "planAccess"; access: "plan" | "usage" | "unknown"; plan: string | null }
+  | { kind: "planLimits"; limits: PlanLimit[] }
   | { kind: "other"; type: string };
 
 export type McpLiveStatus =

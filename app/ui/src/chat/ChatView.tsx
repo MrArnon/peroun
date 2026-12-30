@@ -32,6 +32,7 @@ import { LinkRoot } from "./FileLink";
 import { MessageList } from "./MessageList";
 import { lastModels, rememberModels } from "./modelCache";
 import type { OutgoingMessage } from "./outgoing";
+import { PlanLimitsSlot } from "./planLimits/PlanLimitsSlot";
 import { enqueue, queueOf, setPaused, takeNext, useQueue } from "./queue";
 import { summarizeResponse } from "./reducer";
 import { type ChatStore, createChatStore } from "./sessionStore";
@@ -355,6 +356,7 @@ function ChatSession({
       >
         {note.text && <p key={note.n}>{note.text}</p>}
       </div>
+      <PlanLimitsSlot sessionKey={sessionKey} connection={profileId ?? "inherit"} place="line" />
       <Composer
         sessionKey={sessionKey}
         cwd={cwd}

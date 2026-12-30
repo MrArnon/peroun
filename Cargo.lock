@@ -3119,6 +3119,7 @@ dependencies = [
  "peroun-reader-protocol",
  "peroun-secrets",
  "peroun-tables",
+ "peroun-test-tools",
  "peroun-winproc",
  "rfd",
  "rusqlite",
