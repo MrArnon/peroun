@@ -323,7 +323,7 @@ fn hunks_keep_the_no_newline_marker() {
         String::from_utf8_lossy(&bytes)
     );
 
-    // Without the marker git refuses the patch (P10-S1's record).
+    // Without the marker git refuses the patch (the probe's record).
     let fixture = failures();
     let case = &fixture["cases"]["applyMarkerDropped"];
     let dropped: Vec<u8> = String::from_utf8_lossy(&bytes)
