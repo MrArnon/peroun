@@ -1,12 +1,14 @@
 // The hide and show part of the session list and the folders' states; nothing here deletes.
 import { useEffect, useRef, useState } from "react";
 import type { FolderState, SessionRow } from "../api";
-import { folderOf, groupSessions, NO_FOLDER, OTHER_FOLDERS } from "../grouping";
-import { EXPANDED_KEY, HIDDEN_SESSIONS_KEY, useGroupList } from "../groupPrefs";
+import { folderOf, NO_FOLDER, OTHER_FOLDERS } from "../grouping";
+import { HIDDEN_SESSIONS_KEY } from "../groupPrefs";
 import { displayName } from "./session-menu/marks";
 import { sessionFoldersState } from "./sessionFoldersApi";
 
 export const HIDDEN_OTHER_FOLDERS_KEY = "peroun.hiddenOtherFolders";
+// groupPrefs' EXPANDED_KEY, spelled here so the first chunk exports nothing new for it.
+const EXPANDED_KEY = "peroun.expandedGroups";
 // HIDDEN_SESSIONS_MAX; the tests mock its module with the state call alone.
 const HIDDEN_MAX = 5_000;
 // The hidden row whose button takes the focus once the list has changed; "" for the toggle.
@@ -37,7 +39,7 @@ function write(key: string, ids: string[]) {
 }
 
 // The kept ids follow only a stored hidden list; false when that write is refused.
-function store(ids: string[], kept?: string[]): boolean {
+function store(ids: string[], kept?: string[], collapse?: boolean): boolean {
   try {
     write(HIDDEN_SESSIONS_KEY, ids);
   } catch {
@@ -46,6 +48,12 @@ function store(ids: string[], kept?: string[]): boolean {
   }
   try {
     if (kept) write(HIDDEN_OTHER_FOLDERS_KEY, kept);
+    // The group comes back collapsed, as it starts.
+    if (collapse)
+      write(
+        EXPANDED_KEY,
+        read(EXPANDED_KEY).filter((k) => k !== NO_FOLDER),
+      );
   } catch {}
   // The list reads its storage again on this event, as it does for another window's change.
   dispatchEvent(new StorageEvent("storage", { key: HIDDEN_SESSIONS_KEY }));
@@ -66,6 +74,7 @@ export function showOtherFolders(ids: readonly string[] = []): boolean {
   return store(
     stored().filter((id) => !back.has(id)),
     [],
+    true,
   );
 }
 
@@ -92,8 +101,6 @@ export default function OtherFolders({
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const kept = useGroupList(HIDDEN_OTHER_FOLDERS_KEY).list;
-  const expanded = useGroupList(EXPANDED_KEY);
   useEffect(() => {
     if (toGroup) {
       toGroup = false;
@@ -129,9 +136,11 @@ export default function OtherFolders({
       </button>
     );
   if (!hidden.length) return null;
-  const grouped = groupSessions([...hidden], undefined, states).find((g) => g.key === NO_FOLDER);
-  const own = new Set([...kept, ...(grouped?.sessions.map((s) => s.id) ?? [])]);
-  const mine = hidden.filter((s) => own.has(s.id));
+  // As grouping.ts draws the group: a folder whose state is known gets a group of its own.
+  const kept = new Set(read(HIDDEN_OTHER_FOLDERS_KEY));
+  const mine = hidden.filter(
+    (s) => kept.has(s.id) || (states && states.get(folderOf(s) ?? "") !== "known"),
+  );
   return (
     <div className="hidden-sessions" ref={box}>
       {mine.length ? (
@@ -143,7 +152,6 @@ export default function OtherFolders({
             onClick={() => {
               if (!showOtherFolders(mine.map((s) => s.id))) return;
               toGroup = true;
-              expanded.remove(NO_FOLDER);
             }}
           >
             Show all
