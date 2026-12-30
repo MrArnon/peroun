@@ -176,8 +176,8 @@ const STATES: Partial<Record<Release11State, () => void>> = {
     expect(screen.getByRole("button", { name: "Add a subscription account" })).toBeInTheDocument();
     const dialog = screen.getByRole("dialog", { name: "Sign in to the agent" });
     expect(dialog.textContent).toContain("Waiting for you to finish in the browser…");
-    expect(within(dialog).getByText(/^https:\/\/example\.invalid\//)).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    expect(within(dialog).queryByText(/^https:\/\/example\.invalid\//)).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Copy" })).toBeNull();
   },
   "p10-terminal-notify": () => {
     const tab = screen.getByRole("tab", { name: /Terminal — granite/ });
