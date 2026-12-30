@@ -72,7 +72,9 @@ const STATES: Record<P11State, () => void> = {
     expect(within(d).getByRole("button", { name: "Paste" })).toBeEnabled();
     expect(within(d).getByRole("button", { name: "Copy address" })).toBeInTheDocument();
     expect(d.textContent).toContain("https://example.invalid/oauth/authorize?code=demo-only");
-    expect(d.textContent).toContain("Paste the code here and press Enter, or press Paste.");
+    expect(d.textContent).toContain(
+      "Press Paste, or paste the code into the field, then press Enter.",
+    );
   },
   "p11-sign-in-guide": () => {
     const guide = screen.getByRole("region", { name: "Finish signing in" });

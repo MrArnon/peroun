@@ -135,7 +135,7 @@ function CodePart({
       <ol>
         <li>After you approve, the page shows a sign-in code with a Copy button. Press Copy.</li>
         <li>
-          Paste the code here and press Enter, or press Paste.
+          Press Paste, or paste the code into the field, then press Enter.
           <CodeField send={send} busy={checking} />
         </li>
         <li>
@@ -266,7 +266,7 @@ function TabGuide({
         <li>If the page then shows a sign-in code, press its Copy button.</li>
         {tab.login ? (
           <li>
-            Paste it here and press Enter, or press Paste:
+            Press Paste, or paste it here, then press Enter:
             <CodeField send={(code) => accountSignInTabCode(tab.ptyId, code)} busy={false} />
             {STEP_3_END}
           </li>

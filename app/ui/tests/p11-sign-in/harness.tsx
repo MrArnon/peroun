@@ -38,7 +38,7 @@ export const T = {
   again: "Open the page again",
   toggle: "The page shows a code instead?",
   step1: "After you approve, the page shows a sign-in code with a Copy button. Press Copy.",
-  step2: "Paste the code here and press Enter, or press Paste.",
+  step2: "Press Paste, or paste the code into the field, then press Enter.",
   step3:
     "Peroun types the code into the waiting sign-in and presses Enter. When the agent says you are signed in, this closes, the connection reads Signed in, and a session waiting for the sign-in starts.",
   step4: "No page opened? Open this address in your browser:",
@@ -64,7 +64,7 @@ export const G = {
     "Approve the sign-in in the browser page the agent opened. If none opened, open the address the terminal prints after “If the browser didn't open, visit:”, shown here too:",
   step1End: "Use the newest page; an earlier one no longer works.",
   step2: "If the page then shows a sign-in code, press its Copy button.",
-  step3: "Paste it here and press Enter, or press Paste:",
+  step3: "Press Paste, or paste it here, then press Enter:",
   step3End:
     "Peroun types it at the terminal's “Paste code here if prompted >” line and presses Enter. You can also click the terminal, paste the code there and press Enter.",
   step4:
