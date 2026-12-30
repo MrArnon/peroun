@@ -438,7 +438,7 @@ branches, not this plan's, were left. No `release/*` branch, `main` or tag was t
 | `release/1.1.1` pushed, `v1.1.1` tagged on it | `release/1.1.1` at `69672799`, pushed once before the tag, never forced; the annotated tag `v1.1.1` ("Peroun 1.1.1", tag object `c13864ca`) on the same commit |
 | Release workflow publishes "Peroun 1.1.1" | Run 52831079402: all four builds and the publish job passed, first try. Read back: `SHA256SUMS` lists 11 files and checks the `aarch64.dmg`, both `.deb` files and the portable zip; the disk image's app reports 1.1.1 in both version keys and holds `peroun`, `peroun-key`, `peroun-mcp-env`, `peroun-notify` and `peroun-reader`, all arm64 and ad-hoc signed (the app was never run); both `.deb` files hold `usr/bin/peroun-notify` and `usr/bin/peroun-reader`; the portable zip holds `peroun-notify.exe` and `peroun-reader.exe` (sizes in [Bundle and binary](#bundle-and-binary)). The `aarch64.dmg`'s digest has one build provenance attestation on the hosting service, covering the 12 release files |
 | The release is a pre-release and not the latest; `releases/latest` still answers v1.0.0 | Pre-release, not a draft; `releases/latest` answers v1.0.0. Pushing `release/1.1.1` ran `latest.yml` (run 52831065739, success), which marks the newest published pre-release that is an ancestor of `main`: none is newer than v1.0.0, so v1.0.0 stays the latest and the badge reads 1.0.0 until the owner merges |
-| The remote `main`, the tap, the bucket and the README's download links | Left on 1.0.0 until the owner merges |
+| The remote `main`, the tap, the bucket and the README's download links | The owner tested 1.1.1 and asked for the release on 2026-12-30: `main` fast-forwarded to `release/1.1.1`, with one commit on top that points the README's Linux lines at 1.1.1 and records this; the mark-latest job marks v1.1.1 latest on that push. The tap (`Casks/peroun.rb`) and the bucket (`bucket/peroun.json`) were filled at 1.1.1 from the release's `SHA256SUMS` and committed; the owner pushes them. The apt repository and winget stay owner-run |
 
 ## The owner's steps after the merge
 
@@ -449,6 +449,9 @@ branches, not this plan's, were left. No `release/*` branch, `main` or tag was t
    the bucket, the README's download links and install commands at 1.1.1).
 
 ## Open: maintainer
+
+- The activity bar's checklist shows no tick for a shown button, so it does not say which are
+  hidden. A tick on each shown button is for a later release (the owner, 2026-12-30).
 
 - The P2-T16 "Release 1.1.1 (1.1.1)" rows on a real desktop, on each system, and the "Release 1.1
   (1.1.0)" rows not yet run.
