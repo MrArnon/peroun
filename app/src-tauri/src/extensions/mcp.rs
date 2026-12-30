@@ -602,6 +602,39 @@ pub struct LoginOpened {
     pub via: LoginVia,
 }
 
+const HELP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// `<agent> mcp --help`, run as the core's other runs are.
+pub(crate) fn help_spec(ctx: &Ctx, cwd: &Path) -> Result<peroun_cli::run::RunSpec, JobError> {
+    let mut spec = ctx.spec(&CliCommand::McpList, cwd)?;
+    spec.args = ["mcp", "--help"].map(str::to_string).to_vec();
+    spec.timeout = HELP_TIMEOUT;
+    spec.stdin = None;
+    Ok(spec)
+}
+
+/// Whether the help lists a `login` command among its entries.
+pub(crate) fn lists_login(help: &str) -> bool {
+    help.lines().any(|line| {
+        let entry = line.trim_start();
+        let indent = line.len() - entry.len();
+        (1..=4).contains(&indent) && entry.split_whitespace().next() == Some("login")
+    })
+}
+
+/// A plugin's server: the login refuses every form of its name.
+pub(crate) fn is_plugin_server(name: &Name) -> bool {
+    name.as_str().starts_with("plugin:")
+}
+
+pub(crate) fn agent_hint(name: &Name) -> String {
+    format!(
+        "In the terminal, type /mcp, pick {} and choose its sign-in. \
+         Peroun reconnects it in your open sessions when you come back.",
+        name.as_str()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -628,5 +661,14 @@ mod tests {
             assert!(!says_not_in_scope(&any, "s", scope));
         }
         assert!(!says_not_in_scope(&local, "t", Scope::Local));
+    }
+
+    #[test]
+    fn login_is_an_entry_not_a_word_in_a_description() {
+        let listed = "Commands:\r\n  login [options] <name>  Authenticate\r\n  logout <name>\r\n";
+        assert!(lists_login(listed));
+        let described = "Commands:\n  logout <name>         Clear the\n                        login of a server\n";
+        assert!(!lists_login(described));
+        assert!(!lists_login("Usage: agent mcp login [options] <name>\n"));
     }
 }

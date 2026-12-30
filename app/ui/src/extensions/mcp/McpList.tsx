@@ -1,4 +1,13 @@
-import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { subscribe, problems as watched } from "../../workspace/mcpWatch";
 import type { McpLive, McpServer, Scope } from "../api";
 import { focusAfterDismiss } from "../parts/announce";
 import { McpRow } from "./McpRow";
@@ -68,6 +77,8 @@ function ManyScopes({ message, onDetails, onDismiss }: ManyProps) {
 export function McpList(p: Props) {
   const ids = useId();
   const names = useRef(new Map<string, HTMLButtonElement>());
+  // Under problem rows the line would contradict them.
+  const problems = useSyncExternalStore(subscribe, watched).length > 0;
   const add = useRef<HTMLButtonElement>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [scopes, setScopes] = useState<{ name: string; message: string } | null>(null);
@@ -153,7 +164,9 @@ export function McpList(p: Props) {
         Turning this on lets Peroun check on its own, at this interval, while this tab is open.
       </p>
       {!p.check || p.check.checkedAtMs === 0 ? (
-        <p className="mcp-empty">Not checked yet. Check now lists this folder's servers.</p>
+        !problems && (
+          <p className="mcp-empty">Not checked yet. Check now lists this folder's servers.</p>
+        )
       ) : p.check.servers.length === 0 ? (
         <p className="mcp-empty">No MCP servers in this folder.</p>
       ) : null}
