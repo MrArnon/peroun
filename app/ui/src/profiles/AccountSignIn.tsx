@@ -93,6 +93,7 @@ function Flow({
   };
 
   useEffect(() => {
+    alive.current = true;
     const stop = onAccountSignIn((e) => onEvent.current(e));
     return () => {
       alive.current = false;
