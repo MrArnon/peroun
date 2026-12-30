@@ -44,3 +44,26 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+.account-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.account-busy {
+  font-size: var(--text-small);
+}
+
+.account-disclosure {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.account-flow p {
+  margin: 0;
+}

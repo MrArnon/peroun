@@ -1,0 +1,66 @@
+.sign-in-part ol,
+.sign-in-guide ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.sign-in-part code,
+.sign-in-guide code {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.sign-in-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: var(--space-2);
+}
+
+.sign-in-code label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* Top right, under the in-window notices, beside the focused tab. */
+.sign-in-guide {
+  position: fixed;
+  top: var(--space-6);
+  right: var(--space-3);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 2 * var(--space-3)));
+  max-height: calc(100vh - 2 * var(--space-6));
+  overflow-y: auto;
+  padding: var(--space-4);
+  background: var(--overlay-bg);
+  color: var(--overlay-fg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: 0 8px 32px var(--overlay);
+  font-size: var(--text-ui);
+}
+
+.sign-in-guide h2 {
+  margin: 0;
+  font-size: var(--text-ui);
+}
+
+.sign-in-guide p {
+  margin: 0;
+}
+
+.sign-in-guide-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
