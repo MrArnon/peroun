@@ -29,7 +29,8 @@ pushed once, never forced, and never deleted. The owner is asked to look once it
 - Create: `docs/verification/plan-11.md`, `app/src-tauri/tests/release_1_1_1_end_to_end.rs`,
   `app/ui/tests/p11-release/**`
 - Modify: `app/ui/src/demo/**` (Plan 11's scenes and the mocked core's answers for the new
-  commands), `app/ui/tests/demo/**`, `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`,
+  commands; the `account_sign_in_open` case dropped, spec A4), `app/ui/tests/demo/**`,
+  `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`,
   `CONTEXT.md`, `docs/architecture.md`, `README.md` (features, screenshots and their alt texts; not
   the download links or the versions in the install commands), `docs/images/**`, `CHANGELOG.md`,
   `changelog.d/**` (fragments removed), `docs/tasks/*.md` front matter
@@ -56,7 +57,8 @@ reachable as `demo.html?state=<id>`:
 
 ## Browser checks
 
-On the demo build with the test browser driver, headless, served with the framework's served page
+On the demo build with the test browser driver, headless (its engines as P11-S1 E9 names them,
+under `/tmp` or `target/`), served with the framework's served page
 policy as a response header (`target/served-policy.txt`): every Plan 11 scene, plus `chat`,
 `settings` and the 1.1.0 sign-in scenes, in light and dark, at 1280×800, 900×700 and 1280×1200; the
 page scroll and no-overflow checks of the earlier rounds; no control in the browser's own look; the
@@ -74,7 +76,8 @@ fixed in one wave and shot again.
   `a_tab_sign_in_with_a_pasted_code_end_to_end` (the same through a sign-in tab's pty);
   on the hosted runners of all three systems.
 - `app/ui/tests/p11-release/`: `a_server_sign_in_reconnects_everywhere_end_to_end` (lane C's row,
-  login tab and reconnect over the watcher), `a_hidden_plugins_button_returns_with_a_problem_end_to_end`
+  login tab and reconnect over the watcher),
+  `a_hidden_plugins_button_returns_with_a_problem_end_to_end`
   (lane E's bar over lane C's problem list), `the_guide_starts_the_waiting_session_end_to_end`
   (lane B's guide through the start card's `onSignedIn`).
 
@@ -83,7 +86,8 @@ fixed in one wave and shot again.
 A "Release 1.1.1" list, on macOS, Windows and Linux, from P11-S1 E9 and the lanes' reports: a real
 sign-in of the default agent from Settings closing on its own; the code path with a real code; the
 guide beside a sign-in terminal; Paste in each system's webview; an MCP server's sign-in from its
-row; the activity bar's right click.
+row; the activity bar's right click; and, where P11-S1 E3 could not see it, a sign-in whose
+credential-store write waits on a system prompt (spec A18).
 
 ## The latest-release job (as built in 1.1.0)
 

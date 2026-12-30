@@ -26,6 +26,8 @@ needed sign-in; it failed, and after signing in with `/mcp` in a terminal the ro
 
 ## Behaviour
 
+The spec's Amendments from the design review (A6, A29) are part of this file.
+
 - **The rows** (`ProblemRows.tsx`): a `needsAuth` problem's button is "Sign in" (accessible name
   "Sign in to `<name>`"); a `failed` one keeps "Reconnect". "Sign in" calls `extMcpLogin(name,
   <first session's cwd>, cols, rows)` and opens the answer's tab focused with its title, through the
@@ -33,21 +35,25 @@ needed sign-in; it failed, and after signing in with `/mcp` in a terminal the ro
   panel's notice. Busy while the call runs.
 - **After the tab** (`via: "login"`): when its pty ends with 0, `reconnectEverywhere(name)`; with
   another code, the row's button becomes "Sign in through the agent", which calls `extMcpLogin`
-  again and follows its answer as the agent's route. (`via: "agent"`): the next window focus after
+  with `agent: true` and follows its answer as the agent's route. (`via: "agent"`): the next window
+  focus after
   the tab was shown, and the tab's end, run `reconnectEverywhere(name)`.
 - **Reconnects for a current list** (`mcpRecheck.ts`): on window focus, on "Check now" (the
   panel calls `recheckAll`, which now also does this) and when a sign-in tab Peroun opened ends,
-  each `needsAuth` problem is reconnected in its sessions, at most once per server and session per
-  `MCP_AUTH_RETRY_MS` and at most `MCP_RECHECK_SESSIONS` sessions at once, oldest asked first, then
-  asked as 1.1.0 asks; `failed` problems are reconnected only on the owner's press. The trigger
-  follows P11-S1 E8's ruling.
+  each `needsAuth` problem is reconnected in its sessions at most once per server and session per
+  `MCP_AUTH_RETRY_MS`; the periodic ask (`MCP_RECHECK_MS`) reconnects them too, but at most once
+  per server and session per `MCP_AUTH_TICK_MS`, so a `/mcp` sign-in in one of Peroun's own tabs
+  clears without a focus change. At most `MCP_RECHECK_SESSIONS` sessions at once, oldest asked
+  first, then asked as 1.1.0 asks; `failed` problems are reconnected only on the owner's press.
+  If P11-S1 E8 rules that such a reconnect opens a browser, only "Check now" and a sign-in tab's
+  end reconnect, and the list reads "Signed in elsewhere? Press Check now."
 - **"Not checked yet"** (`McpList.tsx`): its line shows only while the watcher lists no problem;
   "No MCP servers in this folder." keeps its rule.
 - No text names a brand; the agent's command only in code spans.
 
 ## Tests
 
-Vitest, `app/ui/tests/p11-mcp/`, mocking `../../src/extensions/api` and `../../src/api` as
+UI tests, `app/ui/tests/p11-mcp/`, mocking `../../src/extensions/api` and `../../src/api` as
 `app/ui/tests/p10-mcp/harness.ts` does; fake timers for the spacing:
 
 - `needs_sign_in_rows_offer_sign_in`, `failed_rows_keep_reconnect`.
@@ -60,6 +66,12 @@ Vitest, `app/ui/tests/p11-mcp/`, mocking `../../src/extensions/api` and `../../s
 - `reconnects_are_capped_per_server_and_session`: two focuses 29 s apart reconnect once, 31 s
   apart twice; nine sessions reconnect eight at once.
 - `failed_problems_are_not_reconnected_on_their_own`.
+- `the_tick_reconnects_at_most_every_two_minutes` (no focus for 5 minutes: a reconnect at about
+  2 and 4 minutes per server and session), `the_periodic_ask_reconnects_nothing_sooner` (the
+  30 s asks between them reconnect nothing).
+- `sign_in_through_the_agent_forces_its_route` (`extMcpLogin` called with `agent: true`).
+- `a_browser_opening_reconnect_waits_for_check_now`, only if P11-S1 E8 rules that a reconnect
+  opens a browser.
 - `not_checked_yet_hides_under_problems` (and shows again once none remains).
 - `the_rows_clear_after_a_sign_in_elsewhere`: a server `needsAuth` in two sessions; the status
   answers `connected` only after a reconnect (as P10-S1 E4 recorded); one focus clears both rows.

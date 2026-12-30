@@ -26,6 +26,8 @@ editor's sidebar does: all shown by default, then the owner's last choice.
 
 ## Behaviour
 
+The spec's Amendments from the design review (A24, A30) are part of this file.
+
 - **The checklist.** A `contextmenu` event anywhere on the bar, or Shift+F10 or the context menu
   key on one of its buttons, prevents the default menu and loads `activityMenu` (lazy), which
   renders the frozen `ContextMenu` labelled "Activity bar buttons" at the pointer (or at the
@@ -34,10 +36,11 @@ editor's sidebar does: all shown by default, then the owner's last choice.
   closes the menu; focus returns as `ContextMenu` returns it.
 - **Settings** is always checked, with `disabled: "Settings always stays"`.
 - **Plugins and MCP**, when hidden, is drawn while `mcpWatch.problems()` lists one (with its
-  marker), and hidden again when none remains; its item then carries the description "Shown while
-  it has a problem" (`disabled` is not set: it can still be ticked).
-- **Storage** (`activityPrefs.ts`): `peroun.activityHidden`, a JSON list of view ids; unknown ids
-  and anything unreadable ignored, at most `ACTIVITY_VIEWS_MAX`; absent means all shown.
+  marker), and hidden again when none remains; its item then shows "Shown while it has a problem"
+  at its end through `MenuChoice.hint` (`disabled` is not set: it can still be ticked).
+- **Storage** (`activityPrefs.ts`): `peroun.activityHidden`, a JSON list of view ids; absent or
+  unreadable means all shown; a list is read without unknown ids, without `settings`, without
+  repeats and without what comes after `ACTIVITY_VIEWS_MAX` entries.
   `useActivityHidden` follows the `storage` event (other windows) and its own writes, as
   `groupPrefs.ts` does; `setActivityHidden` writes and answers `false` when the write is refused,
   and the bar then stays as it was and the menu's place shows "Peroun could not save this choice."
@@ -50,7 +53,7 @@ editor's sidebar does: all shown by default, then the owner's last choice.
 
 ## Tests
 
-Vitest, `app/ui/tests/p11-activity/`, rendering `ActivityBar` alone and through App with
+UI tests, `app/ui/tests/p11-activity/`, rendering `ActivityBar` alone and through App with
 `app/ui/tests/theme/harness.ts`; elements by role and accessible name:
 
 - `right_click_opens_the_checklist` (on a button and on the bar's empty end),
@@ -61,7 +64,9 @@ Vitest, `app/ui/tests/p11-activity/`, rendering `ActivityBar` alone and through 
 - `plugins_shows_while_it_has_a_problem`: hidden, a problem arrives: the button and its marker
   show; the problem clears: hidden again.
 - `the_choice_is_stored` (the key and its JSON), `other_windows_follow` (a `storage` event).
-- `unknown_and_unreadable_storage_show_all` (an unknown id, a non-list, invalid JSON, seven ids).
+- `unknown_and_unreadable_storage_show_all` (an unknown id, `settings`, a repeat, a non-list,
+  invalid JSON, seven ids: read as the Storage rule says).
+- `the_plugins_item_notes_its_problem` (its hint while hidden with a problem).
 - `a_refused_write_says_so` (a `setItem` that throws).
 - `a_hidden_view_stays_open`.
 - `the_menu_is_lazy`: `ActivityBar` imports `activityMenu` only through `lazy()`.
