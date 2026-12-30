@@ -82,9 +82,19 @@ The spec's Amendments from P11-S1 hold over this file where they differ:
   Shift+F10 and the context menu key, reading the focused button from the event, instead of one
   per button. Take both trims first; the allowance stays 300 B.
 
+## Record
+
+- **First chunk** by the gate's encoder: 169,607 B at the base, **169,946 B** after (+339 B of
+  lane E's 300 B: 39 B over, for the reserve to cover or the controller to rule on). The
+  one-handler trim is taken. The `useGroupList` trim measured +261 B but fails
+  `other_windows_follow`, which wants another key's `storage` event to leave the bar alone while
+  `useGroupList` reads every list again on any key's event; the list is therefore kept by
+  `activityPrefs.ts` itself, following only its own key (+77 B over the trim).
+- **`activityMenu`**: 746 B of its 2 KiB.
+
 ## Steps
 
-- [ ] Test author (blind): the tests above; they fail; `test(P11-T08)` (deleting `lane-e.test.ts`).
+- [x] Test author (blind): the tests above; they fail; `test(P11-T08)` (deleting `lane-e.test.ts`).
 - [ ] Implementer until green; `cd app/ui && npx vitest run && npx tsc --noEmit`, `cargo xtask
   check --fast`; the first chunk within lane E's 300 B and `activityMenu` within its budget,
   recorded here; `feat(P11-T08)`.
