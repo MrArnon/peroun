@@ -4,12 +4,7 @@ all-features = false
 
 [advisories]
 yanked = "deny"
-ignore = [
-  # zbus 5 has no fixed release and the Tauri plugins for notifications, the opener and single
-  # instance still need it; a session-bus peer could stop Peroun's notifications, not run code.
-  # zbus 6 is on the fixed 6.9.0. Drop this when those plugins move to zbus 6.
-  { id = "RUSTSEC-2026-0724", reason = "no fixed zbus 5 release; the Tauri plugins need zbus 5" },
-]
+ignore = []
 
 [licenses]
 # Keep in sync with CONTRIBUTING.md and xtask/src/licenses.rs (`cargo xtask check` compares them).

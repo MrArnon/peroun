@@ -1,0 +1,1 @@
+- On Linux, a message on the session bus can no longer stop Peroun's notifications or use up its memory.
