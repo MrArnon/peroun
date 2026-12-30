@@ -4,6 +4,13 @@ import { addNotices, noticeTitle, STATE_WORD } from "./notices";
 import type { ShownAsk } from "./signal";
 import "./toast.css";
 
+// A title that already says the state (a terminal's "… needs you") gets no state word after it.
+const SAID: Record<ShownAsk["state"], RegExp> = {
+  needsYou: / needs you(?:r input)?$/,
+  finished: / finished$/,
+  failed: / failed$/,
+};
+
 function Notice(props: {
   ask: ShownAsk;
   onShow: (key: string) => void;
@@ -40,7 +47,8 @@ function Notice(props: {
       }}
     >
       <p className="notice-text">
-        <strong>{title}</strong> {STATE_WORD[ask.state]}
+        <strong>{title}</strong>
+        {SAID[ask.state].test(title) ? null : ` ${STATE_WORD[ask.state]}`}
       </p>
       {ask.sessionKey !== "" && (
         <button
