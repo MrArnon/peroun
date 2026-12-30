@@ -77,6 +77,9 @@ test("without_a_logout_the_button_reads_how_to_sign_out", async () => {
   });
   const how = await screen.findByRole("button", { name: "How to sign out" });
   await waitText("This agent does not sign out through Peroun; use its own command.");
+  expect(screen.getByRole("status").textContent).toBe(
+    "This agent does not sign out through Peroun; use its own command.",
+  );
   await act(async () => {
     fireEvent.click(how);
   });
@@ -100,6 +103,11 @@ test("open_again_shows_why_it_could_not", async () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Open again" }));
   });
   await waitText("This sign-in has ended", panel);
+  expect(
+    within(panel)
+      .getAllByRole("status")
+      .map((n) => n.textContent),
+  ).toContain("This sign-in has ended");
   expect(account.accountSignInOpen).toHaveBeenCalledWith(LOGIN_ID);
 });
 

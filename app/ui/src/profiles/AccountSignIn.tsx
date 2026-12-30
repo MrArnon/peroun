@@ -182,7 +182,11 @@ function Flow({
           <button type="button" onClick={openAgain}>
             Open again
           </button>
-          {openNote && <span className="account-note">{openNote}</span>}
+          {openNote && (
+            <span role="status" className="account-note">
+              {openNote}
+            </span>
+          )}
         </p>
       )}
       {phase.at === "failed" && (
@@ -313,7 +317,11 @@ export function AccountSignIn({
           {noLogout ? "How to sign out" : "Sign out"}
         </button>
       )}
-      {note && <span className="account-note">{note}</span>}
+      {note && (
+        <span role="status" className="account-note">
+          {note}
+        </span>
+      )}
       {open && <Panel connection={connection} onEnd={ended} />}
     </div>
   );
