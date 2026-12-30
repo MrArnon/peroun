@@ -222,8 +222,8 @@ context.
   at import, before the demo writes it; the scene hides them through the menu, as a user would.
 - The README's two new shots, at 1280×800 in light: `sign-in-code-light.png` (155,810 B, shot
   again with the new code step) and `mcp-sign-in-light.png` (86,614 B), each under 300 KB. Review
-  shots of every scene view in both
-  themes and of the guide at 900×700 stay outside the repository (`/tmp/peroun-1-1-1-shots/`).
+  shots of every scene view in both themes and of the guide at 900×700 stay outside the
+  repository (`/tmp/peroun-1-1-1-shots/`).
 
 ## Cross-lane tests
 
@@ -315,13 +315,31 @@ Left open, each with its reason:
   kept `url` for a joined run.
 - UI M7 (a second "Sign in" on a problem row opens a second login tab), and the earlier T06 M3
   and T08 M1.
-- Spec M4 (a name the core refuses shows as a toast, not on the row): the row or an amendment of
-  Section 5 is the controller's choice.
+- Spec M4 (a name the core refuses shows as a toast, not on the row): ruled as built, the toast
+  kept.
 - Spec M3's code route (`>=` in the tick) breaks P11-T06's blind tick test, which pins the
-  150 s spacing; V3 records it instead. Spec M5 keeps P11-T05's 5 s (V4); the account help's
-  21 s is the other choice.
+  150 s spacing; V3 records it instead. Spec M5 keeps P11-T05's 5 s (V4). Both ruled as built.
+- Re-review UI M1: the tab guide's ended line mounts with its text, so it may not be announced.
+- Re-review UI M2: a refused "Show all" keeps its alert and shows it again on the next hide.
+- Re-review UI M3: after a code send that fails, the focus stays on the status line.
+- Re-review platform 1: a tab that reaches its prompt after the guide's first signed-in read
+  stays waiting.
+- Re-review spec N1: after a refused code, the refused alert replaces the failed end and the
+  ended line, which no amendment records.
 
-The re-review of what changed is to be filled at release.
+A scoped re-review of `1ef3ce8b..4214769f` by three reviewers, read-only, with their targeted
+Vitest runs passing: UI, platform and spec all Approved, none Critical or Important.
+
+| Lens | Closed | Minor |
+| --- | --- | --- |
+| UI | I1 to I3, M1 to M4, M6 | 3 (left above) |
+| Platform | I1, M1, M2 | 1 (left above) |
+| Spec and docs | I1, I2, M1 to M3, M5 to M9 | 2: N1 left above; N2 fixed in this record |
+
+The controller's rulings on the concerns the review left open, all as built: the MCP re-check
+spacing of about 150 s (V3), the MCP help's 5 s timeout (V4), and the refused MCP server name as a
+toast (spec M4, left above). Spec N2's fix: "Manual checks added" names the wave's Windows and
+Linux rows.
 
 ## Rulings
 
@@ -364,8 +382,11 @@ the guide in a narrow and a wide window, and the ended tab after "Start again"; 
 and a save that starts no program; a `/mcp` sign-in clearing the rows; "Show all" and Settings'
 "Show" with the owner's own list; and a fresh user account's first start. macOS: a sign-in whose
 keychain save waits on a system question (spec A18, which P11-S1 could not see). Windows: a code
-through the guide into a sign-in tab under the console host, and an account connection's own
-credential. Linux: the same in a sign-in tab, with the credential in the connection's folder.
+through the guide into a sign-in tab under the console host, an account connection's own
+credential, a sign-in elsewhere ending a waiting tab with a `claude.exe` and a `claude.cmd`
+install, and the browser staying open after a sign-in started with none open. Linux: the same in
+a sign-in tab, with the credential in the connection's folder, and the browser staying open the
+same way.
 
 ## Known limits
 
@@ -409,7 +430,7 @@ branch deleted by its full ref; never a `release/*` branch, `main` or a tag.
 | --- | --- |
 | Gates on `lane/p11-int`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`, the hosted runners' account, MCP sign-in and Windows-only tests | `b4a525d1` passed all three local gates (see [Gates](#gates)); on the release commit and the hosted runners, to be filled at release |
 | Bundle and binary tables, the product-name sweep | Filled from `b4a525d1` (see [Bundle and binary](#bundle-and-binary)); the encoder's figure on the release commit, the installers and the sweep to be filled at release |
-| Final review, one wave of fixes, re-review | Five lenses and one wave of fixes on `lane/p11-fx` (see [Final review](#final-review)); the re-review to be filled at release |
+| Final review, one wave of fixes, re-review | Five lenses and one wave of fixes on `lane/p11-fx` and a scoped re-review by three lenses, all Approved (see [Final review](#final-review)) |
 | `cargo xtask changelog 1.1.1`, the fragments deleted, version 1.1.1, task statuses | To be filled at release |
 | Dry run on `release-dry/1.1.1`, then the branch deleted | To be filled at release |
 | `release/1.1.1` pushed, `v1.1.1` tagged on it | To be filled at release |
