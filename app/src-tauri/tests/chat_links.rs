@@ -311,10 +311,12 @@ fn windows_file_urls_with_drives_and_shares() {
     let through_share = unc(&record);
     assert_eq!(ask(&l, &links, &known, home, &through_share), Ok(None));
 
+    // Windows keeps a share in a canonical path (`\\?\UNC\localhost\C$\…`), so the record is
+    // compared as the share names it.
     let on_share = [PathBuf::from(unc(&l.known_b))];
     resolves_to(
         ask(&l, &links, &on_share, home, &through_share),
-        &record,
+        Path::new(&through_share),
         &links,
     );
 }
