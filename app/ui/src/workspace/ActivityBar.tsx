@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from "react";
+import { lazy, Suspense, useState, useSyncExternalStore } from "react";
 import { MCP_NAMES_SHOWN } from "../releaseLimits";
 import { Icon } from "../ui/icons";
+import { HIDEABLE, useActivityHidden } from "./activityPrefs";
 import { problems, request, subscribe } from "./mcpWatch";
 
 export type View = "sessions" | "files" | "search" | "extensions" | "config" | "settings";
@@ -28,6 +29,10 @@ const MARKER = {
 
 type Props = { active: View | null; onSelect: (view: View) => void; problems?: number };
 
+export type MenuAt = { x?: number; y?: number; back: Element | null };
+
+const ActivityMenu = lazy(() => import("./activityMenu"));
+
 const TITLE = VIEW_TITLE.extensions;
 
 const marked = () => {
@@ -45,11 +50,20 @@ const marked = () => {
 
 export function ActivityBar({ active, onSelect }: Props) {
   const marker = useSyncExternalStore(subscribe, marked);
+  const hidden = useActivityHidden();
+  const [at, setAt] = useState<MenuAt | null>();
+  // A key event has no pointer: the menu then opens at the focused button.
+  const menu = (e: { preventDefault(): void; clientX?: number; clientY?: number }) => {
+    e.preventDefault();
+    setAt((a) => a || { x: e.clientX, y: e.clientY, back: document.activeElement });
+  };
   const item = (view: View) => {
     const name = view === "extensions" ? marker : VIEW_TITLE[view];
     const shown = name !== VIEW_TITLE[view];
+    if (!shown && hidden.includes(view)) return null;
     return (
       <button
+        key={view}
         type="button"
         className="activity-item"
         aria-label={name}
@@ -67,13 +81,19 @@ export function ActivityBar({ active, onSelect }: Props) {
     );
   };
   return (
-    <nav className="activity-bar" aria-label="Activity">
-      {item("sessions")}
-      {item("files")}
-      {item("search")}
-      {item("extensions")}
-      {item("config")}
+    <nav
+      className="activity-bar"
+      aria-label="Activity"
+      onContextMenu={menu}
+      onKeyDown={(e) => (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && menu(e)}
+    >
+      {HIDEABLE.map(item)}
       <div className="activity-end">{item("settings")}</div>
+      {at !== undefined && (
+        <Suspense>
+          <ActivityMenu at={at} hidden={hidden} close={setAt} />
+        </Suspense>
+      )}
     </nav>
   );
 }
