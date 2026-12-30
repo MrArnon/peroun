@@ -115,7 +115,11 @@ impl Lab {
         let bin = root.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
         let program = bin.join(format!("claude{}", std::env::consts::EXE_SUFFIX));
-        fs::copy(fake_program(), &program).unwrap();
+        // A link, not a copy: on Linux a child forked by another thread while the copy is open
+        // for writing keeps it open until its exec, and running the copy then fails (ETXTBSY).
+        if fs::hard_link(fake_program(), &program).is_err() {
+            fs::copy(fake_program(), &program).unwrap();
+        }
         let out = fixture("status-signed-out.json")["json"].clone();
         let mut signed_in = out.clone();
         signed_in["loggedIn"] = Value::Bool(true);
