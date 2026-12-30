@@ -1127,6 +1127,71 @@ fn methods_with_bad_names_or_too_much_are_refused() {
     assert_eq!(on_windows(exe), Ok(PathBuf::from(exe)));
 }
 
+#[test]
+fn a_windows_shim_runs_through_cmd_with_its_words_kept() {
+    const WINDOWS_UNSAFE: &str =
+        "This agent's command cannot be run safely on Windows; choose its .exe instead";
+    let method = record_with(&["--fake-login"], &[]);
+    let run = |program: &str, args: &[&str]| {
+        let launch = Launch {
+            agent_id: AGENT_ID.to_string(),
+            name: "fake agent".to_string(),
+            program: PathBuf::from(program),
+            args: strings(args),
+        };
+        terminal_command(&launch, &method, Os::Windows)
+            .map(|parts| (parts.program.to_string_lossy().into_owned(), parts.args))
+    };
+
+    let (program, args) = run(r"C:\fake\bin\fake-agent.cmd", &["--fake-acp"]).unwrap();
+    assert!(
+        program.to_ascii_lowercase().ends_with(r"\system32\cmd.exe"),
+        "{program}"
+    );
+    let root = &program[..program.len() - r"\System32\cmd.exe".len()];
+    assert!(
+        root.len() >= 3 && root.as_bytes()[1] == b':' && root.as_bytes()[2] == b'\\',
+        "{program}"
+    );
+    assert_eq!(
+        args,
+        strings(&[
+            "/d",
+            "/s",
+            "/c",
+            r"C:\fake\bin\fake-agent.cmd",
+            "--fake-acp",
+            "--fake-login"
+        ])
+    );
+
+    let (_, args) = run(r"C:\fake tools\fake-agent.BAT", &[]).unwrap();
+    assert_eq!(
+        args,
+        strings(&[
+            "/d",
+            "/s",
+            "/c",
+            "call",
+            r"C:\fake tools\fake-agent.BAT",
+            "--fake-login"
+        ])
+    );
+
+    for (program, words) in [
+        (r"C:\fake\bin\fake&agent.cmd", &[][..]),
+        (r"C:\fake\bin\fake-agent.cmd", &["a|b"][..]),
+        (r"C:\fake\bin\fake-agent.cmd", &["100%"][..]),
+        (r"C:\fake\bin\fake-agent.cmd", &["trailing\\"][..]),
+    ] {
+        assert_eq!(
+            run(program, words),
+            Err(WINDOWS_UNSAFE.to_string()),
+            "{program} {words:?}"
+        );
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn cmd_shims_follow_the_character_rule() {
