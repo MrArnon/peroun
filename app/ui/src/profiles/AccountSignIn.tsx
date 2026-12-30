@@ -137,6 +137,8 @@ function Flow({
 }) {
   const [phase, setPhase] = useState<Phase>({ at: "choices", list: null });
   const [codeOpen, setCodeOpen] = useState(false);
+  // Once opened the code part stays mounted, so folding it keeps a check in progress.
+  const [codeKept, setCodeKept] = useState(false);
   const [checking, setChecking] = useState(false);
   const partId = useId();
   const login = useRef<string | null>(null);
@@ -162,7 +164,10 @@ function Flow({
     }
     if (login.current === null || e.loginId !== login.current) return;
     if (e.phase === "url") {
-      if (e.noBrowser) setCodeOpen(true);
+      if (e.noBrowser) {
+        setCodeOpen(true);
+        setCodeKept(true);
+      }
       setPhase((p) => (p.at === "waiting" ? { ...p, url: e.url ?? null } : p));
       return;
     }
@@ -284,12 +289,15 @@ function Flow({
             className="account-disclosure"
             aria-expanded={codeOpen}
             aria-controls={partId}
-            onClick={() => setCodeOpen((o) => !o)}
+            onClick={() => {
+              setCodeOpen((o) => !o);
+              setCodeKept(true);
+            }}
           >
             The page shows a code instead?
           </button>
           <div id={partId} hidden={!codeOpen}>
-            {codeOpen && phase.id && (
+            {codeKept && phase.id && (
               <Suspense fallback={null}>
                 <SignInGuide
                   key={phase.id}

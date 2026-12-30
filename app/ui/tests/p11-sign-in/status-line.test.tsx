@@ -89,3 +89,20 @@ test("the_disclosure_names_the_part_it_opens", async () => {
   expect(part).not.toBeNull();
   expect(part?.contains(field(dialog()))).toBe(true);
 });
+
+test("folding_while_checking_keeps_the_check", async () => {
+  account.accountSignInCode.mockImplementation(() => new Promise(() => {}));
+  await waiting();
+  await openCodePart();
+  await type(field(dialog()) as HTMLInputElement, CODE);
+  await pressEnter(field(dialog()) as HTMLInputElement, account.accountSignInCode);
+  await flush();
+  const toggle = within(dialog()).getByRole("button", { name: T.toggle });
+  await click(toggle);
+  await flush();
+  expect(statusLines()).toEqual([T.checking]);
+  await click(toggle);
+  await flush();
+  expect(field(dialog())).toBeDisabled();
+  expect(account.accountSignInCode).toHaveBeenCalledTimes(1);
+});
