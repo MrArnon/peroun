@@ -14,8 +14,8 @@ const KIND_LABEL: Record<KindType, string> = {
   gateway: "Gateway URL",
   bedrock: "Cloud model service (region and credentials profile)",
   vertex: "Cloud model service (project and region)",
-  "account:subscription": "Subscription account",
-  "account:organization": "Organization account (SSO)",
+  "account:subscription": "Subscription account (default agent)",
+  "account:organization": "Organization account, SSO (default agent)",
 };
 
 const ACCOUNT_HINT =
@@ -214,7 +214,12 @@ export function ProfileForm({ profile, onSave, focusFirst = false, account = fal
       </fieldset>
       <fieldset className="field-group">
         <legend>Access</legend>
-        {type.startsWith("account:") && <p className="settings-hint">{ACCOUNT_HINT}</p>}
+        {type.startsWith("account:") && (
+          <p className="settings-hint">
+            Signs in to the default agent, <code>claude</code>, with a sign-in of its own in a
+            folder of its own. {ACCOUNT_HINT}
+          </p>
+        )}
         {type === "gateway" && (
           <div className="field">
             <label>

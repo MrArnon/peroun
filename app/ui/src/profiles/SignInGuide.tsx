@@ -1,5 +1,17 @@
 // The guide beside a sign-in that waits: its steps, the code field and the terminal's state.
-import type { JSX } from "react";
+import { type FormEvent, type JSX, useContext, useEffect, useRef, useState } from "react";
+import type { PtyExit } from "../api";
+import { ACCOUNT_CODE_MAX, ACCOUNT_CODE_MIN, ACCOUNT_STATUS_POLL_MS } from "../releaseLimits";
+import { TerminalOpener } from "../workspace/terminalOpener";
+import { onTabExit, REFUSED } from "./AccountSignIn";
+import {
+  accountAuthStatus,
+  accountSignInCode,
+  accountSignInTabCode,
+  accountSignInTabState,
+  onAccountSignIn,
+} from "./accountApi";
+import "./signInGuide.css";
 
 export type GuideProps = {
   connection: string;
@@ -8,8 +20,286 @@ export type GuideProps = {
     | { ptyId: string; title: string; login: boolean; choiceId: string | null };
   // "again": the parent starts the sign-in anew (a new run, or a new terminal sign-in).
   onEnd: (how: "done" | "closed" | "again") => void;
+  // The panel's status line reads "Checking the code…" while this holds.
+  onChecking?: (on: boolean) => void;
 };
+type Tab = Extract<GuideProps["target"], { ptyId: string }>;
 
-export default function SignInGuide(_props: GuideProps): JSX.Element | null {
-  return null;
+const NOT_A_CODE = "This does not look like a sign-in code.";
+const NO_CLIPBOARD = "Peroun could not read the clipboard; paste into the field and press Enter.";
+
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const isCode = (s: string) =>
+  s.length >= ACCOUNT_CODE_MIN && s.length <= ACCOUNT_CODE_MAX && /^[!"$-~]+#[!"$-~]+$/.test(s);
+
+function Address({ url }: { url: string }) {
+  const copy = () =>
+    void Promise.resolve()
+      .then(() => navigator.clipboard.writeText(url))
+      .catch(() => {});
+  return (
+    <>
+      {" "}
+      <code>{url}</code>{" "}
+      <button type="button" onClick={copy}>
+        Copy address
+      </button>{" "}
+    </>
+  );
+}
+
+// The code is held only while typed; it leaves in one call and the field is emptied.
+function CodeField({ send, busy }: { send: (code: string) => Promise<void>; busy: boolean }) {
+  const [value, setValue] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const [noClipboard, setNoClipboard] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const code = value.trim();
+    if (!code) return;
+    if (!isCode(code)) return setNote(NOT_A_CODE);
+    setValue("");
+    setNote(null);
+    send(code).catch((err) => setNote(text(err)));
+  };
+  const paste = () => {
+    setNoClipboard(false);
+    Promise.resolve()
+      .then(() => navigator.clipboard.readText())
+      .then(setValue, () => {
+        setNoClipboard(true);
+        input.current?.focus();
+      });
+  };
+  return (
+    <>
+      <form className="sign-in-code" onSubmit={submit}>
+        <label>
+          Paste the code
+          <input
+            ref={input}
+            value={value}
+            disabled={busy}
+            onChange={(e) => setValue(e.target.value)}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+          />
+        </label>
+        <button type="button" disabled={busy} onClick={paste}>
+          Paste
+        </button>
+      </form>
+      {noClipboard && <p>{NO_CLIPBOARD}</p>}
+      {note && <p role="alert">{note}</p>}
+    </>
+  );
+}
+
+// The waiting panel's code part: the field stays disabled from a send until the run answers.
+function CodePart({
+  loginId,
+  printed,
+  onChecking,
+}: {
+  loginId: string;
+  printed: string | null;
+  onChecking?: (on: boolean) => void;
+}) {
+  const [checking, setChecking] = useState(false);
+  const report = useRef(onChecking);
+  report.current = onChecking;
+  useEffect(() => {
+    report.current?.(checking);
+    return () => report.current?.(false);
+  }, [checking]);
+  useEffect(
+    () =>
+      onAccountSignIn((e) => {
+        if (e.loginId === loginId && e.phase !== "url") setChecking(false);
+      }),
+    [loginId],
+  );
+  const send = (code: string) => {
+    setChecking(true);
+    return accountSignInCode(loginId, code).catch((e) => {
+      setChecking(false);
+      throw e;
+    });
+  };
+  return (
+    <div className="sign-in-part">
+      <ol>
+        <li>After you approve, the page shows a sign-in code with a Copy button. Press Copy.</li>
+        <li>
+          Paste the code here and press Enter, or press Paste.
+          <CodeField send={send} busy={checking} />
+        </li>
+        <li>
+          Peroun types the code into the waiting sign-in and presses Enter. When the agent says you
+          are signed in, this closes, the connection reads Signed in, and a session waiting for the
+          sign-in starts.
+        </li>
+        {printed && (
+          <li>
+            No page opened? Open this address in your browser:
+            <Address url={printed} />
+            It shows the code to paste here.
+          </li>
+        )}
+      </ol>
+    </div>
+  );
+}
+
+const STEP_1 =
+  "Approve the sign-in in the browser page the agent opened. If none opened, open the address the terminal prints after “If the browser didn't open, visit:”, shown here too:";
+const STEP_3_END =
+  "Peroun types it at the terminal's “Paste code here if prompted >” line and presses Enter. You can also click the terminal, paste the code there and press Enter.";
+const PREFIX = "Sign in: ";
+
+type Seen = { address: string | null; refused: boolean; failed: boolean };
+
+// Asks the status and the tab's state every poll, never two at once, and at the tab's end.
+function useTabState(connection: string, ptyId: string, done: () => void): Seen {
+  const [seen, setSeen] = useState<Seen>({ address: null, refused: false, failed: false });
+  const finished = useRef(done);
+  finished.current = done;
+  useEffect(() => {
+    let live = true;
+    let asking = false;
+    let again = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let exit: PtyExit | null = null;
+    const ask = () => {
+      if (!live) return;
+      if (asking) {
+        again = true;
+        return;
+      }
+      asking = true;
+      clearTimeout(timer);
+      void Promise.all([
+        accountAuthStatus(connection, true).catch(() => null),
+        accountSignInTabState(ptyId).catch(() => null),
+      ]).then(([status, state]) => {
+        asking = false;
+        if (!live) return;
+        if (status?.state === "signedIn") {
+          live = false;
+          return finished.current();
+        }
+        const ended = !!state?.ended || exit !== null;
+        const code = state?.ended ? state.code : (exit?.code ?? null);
+        setSeen((s) => ({
+          address: state?.address ?? s.address,
+          refused: s.refused || !!state?.refused,
+          failed: ended && code !== 0,
+        }));
+        if (again) {
+          again = false;
+          ask();
+        } else if (!ended) timer = setTimeout(ask, ACCOUNT_STATUS_POLL_MS);
+      });
+    };
+    const stop = onTabExit(ptyId, (p) => {
+      exit = p;
+      ask();
+    });
+    ask();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      stop();
+    };
+  }, [connection, ptyId]);
+  return seen;
+}
+
+function TabGuide({
+  connection,
+  tab,
+  onEnd,
+}: {
+  connection: string;
+  tab: Tab;
+  onEnd: GuideProps["onEnd"];
+}) {
+  const opener = useContext(TerminalOpener);
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  const seen = useTabState(connection, tab.ptyId, () => end.current("done"));
+  const command = tab.title.startsWith(PREFIX) ? tab.title.slice(PREFIX.length) : null;
+  return (
+    <section className="sign-in-guide" aria-label="Finish signing in">
+      <h2>Finish signing in in the terminal</h2>
+      {!tab.login && (
+        <p>
+          In the terminal, type <code>/login</code> and press Enter.
+        </p>
+      )}
+      <p>
+        {"Peroun opened the agent's own sign-in in the terminal tab "}
+        {command === null ? (
+          <code>{tab.title}</code>
+        ) : (
+          <>
+            {PREFIX}
+            <code>{command}</code>
+          </>
+        )}
+        .
+      </p>
+      <ol>
+        <li>
+          {STEP_1}
+          {seen.address && <Address url={seen.address} />} Use the newest page; an earlier one no
+          longer works.
+        </li>
+        <li>If the page then shows a sign-in code, press its Copy button.</li>
+        {tab.login ? (
+          <li>
+            Paste it here and press Enter, or press Paste:
+            <CodeField send={(code) => accountSignInTabCode(tab.ptyId, code)} busy={false} />
+            {STEP_3_END}
+          </li>
+        ) : (
+          <li>Paste the code in the terminal and press Enter.</li>
+        )}
+        <li>
+          When the agent says you are signed in, this closes and the connection reads Signed in. If
+          the terminal says the code was wrong or has expired, press Start again.
+        </li>
+      </ol>
+      {seen.refused && <p role="alert">{REFUSED}</p>}
+      {seen.failed && <p>The sign-in in the terminal ended without signing in.</p>}
+      <div className="sign-in-guide-buttons">
+        <button type="button" onClick={() => opener.focus(tab.ptyId)}>
+          Show the terminal
+        </button>
+        <button type="button" onClick={() => end.current("again")}>
+          Start again
+        </button>
+        <button type="button" onClick={() => end.current("closed")}>
+          Close
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export default function SignInGuide({
+  connection,
+  target,
+  onEnd,
+  onChecking,
+}: GuideProps): JSX.Element {
+  return "loginId" in target ? (
+    <CodePart loginId={target.loginId} printed={target.printed} onChecking={onChecking} />
+  ) : (
+    <TabGuide connection={connection} tab={target} onEnd={onEnd} />
+  );
 }

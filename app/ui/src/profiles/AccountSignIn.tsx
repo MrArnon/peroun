@@ -1,10 +1,9 @@
 // The default agent's account: its state line and "Sign in…" in Settings, the panel in the card.
-import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AccountChoice, AccountSignInEvent, AccountStatus } from "../agent-types";
-import { onPtyExit, type PtyExit, ptyList } from "../api";
-import { type OpenTerminal, TerminalOpener } from "../workspace/terminalOpener";
-import { raiseNotice } from "../workspace/toast/signal";
+import { onPtyExit, type PtyExit, ptyClose, ptyList } from "../api";
+import { TerminalOpener } from "../workspace/terminalOpener";
 import { useModal } from "../workspace/useModal";
 import {
   accountAuthStatus,
@@ -15,7 +14,10 @@ import {
   accountSignOut,
   onAccountSignIn,
 } from "./accountApi";
+import type { GuideProps } from "./SignInGuide";
 import "./account.css";
+
+const SignInGuide = lazy(() => import("./SignInGuide"));
 
 export type AccountSignInProps = {
   connection: string;
@@ -28,10 +30,63 @@ export type AccountSignInProps = {
 };
 
 type End = "done" | "closed";
+type Tab = Extract<GuideProps["target"], { ptyId: string }>;
+type Opened = Omit<Tab, "title"> & { title?: string };
 type Phase =
   | { at: "choices"; list: AccountChoice[] | null }
-  | { at: "waiting"; url: string | null }
+  | { at: "waiting"; id: string | null; url: string | null; again: boolean }
+  | { at: "refused"; id: string }
   | { at: "failed"; message: string };
+
+// This window's sign-ins in progress, per connection, and who shows a tab's guide.
+type Busy = { run: { loginId: string } | Tab; owner: symbol; stop?: Promise<() => void> };
+const busy = new Map<string, Busy>();
+const guides = new Map<string, { tab: Tab; owner: symbol }>();
+const watchers = new Set<(by: symbol | null) => void>();
+const tabExits = new Map<string, Set<(p: PtyExit) => void>>();
+const changed = (by: symbol | null) => {
+  for (const w of [...watchers]) w(by);
+};
+
+export const REFUSED =
+  "The agent did not accept the code. It may be mistyped, or older than the page allows. Start again for a new page.";
+
+// The guide hears its tab's end through the record, which holds the one subscription.
+export function onTabExit(ptyId: string, cb: (p: PtyExit) => void): () => void {
+  const set = tabExits.get(ptyId) ?? new Set();
+  tabExits.set(ptyId, set);
+  set.add(cb);
+  return () => {
+    set.delete(cb);
+    if (set.size === 0 && tabExits.get(ptyId) === set) tabExits.delete(ptyId);
+  };
+}
+
+function clearBusy(connection: string, by: symbol | null, only?: Busy) {
+  const b = busy.get(connection);
+  if (!b || (only && b !== only)) return;
+  busy.delete(connection);
+  void b.stop?.then((u) => u());
+  changed(by);
+}
+
+function setBusy(connection: string, run: Busy["run"], owner: symbol) {
+  void busy.get(connection)?.stop?.then((u) => u());
+  const b: Busy = { run, owner };
+  if ("ptyId" in run)
+    b.stop = onPtyExit((p) => {
+      if (p.id !== run.ptyId) return;
+      for (const cb of [...(tabExits.get(p.id) ?? [])]) cb(p);
+      clearBusy(connection, null, b);
+    }).catch(() => () => {});
+  busy.set(connection, b);
+  changed(owner);
+}
+
+const runOf = (connection: string, owner?: symbol) => {
+  const b = busy.get(connection);
+  return b && "loginId" in b.run && (!owner || b.owner === owner) ? b.run.loginId : null;
+};
 
 const STATE: Record<AccountStatus["state"], string> = {
   signedIn: "Signed in",
@@ -55,21 +110,15 @@ const quietly = (p: () => Promise<unknown>) =>
     .then(p)
     .catch(() => {});
 
-export const FALLBACK_NOTICE = "Peroun did not recognise this sign-in; finish it here";
-
-// The tab takes the core's title and says why it opened.
-function openFallback(opener: OpenTerminal, ptyId: string, title?: string) {
-  const named = title
-    ? Promise.resolve(title)
+// The tab takes the core's title.
+const titled = (t: Opened): Promise<Tab> =>
+  (t.title
+    ? Promise.resolve(t.title)
     : ptyList().then(
-        (all) => all.find((p) => p.id === ptyId)?.title || "Sign in",
+        (all) => all.find((p) => p.id === t.ptyId)?.title || "Sign in",
         () => "Sign in",
-      );
-  void named.then((t) => {
-    opener.open(ptyId, t);
-    raiseNotice({ sessionKey: "", title: FALLBACK_NOTICE, state: "needsYou", plain: true });
-  });
-}
+      )
+  ).then((title) => ({ ...t, title }));
 
 const stateLine = (s: AccountStatus) =>
   s.state === "signedIn" && s.kind ? `${STATE.signedIn} (${KIND[s.kind]})` : STATE[s.state];
@@ -77,15 +126,21 @@ const stateLine = (s: AccountStatus) =>
 // One sign-in: the choices, then the wait for the browser. Its address lives only here.
 function Flow({
   connection,
+  owner,
   inline = false,
   onEnd,
 }: {
   connection: string;
+  owner: symbol;
   inline?: boolean;
-  onEnd: (how: End, tab?: string) => void;
+  onEnd: (how: End, tab?: Opened) => void;
 }) {
-  const opener = useContext(TerminalOpener);
   const [phase, setPhase] = useState<Phase>({ at: "choices", list: null });
+  const [codeOpen, setCodeOpen] = useState(false);
+  // Once opened the code part stays mounted, so folding it keeps a check in progress.
+  const [codeKept, setCodeKept] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const partId = useId();
   const login = useRef<string | null>(null);
   const chosen = useRef("");
   // Events that arrive before the run's id are held until it comes.
@@ -93,6 +148,13 @@ function Flow({
   const alive = useRef(true);
   const end = useRef(onEnd);
   end.current = onEnd;
+  const release = () => {
+    const id = login.current;
+    login.current = null;
+    if (id && runOf(connection, owner) === id) clearBusy(connection, owner);
+  };
+  const leave = useRef(release);
+  leave.current = release;
 
   const onEvent = useRef((_: AccountSignInEvent) => {});
   onEvent.current = (e) => {
@@ -102,17 +164,23 @@ function Flow({
     }
     if (login.current === null || e.loginId !== login.current) return;
     if (e.phase === "url") {
-      setPhase((p) => (p.at === "waiting" ? { at: "waiting", url: e.url ?? null } : p));
+      if (e.noBrowser) {
+        setCodeOpen(true);
+        setCodeKept(true);
+      }
+      setPhase((p) => (p.at === "waiting" ? { ...p, url: e.url ?? null } : p));
       return;
     }
-    login.current = null;
+    if (e.phase === "codeRefused") return setPhase({ at: "refused", id: e.loginId });
+    release();
     if (e.phase === "done") end.current("done");
     else if (e.phase === "failed")
       setPhase({ at: "failed", message: e.message ?? "The sign-in did not finish." });
-    else {
-      if (e.ptyId) openFallback(opener, e.ptyId);
-      end.current("closed", e.ptyId);
-    }
+    else
+      end.current(
+        "closed",
+        e.ptyId ? { ptyId: e.ptyId, login: true, choiceId: chosen.current } : undefined,
+      );
   };
 
   useEffect(() => {
@@ -122,39 +190,42 @@ function Flow({
       alive.current = false;
       stop();
       const running = login.current;
+      leave.current();
       if (running) quietly(() => accountSignInCancel(running));
     };
   }, []);
 
   const loading = phase.at === "choices" && phase.list === null;
+  const pick = useRef((_: string) => {});
   useEffect(() => {
     if (!loading) return;
     let live = true;
     const failed = (e: unknown) => live && setPhase({ at: "failed", message: text(e) });
     accountSignInChoices(connection).then((list) => {
       if (!live) return;
+      if (list.length === 1) return pick.current(list[0].id);
       if (list.length > 0) return setPhase({ at: "choices", list });
       accountSignInTerminal(connection, null).then((tab) => {
-        if (!live) return;
-        openFallback(opener, tab.ptyId, tab.title);
-        end.current("closed", tab.ptyId);
+        if (live) end.current("closed", { ...tab, login: tab.login !== false, choiceId: null });
       }, failed);
     }, failed);
     return () => {
       live = false;
     };
-  }, [loading, connection, opener]);
+  }, [loading, connection]);
 
-  const choose = (choiceId: string) => {
+  const choose = (choiceId: string, again = false) => {
     chosen.current = choiceId;
     early.current = [];
-    setPhase({ at: "waiting", url: null });
+    setPhase({ at: "waiting", id: null, url: null, again });
     accountSignIn(connection, choiceId).then(
       ({ loginId }) => {
         if (!alive.current) return quietly(() => accountSignInCancel(loginId));
         const held = early.current ?? [];
         early.current = null;
         login.current = loginId;
+        setBusy(connection, { loginId }, owner);
+        setPhase((p) => (p.at === "waiting" ? { ...p, id: loginId } : p));
         for (const e of held) onEvent.current(e);
       },
       (e) => {
@@ -163,19 +234,24 @@ function Flow({
       },
     );
   };
+  pick.current = choose;
 
   // A new run with the same choice; the old one's events are no longer followed.
   const openAgain = () => {
     const running = login.current;
     if (!running) return;
-    login.current = null;
+    release();
     void Promise.resolve()
       .then(() => accountSignInCancel(running))
       .catch(() => {})
-      .then(() => alive.current && choose(chosen.current));
+      .then(() => alive.current && choose(chosen.current, true));
   };
 
-  const url = phase.at === "waiting" ? phase.url : null;
+  const cancel = (
+    <button type="button" className="dialog-button" onClick={() => end.current("closed")}>
+      Cancel
+    </button>
+  );
   return (
     <div className="account-flow">
       {phase.at === "choices" &&
@@ -192,17 +268,59 @@ function Flow({
         ) : (
           <p role="status">Loading…</p>
         ))}
-      {phase.at === "waiting" && <p role="status">Waiting for you to finish in the browser…</p>}
-      {url && (
-        <p className="account-address">
-          <code>{url}</code>
-          <button type="button" onClick={() => quietly(() => navigator.clipboard.writeText(url))}>
-            Copy
+      {phase.at === "waiting" && (
+        <>
+          <p role="status">
+            {checking ? "Checking the code…" : "Waiting for you to finish in the browser…"}
+          </p>
+          <p>
+            A sign-in page opened in your browser. Approve the sign-in there; this closes on its
+            own.
+          </p>
+          {phase.again && <p>A new sign-in page opened; use that one.</p>}
+          <div className="account-buttons">
+            <button type="button" className="dialog-button" onClick={openAgain}>
+              Open the page again
+            </button>
+            {cancel}
+          </div>
+          <button
+            type="button"
+            className="account-disclosure"
+            aria-expanded={codeOpen}
+            aria-controls={partId}
+            onClick={() => {
+              setCodeOpen((o) => !o);
+              setCodeKept(true);
+            }}
+          >
+            The page shows a code instead?
           </button>
-          <button type="button" onClick={openAgain}>
-            Open again
-          </button>
-        </p>
+          <div id={partId} hidden={!codeOpen}>
+            {codeKept && phase.id && (
+              <Suspense fallback={null}>
+                <SignInGuide
+                  key={phase.id}
+                  connection={connection}
+                  target={{ loginId: phase.id, printed: phase.url }}
+                  onEnd={() => {}}
+                  onChecking={setChecking}
+                />
+              </Suspense>
+            )}
+          </div>
+        </>
+      )}
+      {phase.at === "refused" && (
+        <>
+          <p role="alert">{REFUSED}</p>
+          <div className="account-buttons">
+            <button type="button" className="dialog-button" onClick={openAgain}>
+              Start again
+            </button>
+            {cancel}
+          </div>
+        </>
       )}
       {phase.at === "failed" && (
         <>
@@ -216,21 +334,19 @@ function Flow({
           </button>
         </>
       )}
-      {(!inline || phase.at === "waiting") && (
-        <button type="button" className="dialog-button" onClick={() => end.current("closed")}>
-          Cancel
-        </button>
-      )}
+      {!inline && (phase.at === "choices" || phase.at === "failed") && cancel}
     </div>
   );
 }
 
 function Panel({
   connection,
+  owner,
   onEnd,
 }: {
   connection: string;
-  onEnd: (how: End, tab?: string) => void;
+  owner: symbol;
+  onEnd: (how: End, tab?: Opened) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -239,7 +355,7 @@ function Panel({
     <div className="modal-backdrop">
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={id} className="modal">
         <h2 id={id}>Sign in to the agent</h2>
-        <Flow connection={connection} onEnd={onEnd} />
+        <Flow connection={connection} owner={owner} onEnd={onEnd} />
       </div>
     </div>,
     document.body,
@@ -281,29 +397,75 @@ export function AccountSignIn({
   }, [connection]);
   useEffect(() => void ask(), [ask]);
 
-  // A sign-in finished in a fallback tab counts once the agent says so.
-  const tab = useRef<string | null>(null);
-  const exits = useRef<Promise<() => void> | null>(null);
-  const exited = useRef<(p: PtyExit) => void>(() => {});
-  useEffect(() => () => void exits.current?.then((u) => u()), []);
-  exited.current = (p) => {
-    if (p.id !== tab.current) return;
-    tab.current = null;
-    if (p.code !== 0) return;
-    void ask().then((s) => s.state === "signedIn" && ended("done"));
-  };
+  const opener = useContext(TerminalOpener);
+  const [mine] = useState(() => Symbol());
+  const alive = useRef(true);
+  const [, bump] = useState(0);
+  // A sign-in another row or card of this connection ended: this one asks again.
+  useEffect(() => {
+    alive.current = true;
+    let had = busy.has(connection);
+    const heard = (by: symbol | null) => {
+      const has = busy.has(connection);
+      if (had && !has && by !== mine) void ask();
+      had = has;
+      bump((n) => n + 1);
+    };
+    watchers.add(heard);
+    return () => {
+      alive.current = false;
+      watchers.delete(heard);
+      if (guides.get(connection)?.owner === mine) {
+        guides.delete(connection);
+        changed(mine);
+      }
+    };
+  }, [connection, ask, mine]);
 
-  const ended = (how: End, pty?: string) => {
+  const showGuide = (tab: Tab) => {
+    guides.set(connection, { tab, owner: mine });
+    changed(mine);
+  };
+  // The tab opens focused; the guide shows beside it.
+  const startTab = (t: Opened) =>
+    void titled(t).then((tab) => {
+      opener.open(tab.ptyId, tab.title);
+      setBusy(connection, tab, mine);
+      if (alive.current) showGuide(tab);
+    });
+
+  const ended = (how: End, tab?: Opened) => {
     setOpen(false);
     setRound((n) => n + 1);
     void ask();
-    if (pty) {
-      tab.current = pty;
-      exits.current ??= onPtyExit((p) => exited.current(p)).catch(() => () => {});
-    }
+    if (tab) startTab(tab);
     if (how !== "done") return setDismissed(true);
     setOut(false);
     signedIn.current?.();
+  };
+
+  const guideEnd = (how: "done" | "closed" | "again") => {
+    const shown = guides.get(connection);
+    guides.delete(connection);
+    const b = busy.get(connection);
+    const live = !!shown && !!b && "ptyId" in b.run && b.run.ptyId === shown.tab.ptyId;
+    if (how !== "closed" && live) clearBusy(connection, mine);
+    else changed(mine);
+    if (how === "done") {
+      setOut(false);
+      void ask();
+      signedIn.current?.();
+    }
+    if (how !== "again" || !shown) return;
+    const { ptyId, choiceId } = shown.tab;
+    void Promise.resolve()
+      .then(() => (live ? ptyClose(ptyId) : undefined))
+      .catch(() => {})
+      .then(() => accountSignInTerminal(connection, choiceId))
+      .then(
+        (t) => startTab({ ...t, login: t.login !== false, choiceId }),
+        (e) => setNote(text(e)),
+      );
   };
 
   const signOut = () => {
@@ -321,15 +483,43 @@ export function AccountSignIn({
     );
   };
 
-  if (!status) return place === "card" ? <p role="status">Checking…</p> : null;
+  const b = busy.get(connection);
+  const shown = guides.get(connection);
+  const guide = shown?.owner === mine && (
+    <Suspense fallback={null}>
+      {createPortal(
+        <SignInGuide
+          key={shown.tab.ptyId}
+          connection={connection}
+          target={shown.tab}
+          onEnd={guideEnd}
+        />,
+        document.body,
+      )}
+    </Suspense>
+  );
+  const cancelRun = () => {
+    const id = runOf(connection);
+    if (!id) return;
+    quietly(() => accountSignInCancel(id));
+    clearBusy(connection, mine);
+  };
+
+  if (!status) return place === "card" ? <p role="status">Checking…</p> : guide || null;
   if (
     place === "card" &&
     connection === "inherit" &&
     status.state === "signedOut" &&
     !status.routed &&
-    !dismissed
+    !dismissed &&
+    (!b || b.owner === mine)
   )
-    return <Flow key={round} connection={connection} inline onEnd={ended} />;
+    return (
+      <>
+        <Flow key={round} connection={connection} owner={mine} inline onEnd={ended} />
+        {guide}
+      </>
+    );
   const showSignIn = !status.routed && (out || status.state !== "signedIn");
   return (
     <div className={`account-${place}`}>
@@ -345,10 +535,29 @@ export function AccountSignIn({
           Add a subscription account
         </button>
       )}
-      {showSignIn && (
-        <button type="button" aria-describedby={describedBy} onClick={() => setOpen(true)}>
-          Sign in…
-        </button>
+      {b && !status.routed ? (
+        <>
+          <span className="account-busy">Signing in…</span>
+          {"loginId" in b.run ? (
+            <button type="button" aria-describedby={describedBy} onClick={cancelRun}>
+              Cancel
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-describedby={describedBy}
+              onClick={() => "ptyId" in b.run && showGuide(b.run)}
+            >
+              Show the guide
+            </button>
+          )}
+        </>
+      ) : (
+        showSignIn && (
+          <button type="button" aria-describedby={describedBy} onClick={() => setOpen(true)}>
+            Sign in…
+          </button>
+        )
       )}
       {place === "row" && (
         <button
@@ -364,7 +573,8 @@ export function AccountSignIn({
           {note}
         </span>
       )}
-      {open && <Panel connection={connection} onEnd={ended} />}
+      {open && <Panel connection={connection} owner={mine} onEnd={ended} />}
+      {guide}
     </div>
   );
 }
