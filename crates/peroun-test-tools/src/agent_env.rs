@@ -26,14 +26,28 @@ pub fn isolated_agent_env_in(
     real_home: &Path,
     real_agent_dir: &Path,
 ) -> Vec<(String, OsString)> {
-    for real in [real_home, real_agent_dir] {
+    refuse_real(root, real_home, real_agent_dir, &std::env::temp_dir());
+    isolated_env(root)
+}
+
+// On Windows the temporary folder lies in the home, so a root in it is allowed when the
+// temporary folder lies deeper than the home.
+fn refuse_real(root: &Path, real_home: &Path, real_agent_dir: &Path, temp: &Path) {
+    let in_temp = !temp.as_os_str().is_empty()
+        && lies_in(root, temp)
+        && lies_in(temp, real_home)
+        && !lies_in(real_home, temp);
+    for (real, allowed) in [(real_home, in_temp), (real_agent_dir, false)] {
         assert!(
-            !lies_in(root, real),
+            allowed || !lies_in(root, real),
             "the isolated root {} lies inside the real folder {}",
             root.display(),
             real.display()
         );
     }
+}
+
+fn isolated_env(root: &Path) -> Vec<(String, OsString)> {
     let root = plain(root);
     let home = folder(&root, "home");
     let config = folder(&root, "agent-config");
@@ -150,5 +164,56 @@ mod tests {
             .expect("CLAUDE_CODE_TMPDIR is set");
         assert!(tmp.starts_with(&root) && tmp.is_dir());
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn refused(root: &Path, home: &Path, agent: &Path, temp: &Path) -> bool {
+        std::panic::catch_unwind(|| refuse_real(root, home, agent, temp)).is_err()
+    }
+
+    #[test]
+    fn a_root_in_a_temporary_folder_inside_the_home_is_allowed() {
+        let base = std::env::temp_dir().join(format!("peroun-home-tmp-{}", std::process::id()));
+        let home = base.join("fake-home");
+        let temp = home.join("AppData").join("Local").join("Temp");
+        let agent = home.join(".fake-agent");
+        std::fs::create_dir_all(&temp).unwrap();
+        std::fs::create_dir_all(&agent).unwrap();
+
+        assert!(!refused(&temp.join("isolated"), &home, &agent, &temp));
+        assert!(refused(&home.join("elsewhere"), &home, &agent, &temp));
+        assert!(refused(&temp, &home, &agent, &home));
+        assert!(refused(&home.join("x"), &home, &agent, &home));
+        let agent_in_temp = temp.join("fake-agent");
+        assert!(refused(
+            &agent_in_temp.join("isolated"),
+            &home,
+            &agent_in_temp,
+            &temp
+        ));
+        let temp_in_home_in_temp = base.join("fake-home");
+        assert!(refused(
+            &temp_in_home_in_temp.join("nested"),
+            &temp_in_home_in_temp,
+            &agent,
+            &base
+        ));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_home_above_the_temporary_folder_still_allows_it() {
+        let temp = std::env::temp_dir();
+        let Some(home) = temp.parent() else { return };
+        let none = PathBuf::new();
+        let root = temp.join(format!("peroun-under-home-{}", std::process::id()));
+        let env = isolated_agent_env_in(&root, home, &none);
+        assert!(env.iter().any(|(n, _)| n == "HOME"));
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(refused(
+            &home.join("peroun-fake-beside"),
+            home,
+            &none,
+            &temp
+        ));
     }
 }
