@@ -199,7 +199,11 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  // An unmounted terminal is parked for TERMINAL_PARK_MS; let it go while the fake host is in place.
+  vi.useFakeTimers();
   cleanup();
+  vi.runOnlyPendingTimers();
+  vi.useRealTimers();
   // Listeners let go after the unmount, which needs the fake host still in place.
   await new Promise((r) => setTimeout(r, 0));
   clearMocks();
