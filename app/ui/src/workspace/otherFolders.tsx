@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FolderState, SessionRow } from "../api";
 import { folderOf, NO_FOLDER, OTHER_FOLDERS } from "../grouping";
 import { HIDDEN_SESSIONS_KEY } from "../groupPrefs";
-import { displayName } from "./session-menu/marks";
+import { displayName, sessionMarks } from "./session-menu/marks";
 import { sessionFoldersState } from "./sessionFoldersApi";
 
 export const HIDDEN_OTHER_FOLDERS_KEY = "peroun.hiddenOtherFolders";
@@ -13,8 +13,8 @@ const EXPANDED_KEY = "peroun.expandedGroups";
 const HIDDEN_MAX = 5_000;
 // The hidden row whose button takes the focus once the list has changed; "" for the toggle.
 let refocus: string | undefined;
-// Set by "Show all": the group's heading takes the focus once it is drawn.
-let toGroup = false;
+// Set by "Show all" with its list: the group's heading takes the focus once it is drawn.
+let toGroup: { nav?: Element | null } | undefined;
 // The states the list last had, so the hidden part groups its rows alike.
 let states: ReadonlyMap<string, FolderState> | undefined;
 
@@ -28,6 +28,20 @@ function read(key: string): string[] {
 }
 
 const stored = () => read(HIDDEN_SESSIONS_KEY);
+let keptRaw: string | null | undefined;
+let keptSet = new Set<string>();
+// Parsed again only when the stored text changes, not on every draw of the hidden part.
+function keptIds(): ReadonlySet<string> {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(HIDDEN_OTHER_FOLDERS_KEY);
+  } catch {}
+  if (raw !== keptRaw) {
+    keptRaw = raw;
+    keptSet = new Set(read(HIDDEN_OTHER_FOLDERS_KEY));
+  }
+  return keptSet;
+}
 const merged = (into: string[], ids: readonly string[]) => [
   ...into.filter((id) => !ids.includes(id)),
   ...ids,
@@ -103,10 +117,14 @@ export default function OtherFolders({
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (toGroup) {
-      toGroup = false;
+      const { nav } = toGroup;
+      toGroup = undefined;
+      // A hidden group is not drawn: the list, or its search box, takes the focus.
       (
         document.querySelector<HTMLElement>(`.group-toggle[data-group="${NO_FOLDER}"]`) ??
-        box.current?.querySelector("button[aria-expanded]")
+        box.current?.querySelector<HTMLElement>("button[aria-expanded]") ??
+        nav?.querySelector<HTMLElement>('[role="option"][tabindex="0"]') ??
+        nav?.querySelector<HTMLElement>('input[type="search"]')
       )?.focus();
       return;
     }
@@ -137,9 +155,12 @@ export default function OtherFolders({
     );
   if (!hidden.length) return null;
   // As grouping.ts draws the group: a folder whose state is known gets a group of its own.
-  const kept = new Set(read(HIDDEN_OTHER_FOLDERS_KEY));
+  // A pinned session returns to Pinned, as grouping.ts' first rule says.
+  const kept = keptIds();
   const mine = hidden.filter(
-    (s) => kept.has(s.id) || (states && states.get(folderOf(s) ?? "") !== "known"),
+    (s) =>
+      kept.has(s.id) ||
+      (states && !sessionMarks(s.id)?.pinned && states.get(folderOf(s) ?? "") !== "known"),
   );
   return (
     <div className="hidden-sessions" ref={box}>
@@ -150,8 +171,8 @@ export default function OtherFolders({
             type="button"
             aria-label={`Show all sessions of ${OTHER_FOLDERS}`}
             onClick={() => {
-              if (!showOtherFolders(mine.map((s) => s.id))) return;
-              toGroup = true;
+              const nav = box.current?.closest("nav");
+              if (showOtherFolders(mine.map((s) => s.id))) toGroup = { nav };
             }}
           >
             Show all
