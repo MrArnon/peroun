@@ -2,10 +2,10 @@
 id: P10-T02
 title: "Interfaces and room"
 plan: plan-10-release-1-1
-status: todo
+status: done
 depends_on: [P10-S1]
-test_commit: null
-feat_commit: null
+test_commit: c7366a83
+feat_commit: 25ac74be
 ---
 
 # P10-T02: Interfaces and room
