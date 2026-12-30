@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { type Profile, profileDelete, profileSave, profilesList } from "../api";
 import { PlanLimitsSlot } from "../chat/planLimits/PlanLimitsSlot";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
@@ -42,10 +42,19 @@ export function ProfilesPanel({ onChanged }: Props) {
     }
   }, []);
 
-  const makeDefault = async (id: string) => {
+  // The button gives way to "Default", so focus moves to the row's name.
+  const nameAfter = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once the default is redrawn
+  useEffect(() => {
+    const name = nameAfter.current;
+    nameAfter.current = null;
+    if (name && document.activeElement === document.body) document.getElementById(name)?.focus();
+  }, [defaultId]);
+  const makeDefault = async (id: string, name: string) => {
     try {
       const a = await accountApi();
       await a.profilesDefaultSet(id);
+      nameAfter.current = name;
       setDefaultId(await a.profilesDefaultGet());
     } catch (e) {
       setError(message(e));
@@ -124,7 +133,7 @@ export function ProfilesPanel({ onChanged }: Props) {
                 type="button"
                 className="profile-make-default"
                 aria-describedby={`${rowId}-${i}`}
-                onClick={() => makeDefault(p.id)}
+                onClick={() => makeDefault(p.id, `${rowId}-${i}`)}
               >
                 Make default
               </button>
