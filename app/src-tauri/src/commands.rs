@@ -80,13 +80,17 @@ pub fn pty_open_resume(
     let claude = peroun_paths::find_claude(&env).ok_or_else(|| claude_not_found(&env))?;
     let mut spec = resume_spec(&claude, &meta, &env.home, cols, rows)
         .map_err(|_| "This session id cannot be resumed".to_string())?;
-    if let Some(dir) = config_dir {
-        let dir = dir.to_string_lossy().into_owned();
-        spec.env.push(("CLAUDE_CONFIG_DIR".to_string(), dir));
-    }
+    spec.env.extend(resume_env(config_dir.as_deref()));
     s.ptys()
         .open_session(&session_id, spec, emit, Runs::Agent)
         .map_err(|e| format!("could not start {}: {e}", claude.display()))
+}
+
+// An account session's tab runs on the account's own folders, never on the owner's variables.
+fn resume_env(config_dir: Option<&Path>) -> Vec<(String, String)> {
+    config_dir
+        .map(crate::agents::account::tab_env)
+        .unwrap_or_default()
 }
 
 pub fn pty_write(s: &AppState, id: &str, data_base64: &str) -> Result<(), String> {
@@ -421,6 +425,38 @@ mod tests {
         let err = pty_open_resume(&state, "sess-acct".into(), 80, 24, emit, &|_| None);
         assert_eq!(err.unwrap_err(), RESUME_NO_CONNECTION);
         assert!(pty_list(&state).is_empty());
+    }
+
+    #[test]
+    fn an_account_session_tab_takes_none_of_the_owners_variables() {
+        let folder = Path::new("/fake/app/accounts/acct-fake-1");
+        let env = resume_env(Some(folder));
+        let value = |name: &str| {
+            env.iter()
+                .rev()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.as_str())
+        };
+        for name in [
+            "ANTHROPIC_API_KEY",
+            "ANTHROPIC_AUTH_TOKEN",
+            "ANTHROPIC_BASE_URL",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "ANTHROPIC_BEDROCK_BASE_URL",
+        ] {
+            assert_eq!(value(name), Some(""), "{name}");
+        }
+        let shown = folder.to_string_lossy();
+        assert_eq!(value("CLAUDE_CONFIG_DIR"), Some(shown.as_ref()));
+        assert_eq!(
+            value("CLAUDE_SECURESTORAGE_CONFIG_DIR"),
+            Some(shown.as_ref())
+        );
+        assert!(
+            resume_env(None).is_empty(),
+            "the owner's sessions keep theirs"
+        );
     }
 
     #[test]
