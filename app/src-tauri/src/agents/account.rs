@@ -450,7 +450,7 @@ pub fn sign_out_with(deps: &AccountDeps<'_>, connection_name: &str) -> SignedOut
             done: false,
         };
     }
-    let title = format!("Sign out of {connection_name}?");
+    let title = format!("Sign out of {}?", shown(connection_name, true));
     if !deps.consent.confirm_run(&title, TEXT_SIGN_OUT) {
         return SignedOut {
             supported: true,
@@ -1327,6 +1327,26 @@ mod tests {
         assert!(!is_account(&store, "gw-fake-1"));
         assert!(!is_account(&store, INHERIT_ID));
         assert!(!is_account(&store, "none-fake"));
+    }
+
+    #[test]
+    fn the_sign_out_title_shows_hidden_characters() {
+        let consent = crate::editor::consent::FakeConsent::answering(false);
+        let no_tab = |_: Option<&str>| Err(String::new());
+        let deps = AccountDeps {
+            program: Path::new("/fake/bin/agent"),
+            env: &[],
+            open_url: &|_| {},
+            consent: &consent,
+            version: RULED_VERSIONS[0],
+            now: &Instant::now,
+            open_tab: &no_tab,
+        };
+        let answer = sign_out_with(&deps, "Fake\u{202e}name\n");
+        assert!(!answer.done);
+        let asked = consent.asked();
+        let title = asked[0].lines().next().unwrap_or_default();
+        assert_eq!(title, "Sign out of Fake<U+202E>name<U+000A>?");
     }
 
     #[test]
