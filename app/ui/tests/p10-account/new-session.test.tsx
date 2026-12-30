@@ -10,6 +10,8 @@ vi.mock("../../src/api", async () => (await import("../workspace/helpers")).crea
 vi.mock("../../src/profiles/accountApi", async () => (await import("./helpers")).accountApiMock());
 
 await import("../../src/api");
+// The mock is made, and reset, on first import; made here, before a test sets its answers.
+await import("../../src/profiles/accountApi");
 
 const PROFILES = [
   {
