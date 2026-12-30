@@ -303,23 +303,42 @@ pub(crate) fn fill(diff: &mut FileDiff, printed: Printed) {
     }
 }
 
-/// Each hunk's id from git's raw bytes; hunks are matched to the headers in order.
-pub(crate) fn set_ids(hunks: &mut [Hunk], raw: &[u8]) {
-    let mut header: Vec<u8> = Vec::new();
-    let mut parts: Vec<Vec<u8>> = Vec::new();
+/// One file's raw diff cut into its header and its hunks, each hunk with its raw lines.
+#[derive(Default)]
+pub(crate) struct RawSplit {
+    pub(crate) header: Vec<u8>,
+    pub(crate) header_without_index: Vec<u8>,
+    pub(crate) hunks: Vec<Vec<u8>>,
+    pub(crate) files: usize,
+}
+
+pub(crate) fn split_raw(raw: &[u8]) -> RawSplit {
+    let mut split = RawSplit::default();
     for line in raw.split_inclusive(|b| *b == b'\n') {
         let text = String::from_utf8_lossy(line);
         let text = text.trim_end_matches('\n').trim_end_matches('\r');
+        if text.starts_with("diff --git ") {
+            split.files += 1;
+        }
         if hunk_header(text).is_some() {
-            parts.push(line.to_vec());
-        } else if let Some(last) = parts.last_mut() {
+            split.hunks.push(line.to_vec());
+        } else if let Some(last) = split.hunks.last_mut() {
             last.extend_from_slice(line);
-        } else if !line.starts_with(b"index ") {
-            header.extend_from_slice(line);
+        } else {
+            split.header.extend_from_slice(line);
+            if !line.starts_with(b"index ") {
+                split.header_without_index.extend_from_slice(line);
+            }
         }
     }
-    for (hunk, part) in hunks.iter_mut().zip(parts) {
-        let mut bytes = header.clone();
+    split
+}
+
+/// Each hunk's id from git's raw bytes; hunks are matched to the headers in order.
+pub(crate) fn set_ids(hunks: &mut [Hunk], raw: &[u8]) {
+    let split = split_raw(raw);
+    for (hunk, part) in hunks.iter_mut().zip(split.hunks) {
+        let mut bytes = split.header_without_index.clone();
         bytes.extend_from_slice(&part);
         hunk.id = short_id(&bytes);
     }
@@ -503,7 +522,7 @@ pub fn parse_patch(patch: &str) -> Vec<Hunk> {
     hunks
 }
 
-fn hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
+pub(crate) fn hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
     let rest = line.strip_prefix("@@ -")?;
     let (ranges, _) = rest.split_once(" @@")?;
     let (old, new) = ranges.split_once(" +")?;

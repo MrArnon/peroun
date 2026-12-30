@@ -208,6 +208,7 @@ fn run(
     .stdout(Stdio::piped())
     .stderr(Stdio::piped())
     .env("GIT_OPTIONAL_LOCKS", "0")
+    .env("GIT_NO_LAZY_FETCH", "1")
     .env("GIT_TERMINAL_PROMPT", "0")
     .env("LC_ALL", "C");
     for var in REDIRECTING_VARS {

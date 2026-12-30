@@ -376,6 +376,14 @@ fn lookup(
     Ok(entry)
 }
 
+/// The status entry of `rel` (relative to `top`), a rename paired with its old path.
+pub(crate) fn entry_at(top: &Path, git: &Path, rel: &str) -> Result<Option<StatusEntry>, GitError> {
+    match open(top, git, DEFAULT_LIMITS)? {
+        Some(repo) => lookup(top, git, &repo, rel, DEFAULT_LIMITS),
+        None => Ok(None),
+    }
+}
+
 fn change_status(mark: Option<StatusMark>) -> ChangeStatus {
     match mark {
         Some(StatusMark::Added) => ChangeStatus::Added,
