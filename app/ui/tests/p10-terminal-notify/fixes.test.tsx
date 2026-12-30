@@ -81,7 +81,27 @@ test("the_other_switch_waits_for_its_answer", async () => {
   const others = screen.getByRole("checkbox", { name: OTHERS_SWITCH });
   fireEvent.click(others);
   fireEvent.click(others);
+  await waitFor(() => expect(fake.notifyOthersSet).toHaveBeenCalled());
   expect(fake.notifyOthersSet).toHaveBeenCalledTimes(1);
   await act(async () => done());
   await waitFor(() => expect(others).toBeChecked());
+});
+
+// A disabled button loses focus in a browser (jsdom keeps it), so a busy one stays enabled.
+test("a_failed_save_keeps_focus_on_its_button", async () => {
+  let fail: (e: unknown) => void = () => {};
+  fake.notifyHooksApply.mockImplementationOnce(() => new Promise<void>((_, r) => (fail = r)));
+  fireEvent.click(await open());
+  const add = await screen.findByRole("button", { name: "Add" });
+  add.focus();
+  fireEvent.click(add);
+  await waitFor(() => expect(fake.notifyHooksApply).toHaveBeenCalled());
+  expect(add).toHaveAttribute("aria-disabled", "true");
+  expect(add).toBeEnabled();
+  fireEvent.click(add);
+  await act(async () => fail(CONFLICT));
+  const again = await screen.findByRole("button", { name: "Review again" });
+  expect(again).toBe(add);
+  expect(document.activeElement).toBe(again);
+  expect(fake.notifyHooksApply).toHaveBeenCalledTimes(1);
 });

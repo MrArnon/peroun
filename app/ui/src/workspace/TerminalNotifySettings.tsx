@@ -1,14 +1,11 @@
 // Settings → Notifications: agents in terminals and other terminals.
 import { useEffect, useId, useRef, useState } from "react";
-import {
-  notifyHooksApply,
-  notifyHooksPreview,
-  notifyHooksState,
-  notifyOthersSet,
-} from "../agents/agentsApi";
 import { HunkView } from "../changes/HunkView";
 import { visibleText } from "../changes/visible";
 import type { Preview } from "../config/types";
+
+// Loaded on use, so the wire that loads this module after the first paint preloads less.
+const api = () => import("../agents/agentsApi");
 
 const CODE_LINE =
   "This change makes the agent run code or skip prompts; you will be asked to confirm it in a system dialog:";
@@ -30,14 +27,16 @@ export function TerminalNotifySettings() {
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     let live = true;
-    notifyHooksState().then(
-      (s) => live && setState(s),
-      (e) => {
-        if (!live) return;
-        setState({ on: false, others: false });
-        setProblem(reason(e, "Peroun could not read the agent's settings."));
-      },
-    );
+    api()
+      .then((m) => m.notifyHooksState())
+      .then(
+        (s) => live && setState(s),
+        (e) => {
+          if (!live) return;
+          setState({ on: false, others: false });
+          setProblem(reason(e, "Peroun could not read the agent's settings."));
+        },
+      );
     return () => {
       live = false;
     };
@@ -56,7 +55,8 @@ export function TerminalNotifySettings() {
   const review = (on: boolean) => {
     setProblem(null);
     setBusy(true);
-    notifyHooksPreview(on)
+    api()
+      .then((m) => m.notifyHooksPreview(on))
       .then(
         (preview) => setAsk({ on, preview }),
         (e) => setProblem(reason(e, "Peroun could not prepare the change.")),
@@ -65,10 +65,12 @@ export function TerminalNotifySettings() {
   };
   const apply = (a: Ask) => {
     if (a.failed) return review(a.on);
-    if (a.preview.previewId === null) return;
+    const id = a.preview.previewId;
+    if (id === null) return;
     setProblem(null);
     setBusy(true);
-    notifyHooksApply(a.preview.previewId)
+    api()
+      .then((m) => m.notifyHooksApply(id))
       .then(
         () => {
           setState((s) => s && { ...s, on: a.on });
@@ -85,7 +87,8 @@ export function TerminalNotifySettings() {
     if (saving) return;
     setProblem(null);
     setSaving(true);
-    notifyOthersSet(on)
+    api()
+      .then((m) => m.notifyOthersSet(on))
       .then(
         () => setState((s) => s && { ...s, others: on }),
         (e) => setProblem(reason(e, "Peroun could not save this switch.")),
@@ -146,8 +149,11 @@ export function TerminalNotifySettings() {
               type="button"
               className="dialog-button"
               data-variant="primary"
-              disabled={busy || (!ask.failed && (p.problems.length > 0 || p.previewId === null))}
-              onClick={() => apply(ask)}
+              disabled={!ask.failed && (p.problems.length > 0 || p.previewId === null)}
+              aria-disabled={busy}
+              onClick={() => {
+                if (!busy) apply(ask);
+              }}
             >
               {ask.failed ? "Review again" : ask.on ? "Add" : "Remove"}
             </button>
