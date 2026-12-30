@@ -1,0 +1,89 @@
+name: Latest release
+
+# A release published with the workflow's own token starts no workflow, so release.yml
+# dispatches this one when it has published.
+on:
+  push:
+    branches: [main, "release/**"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: latest-release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mark-latest:
+    name: mark the newest pre-release on main latest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch main and the tags
+        run: |
+          git fetch --no-tags origin main
+          git fetch --force --tags origin
+
+      - name: Install the Rust toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: latest
+
+      - name: Build the choice
+        run: cargo build --locked --package xtask
+
+      - name: Read the releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+            --json tagName,isPrerelease,isDraft > "$RUNNER_TEMP/releases.json"
+          latest="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+            --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')"
+          echo "${latest:-none}" > "$RUNNER_TEMP/latest.txt"
+
+      - name: Choose the release to mark
+        id: choose
+        run: |
+          git tag --merged origin/main > "$RUNNER_TEMP/ancestors.txt"
+          git show origin/main:CHANGELOG.md > "$RUNNER_TEMP/CHANGELOG.md"
+          head="$(sed -nE '/^## \[[0-9]+\.[0-9]+\.[0-9]+\]/{s/^## \[([^]]+)\].*/\1/p;q;}' \
+            "$RUNNER_TEMP/CHANGELOG.md")"
+          target/debug/xtask mark-latest \
+            --releases "$RUNNER_TEMP/releases.json" \
+            --latest "$(cat "$RUNNER_TEMP/latest.txt")" \
+            --ancestors "$RUNNER_TEMP/ancestors.txt" \
+            --changelog-version "${head:-none}" \
+            > "$RUNNER_TEMP/chosen.txt" 2> "$RUNNER_TEMP/warnings.txt" \
+            || { cat "$RUNNER_TEMP/warnings.txt"; exit 1; }
+          sed 's/^warning: /::warning::/' "$RUNNER_TEMP/warnings.txt"
+          tag="$(cat "$RUNNER_TEMP/chosen.txt")"
+          if [ -n "$tag" ] && ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::the choice $tag is not vX.Y.Z"
+            exit 1
+          fi
+          echo "Latest: $(cat "$RUNNER_TEMP/latest.txt"); to mark: ${tag:-nothing}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Mark it latest
+        if: steps.choose.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.choose.outputs.tag }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::the tag $TAG is not vX.Y.Z"
+            exit 1
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest

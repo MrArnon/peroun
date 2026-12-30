@@ -10,6 +10,8 @@ use xtask::{
     prereqs, render_progress,
 };
 
+mod mark_latest;
+
 const USAGE: &str = "\
 usage: cargo xtask <command>
 
@@ -28,6 +30,8 @@ commands:
                                     target/packages
   apt-repo <version> <folder> <out> [--date D]
                                     write the apt repository indexes for a release's .deb files
+  mark-latest --releases F --latest T|none --ancestors F --changelog-version V
+                                    print the pre-release on main to mark as the latest release
   linux                             run the gate in a Linux container (Docker)
   lsp [--install] <group>…|all      install the pinned language servers, or run their samples
   windows-check                     compile and lint for Windows in a container (Docker)";
@@ -60,6 +64,7 @@ fn main() -> ExitCode {
             apt_repo(version, folder, out, Some(date))
         }
         ["packages", version, sums] => write_packages(&root, version, Path::new(sums)),
+        ["mark-latest", rest @ ..] => mark_latest::run(rest),
         ["linux"] => docker::linux(&root),
         ["windows-check"] => docker::windows_check(&root),
         ["lsp", rest @ ..] => lsp::run(&root, rest),

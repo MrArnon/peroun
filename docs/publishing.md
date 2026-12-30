@@ -58,6 +58,30 @@ Turn on private vulnerability reporting (Settings → Code security) so that
 If the attestation or a publishing step fails on the tag, no release exists yet: delete the tag
 (`git push origin :refs/tags/v<v>` and `git tag -d v<v>`), fix on `main`, push, and tag again.
 
+### The latest release
+
+A tag off `main` is published as a pre-release, never the latest, so the download links stay
+put. The [latest-release workflow](../.github/workflows/latest.yml) marks it latest once its tag
+is on `main`; there is no hand step. It runs on every push to `main` and to `release/**`, and the
+release workflow starts it after publishing. Its one job runs `cargo xtask mark-latest` over the
+published releases, the current latest, the tags on `origin/main` and the version at the head of
+`main`'s changelog, and marks the newest published pre-release whose `vX.Y.Z` tag is on `main`,
+only when its version is greater than the current latest's. It never touches a draft, a tag off
+`main` or an older release, and never demotes one.
+
+Merge a release branch into `main` by a fast-forward or a merge commit, never a squash or a
+rebase: a squashed or rebased tag is not on `main`, so the job marks nothing and prints a warning
+naming the pre-release.
+
+## CI branches
+
+To run the CI workflow on work that is not on `main` (the Windows-only tests, for example), push
+it to a `ci/` branch: `git push origin HEAD:refs/heads/ci/<name>`. Follow the run on its page, or
+without a token through `https://api.github.com/repos/MrArnon/peroun/actions/runs?branch=ci/<name>`,
+at most one request every 2 minutes. Once the run has ended, delete the branch by its full ref,
+`git push origin --delete refs/heads/ci/<name>`, so they do not pile up. Never delete a
+`release/` branch (the repository's ruleset keeps them), `main` or a tag this way.
+
 ## Release files
 
 | File | System |
