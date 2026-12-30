@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use harness::*;
 use peroun_lib::agents::account::{
-    ACCOUNT_OUTPUT_MAX, ACCOUNT_RECOGNISE_MS, ACCOUNT_SIGN_IN_MS, AccountSignInEvent, choices_with,
-    routed_with, sign_in_cancel, sign_in_with, sign_out_with, status_with,
+    ACCOUNT_OUTPUT_MAX, ACCOUNT_SIGN_IN_MS, AccountSignInEvent, choices_with, routed_with,
+    sign_in_cancel, sign_in_with, sign_out_with, status_with,
 };
 use serde_json::{Map, Value, json};
 
@@ -17,7 +17,7 @@ const LABELS: [&str; 3] = [
     "Developer console account",
 ];
 const GONE: Duration = Duration::from_secs(10);
-// Wider than ACCOUNT_RECOGNISE_MS, so a run that waits for its recognise time still ends here.
+// Wide enough for a run that settles before it falls back.
 const FALLBACK_WAIT: Duration = Duration::from_secs(45);
 
 fn choice_id(parts: Parts, label: &str) -> String {
@@ -90,23 +90,20 @@ fn status_reads_the_ruled_fields() {
             "{text:?}"
         );
     }
-    let runs = lab.runs();
+    let runs = lab.runs_of(&["auth", "status"]);
     assert_eq!(runs.len(), 3 + unreadable.len());
     assert!(runs.iter().all(status_args_ok), "{runs:?}");
 
+    lab.status_answer(&signed_out_text(), 1);
     for version in ["2.1.357", "2.1.359", "", "not a version"] {
         let other = lab.parts(lab.owner_env(), version, Clock::real());
         assert_eq!(
             status_json(&status_with(&other.deps()))["state"],
-            "unknown",
-            "{version:?}"
+            "signedOut",
+            "{version:?}: the version is not consulted"
         );
     }
-    assert_eq!(
-        lab.runs().len(),
-        runs.len(),
-        "no status run outside the ruled versions"
-    );
+    assert_eq!(lab.runs_of(&["auth", "status"]).len(), runs.len() + 4);
 
     let slow = Lab::new();
     slow.status_answer(&signed_out_text(), 1);
@@ -275,11 +272,11 @@ fn choices_follow_the_ruled_versions() {
 
     for version in ["2.1.357", "2.1.359", "2.0.358", "", "not a version"] {
         let other = lab.parts(lab.owner_env(), version, Clock::real());
-        let none = serde_json::to_value(choices_with(&other.deps())).unwrap();
-        assert_eq!(none, json!([]), "{version:?}");
-        let (result, events) = quiet_sign_in(other, &subscription);
-        assert!(result.is_err(), "{version:?}: no ruled choice to run");
-        assert!(events.is_empty());
+        let same = serde_json::to_value(choices_with(&other.deps())).unwrap();
+        assert_eq!(
+            same, choices,
+            "{version:?}: the help decides, not the version"
+        );
     }
 
     let (result, events) = quiet_sign_in(parts, "fake-unknown-choice");
@@ -310,6 +307,7 @@ fn browser_flow(fixture_name: &str, url: &str, then: &[&str]) -> Vec<String> {
 
 #[test]
 fn sign_in_opens_the_address_once_and_waits() {
+    assert_eq!(ACCOUNT_SIGN_IN_MS, 600_000);
     let cases = [
         (LABELS[0], "login-subscription.json", None),
         (LABELS[1], "login-sso.json", Some("--sso")),
@@ -457,27 +455,6 @@ fn a_paste_code_prompt_falls_back() {
             .all(|e| ["url", "fallback"].contains(&phase(e))),
         "{events:?}"
     );
-    assert_fell_back(&lab, parts, &id, &events, &login_id);
-}
-
-#[test]
-fn silence_falls_back_after_20_s() {
-    assert_eq!(ACCOUNT_RECOGNISE_MS, 20_000);
-    assert_eq!(ACCOUNT_SIGN_IN_MS, 600_000);
-    let lab = Lab::new();
-    lab.script(&["sleeper".into(), "wait".into()]);
-    let parts = lab.parts(lab.owner_env(), ruled_version(), Clock::manual());
-    let id = choice_id(parts, LABELS[0]);
-    let run = spawn_sign_in(parts, &id);
-    assert!(run.nothing_for(Duration::from_millis(1500)));
-    parts.clock.set_ms(ACCOUNT_RECOGNISE_MS - 1_000);
-    assert!(
-        run.nothing_for(Duration::from_millis(1500)),
-        "no fallback before the recognise time"
-    );
-    parts.clock.set_ms(ACCOUNT_RECOGNISE_MS + 1);
-    let (events, result) = run.finish(WAIT);
-    let login_id = result.expect("the run started");
     assert_fell_back(&lab, parts, &id, &events, &login_id);
 }
 
@@ -687,13 +664,24 @@ fn sign_out_asks_first() {
     let answer = serde_json::to_value(sign_out_with(&deps, "Fake account")).unwrap();
     assert_eq!(answer, json!({ "supported": true, "done": false }));
 
-    let before = lab.runs().len();
-    let other = lab.parts(lab.owner_env(), "2.1.357", Clock::real());
+    let bare = Lab::new();
+    bare.sign_in(&bare.owner_config());
+    let auth = help_of("help-2.1.358.txt", "claude auth --help");
+    let no_logout: String = auth
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("logout"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    bare.help(
+        &no_logout,
+        &help_of("help-2.1.358.txt", "claude auth login --help"),
+    );
+    let other = bare.parts(bare.owner_env(), "2.1.357", Clock::real());
     let answer = serde_json::to_value(sign_out_with(&other.deps(), "Fake account")).unwrap();
     assert_eq!(answer, json!({ "supported": false, "done": false }));
     assert!(
         other.consent.asked().is_empty(),
         "nothing to ask without a logout"
     );
-    assert_eq!(lab.runs().len(), before);
+    assert!(bare.runs_of(&["auth", "logout"]).is_empty());
 }
