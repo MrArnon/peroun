@@ -93,12 +93,16 @@ export function makeRelease111Command(
         return null;
       case "pty_write":
         return tab ? null : notHandled;
-      case "pty_close":
-        if (typeof args.id === "string" && tabs.has(args.id)) {
-          tabs.delete(args.id);
-          return null;
-        }
-        return notHandled;
+      case "pty_close": {
+        const id = args.id;
+        if (typeof id !== "string" || !tabs.has(id)) return notHandled;
+        tabs.delete(id);
+        // The hub reports the stopped process's end, as it does for any closed terminal.
+        setTimeout(() => {
+          emit("pty-exit", { id, code: null }).catch(() => {});
+        }, 30);
+        return null;
+      }
       default:
         return notHandled;
     }
