@@ -1,5 +1,5 @@
 // The activity bar's checklist of the buttons it shows.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { ContextMenu } from "../explorer/ContextMenu";
 import "../explorer/explorer.css";
 import { type MenuAt, VIEW_TITLE, type View } from "./ActivityBar";
@@ -7,13 +7,22 @@ import { HIDEABLE, setActivityHidden } from "./activityPrefs";
 import { problems } from "./mcpWatch";
 
 const NOTE_MS = 8000;
+const LABEL = "Activity bar buttons";
 
 type Props = { at: MenuAt | null; hidden: readonly View[]; close: (none: null) => void };
 
 export default function ActivityMenu({ at, hidden, close }: Props) {
   const [note, setNote] = useState<{ x: number; y: number } | null>(null);
   const box = at?.x === undefined ? at?.back?.getBoundingClientRect() : undefined;
-  const place = { x: at?.x ?? box?.right ?? 0, y: at?.y ?? box?.top ?? 0 };
+  const y = at?.y ?? box?.top ?? 0;
+  // Low on the bar the menu would pass the window's bottom; it is lifted to fit.
+  const [fit, setFit] = useState<{ at: MenuAt; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const menu = at && document.querySelector(`[role="menu"][aria-label="${LABEL}"]`);
+    if (menu)
+      setFit({ at, top: Math.min(y, innerHeight - menu.getBoundingClientRect().height - 4) });
+  }, [at, y]);
+  const place = { x: at?.x ?? box?.right ?? 0, y: fit?.at === at ? fit.top : y };
   const onClose = useCallback(
     (refocus: boolean) => {
       if (refocus && at?.back instanceof HTMLElement) at.back.focus();
@@ -37,7 +46,7 @@ export default function ActivityMenu({ at, hidden, close }: Props) {
     <>
       {at && (
         <ContextMenu
-          label="Activity bar buttons"
+          label={LABEL}
           at={place}
           choices={[...HIDEABLE, "settings" as const].map((view) => {
             const off = hidden.includes(view);
