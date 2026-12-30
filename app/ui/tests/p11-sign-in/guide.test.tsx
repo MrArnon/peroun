@@ -205,11 +205,16 @@ test("the_guide_asks_with_during", async () => {
   const from = account.accountAuthStatus.mock.calls.length;
   await poll();
   await poll();
-  account.accountSignInTabState.mockResolvedValue(tab({ ended: true, code: 1, atPrompt: false }));
-  await ptyExited(PTY, 1);
   const asks = account.accountAuthStatus.mock.calls.slice(from);
   expect(asks.length).toBeGreaterThanOrEqual(2);
   for (const ask of asks) expect(ask).toEqual([connection, true]);
+
+  const before = account.accountAuthStatus.mock.calls.length;
+  account.accountSignInTabState.mockResolvedValue(tab({ ended: true, code: 1, atPrompt: false }));
+  await ptyExited(PTY, 1);
+  await waitFor(() =>
+    expect(account.accountAuthStatus.mock.calls.slice(before)).toContainEqual([connection, true]),
+  );
 });
 
 test("an_ended_tab_offers_start_again", async () => {

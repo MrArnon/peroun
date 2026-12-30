@@ -115,18 +115,18 @@ test("a_routed_default_offers_an_account", async () => {
   });
   const form = await newForm();
   expect(screen.getByRole("heading", { name: "New profile" })).toBeVisible();
-  await waitFor(() => expect(chosen(form)).toContain("Subscription account"));
+  await waitFor(() => expect(chosen(form)).toContain("Subscription account (default agent)"));
   expect(account.accountSignIn).not.toHaveBeenCalled();
 });
 
 test("the_form_offers_the_account_kind", async () => {
   render(<ProfilesPanel />);
   let form = await newForm();
-  pick(form, /^Subscription account$/);
+  pick(form, /^Subscription account \(default agent\)$/);
   await waitText(HINT, form);
   expect(within(form).queryByLabelText(/API key/i)).toBeNull();
   expect(form.querySelector('input[type="password"]')).toBeNull();
-  pick(form, /Organization.*\(SSO\)/);
+  pick(form, /^Organization account, SSO \(default agent\)$/);
   fireEvent.change(within(form).getByLabelText(/^Name/), {
     target: { value: "Fake org account" },
   });
@@ -144,7 +144,7 @@ test("the_form_offers_the_account_kind", async () => {
   mocks.profileSave.mockRejectedValueOnce(REFUSED);
   render(<ProfilesPanel />);
   form = await newForm();
-  pick(form, /^Subscription account$/);
+  pick(form, /^Subscription account \(default agent\)$/);
   fireEvent.change(within(form).getByLabelText(/^Name/), {
     target: { value: "Fake refused account" },
   });

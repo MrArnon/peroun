@@ -27,16 +27,18 @@ vi.mock("../../src/profiles/accountApi", async () =>
 const AccountSignIn = (await import("../../src/profiles/AccountSignIn")).default;
 
 const SENTENCE = "Peroun did not recognise this sign-in; finish it here";
+const GUIDE = "Finish signing in";
 const opener = { open: vi.fn() };
 const onSignedIn = vi.fn();
 let exit: ((p: PtyExit) => void) | null = null;
 let notices: NoticeAsk[] = [];
 let stopNotices = () => {};
 
-const mount = (place: "row" | "card") =>
+// A sign-in tab in progress is kept per connection, so each case signs in a connection of its own.
+const mount = (place: "row" | "card", connection: string) =>
   render(
     <TerminalOpener.Provider value={opener}>
-      <AccountSignIn connection="inherit" place={place} onSignedIn={onSignedIn} />
+      <AccountSignIn connection={connection} place={place} onSignedIn={onSignedIn} />
     </TerminalOpener.Provider>,
   );
 
@@ -53,10 +55,16 @@ beforeEach(() => {
   opener.open.mockReset();
   onSignedIn.mockReset();
   exit = null;
+  // The row and its guide may each listen; every listener hears the end.
+  const heard = new Set<(p: PtyExit) => void>();
   mocks.onPtyExit = vi.fn((cb: (p: PtyExit) => void) => {
-    exit = cb;
+    heard.add(cb);
+    exit = (p: PtyExit) => {
+      for (const one of [...heard]) one(p);
+    };
     return Promise.resolve(() => {
-      exit = null;
+      heard.delete(cb);
+      if (heard.size === 0) exit = null;
     });
   });
   mocks.ptyList = vi
@@ -74,8 +82,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function fallBackFromTheRow() {
-  mount("row");
+async function fallBackFromTheRow(connection: string) {
+  mount("row", connection);
   await waitText("Not signed in");
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /^Sign in/ }));
@@ -89,23 +97,28 @@ async function fallBackFromTheRow() {
   await waitFor(() => expect(opener.open).toHaveBeenCalledTimes(1));
 }
 
-test("the_fallback_tab_takes_the_core_title_and_says_why", async () => {
-  await fallBackFromTheRow();
+test("the_fallback_tab_takes_the_core_title_and_shows_the_guide", async () => {
+  await fallBackFromTheRow("acct-fake-fb-1");
   expect(opener.open).toHaveBeenCalledWith("pty-fake-event", "Sign in: fake-agent");
-  expect(notices).toEqual([expect.objectContaining({ sessionKey: "", title: SENTENCE })]);
+  await screen.findByRole("region", { name: GUIDE });
+  expect(notices.map((n) => n.title)).not.toContain(SENTENCE);
 });
 
-test("the_no_choices_tab_says_why", async () => {
+test("the_no_choices_tab_shows_the_guide", async () => {
   account.accountSignInChoices.mockResolvedValue([]);
-  mount("card");
+  mount("card", "inherit");
   await waitFor(() => expect(opener.open).toHaveBeenCalledWith(FALLBACK.ptyId, FALLBACK.title));
-  expect(notices).toEqual([expect.objectContaining({ title: SENTENCE })]);
+  await screen.findByRole("region", { name: GUIDE });
+  expect(notices.map((n) => n.title)).not.toContain(SENTENCE);
+  // The tab ends here, so the next case's first run finds no sign-in in progress.
+  await waitFor(() => expect(exit).not.toBeNull());
+  await exited(FALLBACK.ptyId, 0);
 });
 
 test("a_sign_in_finished_in_the_tab_ends_done", async () => {
   account.accountSignInChoices.mockResolvedValue([]);
-  mount("card");
-  await waitFor(() => expect(screen.getByRole("button", { name: /^Sign in/ })).toBeInTheDocument());
+  mount("card", "inherit");
+  await waitFor(() => expect(opener.open).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(exit).not.toBeNull());
   account.accountAuthStatus.mockResolvedValue(status("signedIn", "subscription"));
   await exited("pty-fake-other", 0);
@@ -117,7 +130,7 @@ test("a_sign_in_finished_in_the_tab_ends_done", async () => {
 });
 
 test("a_tab_that_ends_signed_out_leaves_the_button", async () => {
-  await fallBackFromTheRow();
+  await fallBackFromTheRow("acct-fake-fb-2");
   await waitFor(() => expect(exit).not.toBeNull());
   await exited("pty-fake-event", 0);
   await exited("pty-fake-event", 0);
@@ -125,13 +138,12 @@ test("a_tab_that_ends_signed_out_leaves_the_button", async () => {
   expect(screen.getByRole("button", { name: /^Sign in/ })).toBeInTheDocument();
 });
 
-test("a_failed_tab_asks_nothing_more", async () => {
-  await fallBackFromTheRow();
+test("a_failed_tab_does_not_sign_in", async () => {
+  await fallBackFromTheRow("acct-fake-fb-3");
   await waitFor(() => expect(exit).not.toBeNull());
-  const asked = account.accountAuthStatus.mock.calls.length;
-  account.accountAuthStatus.mockResolvedValue(status("signedIn", "subscription"));
   await exited("pty-fake-event", 1);
-  expect(account.accountAuthStatus).toHaveBeenCalledTimes(asked);
+  expect(account.accountAuthStatus).toHaveBeenCalledWith("acct-fake-fb-3", true);
+  await waitText("The sign-in in the terminal ended without signing in.");
   expect(onSignedIn).not.toHaveBeenCalled();
 });
 
