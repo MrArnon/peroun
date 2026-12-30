@@ -39,13 +39,8 @@ condition that brings it back:
 From Plan 10's own round ([plan-10.md](../verification/plan-10.md#open-maintainer)), each with the
 condition that brings it back:
 
-- A file dropped from the file manager on a message box placed by its position without the pixel
-  ratio, so on a 2× macOS or Linux display in a split it reaches the box under the pointer: when
-  the framework's drop event reports the ratio, or the owner meets a wrong box.
 - The kind of a browser sign-in of the default agent (subscription, organization or console) in
   its state line: when the agent's status answer names it.
-- Deleting an account connection whose agent version Peroun does not recognise (no logout known):
-  when the owner meets one, by a sign-out that asks the owner to run the agent's own command first.
 - The connection's kind sent to the sidecar at a session's start, so plan limits know a key, a
   gateway or a cloud provider without the agent's account answer: when a session under such a
   connection shows a plan-limits line it should not.

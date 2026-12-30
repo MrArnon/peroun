@@ -474,13 +474,11 @@ disk with no Trash of its own, and the notify helper with another `TMPDIR`.
 - A terminal after a page reload starts empty.
 - A drop on a terminal whose shell Peroun does not know types only plain names; cmd refuses names
   holding `"`, `%` or `!`; a name holding a control character is refused everywhere.
-- A file dropped from the file manager on a message box is still placed by its position divided by
-  the pixel ratio on every system, so on a 2× macOS or Linux display in a split the box that takes
-  it can be another than the one under the pointer; pane and terminal drops are placed right.
 - The sign-in state reads "Not checked" for agents that declare no status until a session opens.
-- For the default agent, a browser sign-in reads as signed in with no kind named, and an account
-  connection whose agent version Peroun does not recognise cannot be deleted from Peroun (no
-  logout is known for it); once a default connection is kept, 1.0 releases list no connections.
+- For the default agent, a browser sign-in reads as signed in with no kind named. An account
+  connection on an agent version Peroun does not recognise is deleted after its own question, with
+  its folder moved to the Trash; once a default connection is kept, 1.0 releases list no
+  connections.
 - Plan limits show only after the first reply under a subscription, a per-model weekly limit shows
   no share, a reset that has passed reads "Not reported yet" until the next report, and the
   connection's kind reaches the limits only through the agent's own account answer.
@@ -551,11 +549,9 @@ could merge). `docs/publishing.md` gained its "CI branches" section (P10-T19's l
 
 - The P2-T16 "Release 1.1 (1.1.0)" rows on a real desktop, on each system.
 - The owner's steps above, after the manual test.
-- From this round: a message box drop on a 2× macOS or Linux display placed by the pixel ratio
-  (Known limits); account connections' kinds for browser sign-ins, and the delete of an account
-  connection whose agent version is not recognised; the connection's kind sent to the sidecar at a
-  session's start, so plan limits know a key, a gateway or a cloud provider without the agent's
-  account answer; Markdown links with backslashes on Windows.
+- From this round: account connections' kinds for browser sign-ins; the connection's kind sent to
+  the sidecar at a session's start, so plan limits know a key, a gateway or a cloud provider
+  without the agent's account answer; Markdown links with backslashes on Windows.
 - After 1.1.0 ([P10-T20](../tasks/P10-T20-after-1-1.md)): the spec's What is left; Plans 5b
   (P5-T20) and 6b (P6-T14) keep the tasks Plan 10 did not take over; P4-T38, P8-T27 and P9-T17
   keep their rows.
