@@ -26,7 +26,7 @@ export default function AgentOptions({
   return (
     <div className="mode-menu" ref={root}>
       <button {...pillProps} type="button" className="mode-pill">
-        Options
+        <span className="choice-value">Options</span>
         <Icon name="chevron-down" />
       </button>
       {shown && (

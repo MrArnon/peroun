@@ -427,12 +427,31 @@ export function createClaudeBackend(
           picked?.level ?? guessedEffort() ?? reported?.level ?? appliedEffort?.level ?? null;
         return clampEffort(wanted, row?.effortLevels ?? []);
       };
-      // The first list waits for a queued model or effort pick, so it shows the applied value.
-      let listDue = false;
+      // Picks sent to the agent and not yet answered: the list shows them, marked pending.
+      const outbox: [OptionKind, string][] = [];
+      let inFlight: [OptionKind, string] | null = null;
+      const flight = (): Partial<Record<OptionKind, string>> => {
+        const out: Partial<Record<OptionKind, string>> = {};
+        for (const [k, v] of inFlight ? [inFlight, ...outbox] : outbox) out[k] = v;
+        return out;
+      };
       const emitModels = () => {
-        if (!rows || closed || listDue) return;
+        if (!rows || closed) return;
         const models = rows.map((r) => ({ ...r }));
-        emit({ kind: "models", models, current, effort });
+        const due = flight();
+        const shown = due.model !== undefined ? currentModel(due.model, rows, current) : current;
+        const row = rows.find((r) => r.value === shown);
+        // A pending model shows the level it would run, as the list does once it applies.
+        const level =
+          due.effort !== undefined
+            ? clampEffort(due.effort, row?.effortLevels ?? [])
+            : due.model !== undefined
+              ? resolveEffort(rows, shown)
+              : effort;
+        emit({ kind: "models", models, current: shown, effort: level });
+        if (due.model !== undefined || due.effort !== undefined) {
+          emit({ kind: "optionsQueued", ...due });
+        }
       };
       const updateModels = (always = false) => {
         if (!rows) return;
@@ -450,7 +469,6 @@ export function createClaudeBackend(
       let modePicked = false;
       let pending: Partial<Record<OptionKind, string>> = {};
       let held: HeldPrompt[] = [];
-      const outbox: [OptionKind, string][] = [];
       let sending = false;
       let modeFailure: string | null = null;
       // The mode the settings files name, once read.
@@ -508,9 +526,11 @@ export function createClaudeBackend(
       const sendOne = async (kind: OptionKind, value: string): Promise<string | null> => {
         try {
           await timed(() => calls[kind](value), PENDING_APPLY_MAX_MS);
+          inFlight = null;
           if (!closed) effects[kind](value);
           return null;
         } catch (err) {
+          inFlight = null;
           return err instanceof Error ? err.message : String(err);
         }
       };
@@ -519,14 +539,12 @@ export function createClaudeBackend(
         sending = true;
         for (let next = outbox.shift(); next && !closed; next = outbox.shift()) {
           const [kind, value] = next;
+          inFlight = next;
           const reason = await sendOne(kind, value);
           if (closed) continue;
           if (kind === "mode") modeFailure = reason;
           else if (reason !== null) {
             emit({ kind: "notice", text: `Could not set the ${kind}: ${reason}` });
-          }
-          if (listDue && !outbox.some(([k]) => k === "model" || k === "effort")) {
-            listDue = false;
             updateModels(true);
           }
         }
@@ -578,9 +596,8 @@ export function createClaudeBackend(
         } catch {
           rows = null;
         }
-        listDue = rows !== null && (pending.model !== undefined || pending.effort !== undefined);
         endWaiting();
-        if (!listDue) updateModels(true);
+        updateModels(true);
       };
       void announceModels();
       let accessAsked = false;
