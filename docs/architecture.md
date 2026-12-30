@@ -48,6 +48,7 @@ speaks the Agent Client Protocol to other agent programs.
 | Release 1.0 parts | Files from outside (`outside.rs`), "Open with…" (`open_with.rs`) and tree attaches (`attachments/tree.rs`) in the core; the pending options in the sidecar; the tasks bar, pane dividers, tree drags, the open-with menu and in-window notices in `app/ui` | 9 |
 | `peroun-notify` | The `peroun-notify` helper an agent's hook runs in a terminal tab, and the one-line format and limits the core's channel reads | 10 |
 | Release 1.1 parts | Source control steps (`editor/scm.rs` over `peroun-git`'s `stage`, `step`, `commit`, `branch` and `sync`), file operations and Save As (`editor/files.rs`, `editor/save.rs` over `peroun-edit::files`), the consent module (`editor/consent.rs`), sign-in (`agents/signin.rs`, `agents/account.rs`), the notify channel and hook entries (`notify_channel.rs`, `config/notify_hooks.rs`) and the session folders' states (`session_folders.rs`) in the core; account requests and plan limits in the sidecar; source control, file actions, parked terminals and drops, the plugin watcher, file links, other folders, terminal attention and plan limits in `app/ui` | 10 |
+| Release 1.1.1 parts | The help-decided sign-in route, the status poll, the code path and the sign-in tabs' state (`agents/account.rs`), the MCP sign-in route (`extensions/core.rs`) and a quiet first start (`state.rs`) in the core; the sign-in panel and its guide (`profiles/`), the problem rows' "Sign in" and reconnects (`extensions/mcp/`, `workspace/mcpRecheck.ts`), Other folders' "Show all" and the activity bar's checklist (`workspace/`) in `app/ui` | 11 |
 
 ## Release bundles
 
@@ -785,10 +786,11 @@ What Plan 10 added for 1.1.0. The design and its decisions are in the
   `logout` on a short-lived sidecar process; a terminal method runs only the consented program
   with the method the core recorded from the session's latest `authRequired`, after the question
   shows its command word for word. For the default agent `agents/account.rs` runs its own `auth`
-  commands in a hidden pty under the connection's folder, keeps the output in memory only (64 KiB,
+  commands hidden under the connection's folder, keeps the output in memory only (64 KiB,
   never logged), recognises only the prompts P10-S1 recorded and otherwise falls back to a
   terminal tab; an account connection's folder is `<app data>/accounts/<id>/` (0700), passed as
-  the agent's configuration folder to every run of it.
+  the agent's configuration folder to every run of it. 1.1.1 replaced the known versions and the
+  recognised prompts ([Release 1.1.1](#release-111)).
 - **The latest-release job.** `.github/workflows/latest.yml` runs on a push to `main` or
   `release/**` and on dispatch; the release job dispatches it after publishing, since a release
   made with the workflow's own token starts no other workflow. Its one job, with `contents: write`
@@ -827,6 +829,63 @@ What Plan 10 added for 1.1.0. The design and its decisions are in the
   `otherFolders` 3, `terminalNotify` 2, `AccountSignIn` 4, `PlanLimits` 3, and the shared
   `agentsApi`, `accountApi`, `repoSignal` and `terminalTargets` 1 each; raised: `AgentSettings` 6,
   `ExplorerPanel` 8, `ProfileForm` 4, `SignInCard` 3, `dirty` 2, `terminalAttach` 3. The first
+  chunk's cap stayed 173,610 B.
+
+## Release 1.1.1
+
+What Plan 11 added for 1.1.1. The design and its decisions are in the
+[release 1.1.1 spec](specs/2027-01-12-release-1-1-1.md); the probe's facts are in
+[spike S15](spikes/s15-release-1-1-1-probe.md).
+
+- **The sign-in route comes from the agent's help.** Before the first sign-in or status of a
+  launch, `agents/account.rs` runs `<agent> auth --help` and `<agent> auth login --help`
+  (`ACCOUNT_HELP_MS`, 21 s each, input closed, output capped at 64 KiB) and keeps, per program
+  path and modification time, whether `login`, `status` and `logout` are listed and which choice
+  options the login lists; a time-out is not kept and is asked again. With `login` and `status`
+  the sign-in runs hidden with the listed choices (none or one: the plain login, no choice step);
+  without them it runs in a terminal tab with the [sign-in guide](../CONTEXT.md). No version is
+  listed anywhere.
+- **The status by its fields.** `<agent> auth status` is read as JSON by `loggedIn`, with
+  `authMethod` and `subscriptionType` for the kind; no answer, no JSON object or no `loggedIn` is
+  unknown. An account connection whose folder is missing or empty reads signed out without a
+  run, since the first status writes into the folder.
+- **The hidden run and its status poll.** The login runs in pipes in its own process group, is
+  never stopped for silence, and treats the agent's "Paste code here if prompted >" as a wait;
+  any other settled question still goes to the terminal. While it waits the core asks the status
+  `ACCOUNT_STATUS_POLL_MS` (5 s) after each answer, never two at once: the first signed-in answer
+  ends it as `done`, the run gets `ACCOUNT_DONE_DRAIN_MS` (2 s) to exit before its group is
+  stopped, and a line beginning `Couldn't log in:` or an exit other than 0 is `failed`. A whole
+  sign-in is capped at 10 minutes, and a cancel ends it within 1 s, also while a status hangs.
+- **One sign-in per connection.** A second `account_sign_in` answers the waiting run's id, and a
+  second `account_sign_in_terminal` the live tab's answer, so the page shows the one in progress;
+  the tab route cancels a waiting hidden run first. The status ends the tab route too: on the
+  first signed-in answer while the tab still sits at the paste prompt, the core writes Ctrl+C
+  into it once. This is the fix for the sign-in that stayed at its prompt after the browser said
+  it was done (two logins waiting at once, spike S15 E3). "Open the page again" ends the login and
+  starts it again, so the agent opens a new page; Peroun never opens an address itself.
+- **The code path.** `account_sign_in_code` (the hidden run) and `account_sign_in_tab_code` (a
+  sign-in tab) take a pasted code in one call, check its shape (8 to 512 printable ASCII, exactly
+  one inner `#`) and write it with a line end once per appearance of the paste prompt; a tab takes
+  one only when the core opened it with `login: true` through `PtyHub::open_command_tapped`, whose
+  tap hands the tab's output to the core's bounded tail. From a write until the next prompt no
+  output line is kept or read for an address. `account_sign_in_tab_state` answers the printed
+  address, a refused code or the end, kept `ACCOUNT_TAB_KEEP_MS` (60 s) after the end.
+- **An MCP server's sign-in.** `ExtensionsCore::login_spec` opens a tab in the row's first
+  session folder: `<agent> mcp login <name>` (`via: "login"`) where the help lists it and the
+  name is no plugin's, else the agent itself with a `/mcp` hint (`via: "agent"`). On the tab's
+  clean end the page's `reconnectEverywhere` reconnects the server in every open session that
+  lists it. `workspace/mcpRecheck.ts` also reconnects needs-sign-in problems on "Check now", on
+  the window's focus (at most every 30 s) and periodically (at most every 120 s, five unchanged
+  tries), with one timestamp per server and session and at most 8 sessions at once
+  (`AUTO_AUTH_RECONNECT`, on since spike S15 E8 saw no page opened by a reconnect).
+- **Other folders and the first start.** "Hide all" also keeps the group's ids in
+  `peroun.hiddenOtherFolders` (at most 5,000), which "Show all" and Settings' "Show" bring back in
+  one step. While the agent's projects folder is missing, `state.rs`' `wait_for_dir` sets no
+  error and indexes once it appears.
+- **The activity bar's checklist.** `workspace/activityPrefs.ts` keeps the unticked view ids in
+  `peroun.activityHidden` (at most 6, `settings` never) and follows the `storage` event of that key
+  only; the lazy `activityMenu` opens `ContextMenu` with its checkbox kind (`menuitemcheckbox`).
+- **Lazy chunks.** New: `SignInGuide` 3 KiB and `activityMenu` 2 KiB; the rest kept. The first
   chunk's cap stayed 173,610 B.
 
 ## Principles

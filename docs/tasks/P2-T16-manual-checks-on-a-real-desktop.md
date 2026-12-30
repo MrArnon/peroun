@@ -734,12 +734,48 @@ On every system:
   `/mcp` hint; a reconnect on focus never opens a browser page.
 - [ ] The activity bar's right click and Shift+F10 open the checklist; a choice survives a restart
   and follows another window.
+- [ ] "Open the page again" on a waiting sign-in opens a new page in the browser and reads "A new
+  sign-in page opened; use that one."; the earlier page no longer signs in. A code the agent
+  refuses shows the alert with "Start again", and "Start again" opens a new page.
+- [ ] The guide in a window narrower than 1,100 px sits at the bottom right and leaves the
+  terminal's "Paste code here if prompted >" line clear; in a wide window at the top right, a long
+  code pasted at the terminal's own prompt stays readable. After the guide's "Start again", write
+  down whether the ended sign-in tab stays beside the new one.
+- [ ] "Subscription account (default agent)" and "Organization account, SSO (default agent)" in
+  the connection form, with the hint naming the default agent's command; saving one starts no
+  agent program (the system's process list shows none) and its row reads "Not signed in".
+- [ ] A needs-sign-in server signed in with `/mcp` in a terminal tab instead: the problem row
+  clears in Peroun after the window gets the focus again or "Check now", with no page opened;
+  "Not checked yet" never shows under problem rows.
+- [ ] The owner's own session list: "Hide all" on Other folders, then "Show all" under the list
+  brings the whole group back collapsed with the focus on its heading; again with Settings'
+  "Other folders" row and "Show"; a second window follows each.
+- [ ] The activity bar: Settings' item is disabled with "Settings always stays"; Plugins and MCP
+  unticked comes back with its marker while a server has a problem and hides again after the
+  reconnect. Shift+F10 on a button, then untick that same button: write down where the focus goes.
+- [ ] Where a fresh user account is at hand, with the agent installed and never run: the status
+  bar reads "0 sessions" alone, the list shows "No sessions yet", and the first session started
+  from a terminal shows up once indexed.
 
 macOS:
 
 - [ ] A sign-in whose save to the keychain waits on a system question (a locked keychain, or the
   question after the agent updated itself): write down what the dialog and the terminal show, and
   whether Peroun's dialog says the agent's "Couldn't log in:" line when it gives up.
+
+Windows:
+
+- [ ] A sign-in tab under the console host: the guide shows the address the tab prints, and a
+  code sent from the guide reaches the agent's prompt as one line and signs in (the core's line
+  end through the console).
+- [ ] An account connection's sign-in keeps its credential in the connection's own folder, and
+  the owner's own sign-in stays as it was.
+
+Linux:
+
+- [ ] A sign-in tab: the guide shows the address the tab prints, and a code sent from the guide
+  signs in; an account connection's sign-in keeps its credential in its own folder
+  (`.credentials.json`), and the owner's own sign-in stays as it was.
 
 Last, once:
 

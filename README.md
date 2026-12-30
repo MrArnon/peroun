@@ -19,7 +19,8 @@ fast and stays light. Everything stays on your machine.
   project, with subagent sessions nested under their parent. Full-text search covers titles,
   prompts and file names. Sessions from temporary, removed or unopened folders wait in one
   collapsed "Other folders" group at the end, and any session can be hidden from the list without
-  deleting it.
+  deleting it; "Show all" under the list, or "Show" in Settings, brings a hidden "Other folders"
+  group back in one step. A machine with no agent history yet opens on the empty start.
 - **Readable transcripts.** Every tool call starts as one folded row that opens to its details, or
   unfolded with "Show tool details unfolded" in Settings; one action unfolds or folds every tool
   detail of a turn. In the chat a file change shows its line counts ("+12 −3") and opens to its
@@ -121,16 +122,23 @@ fast and stays light. Everything stays on your machine.
   Peroun shows you before it writes them.
 - **Connection profiles.** Use your agent's own settings as they are, or a profile with an API
   key, a gateway or a cloud provider. Keys live in the system keychain. Settings → Connections
-  shows whether the agent is signed in and signs it in or out from a panel that runs the agent's
-  own sign-in and finishes in your browser; a "Subscription account" or "Organization account
-  (SSO)" connection keeps its own sign-in, and one connection can be the default for new sessions.
-  A first session that is not signed in offers the sign-in in place of an error.
+  shows whether the agent is signed in and signs it in or out on any agent version that offers its
+  sign-in commands: the agent's own sign-in runs out of sight, you approve it in your browser, and
+  the panel closes on its own once the agent reports you signed in. When the page shows a code
+  instead, the panel says where it is and takes it ("Paste" fills the field, Enter sends it); when
+  the sign-in has to run in a terminal tab, a guide beside it gives each step, the address to open
+  and a field for the code. A "Subscription account (default agent)" or "Organization account,
+  SSO (default agent)" connection keeps its own sign-in and starts nothing until you press "Sign
+  in…", and one connection can be the default for new sessions. A first session that is not
+  signed in offers the sign-in in place of an error.
 - **Plugins and MCP servers.** Browse, install, turn on or off and update your agent's plugins
   and their marketplaces, for yourself everywhere or for one folder. Add MCP servers as a local
   program or a web address, check their status and sign in where a server asks. The marker on the
   Plugins and MCP icon names the servers that failed, opens their tab, and clears once they
-  reconnect. The values a server needs stay in the system keychain, and Peroun asks before it
-  installs a plugin, adds a program to run or sets a health command.
+  reconnect. A server that needs a sign-in offers "Sign in" in that list, which runs the agent's
+  own sign-in for it and then reconnects it in every open session; a sign-in made anywhere else
+  clears the list too. The values a server needs stay in the system keychain, and Peroun asks
+  before it installs a plugin, adds a program to run or sets a health command.
 - **Agent configuration.** See your agent's settings, hooks, instructions, helper agents,
   commands, skills and output styles at every level, for yourself everywhere or for one folder,
   with the level each value comes from. Change them through forms or in the editor: every change
@@ -143,6 +151,10 @@ fast and stays light. Everything stays on your machine.
   on Windows too, or with a live session's last input; move a key out of a settings file into a
   connection profile in the system keychain; bring back a deleted file; and see in open sessions
   when a change made outside Peroun needs a restart.
+- **Your activity bar.** Right-click the activity bar, or press Shift+F10 on one of its buttons,
+  and tick the buttons you want; the others hide, and their views stay reachable by keys and
+  menus. Everything shows at first, then the bar keeps your last choice in every window. Settings
+  always stays, and Plugins and MCP comes back while it has a problem.
 - **Local only.** Peroun makes no network calls of its own and collects no telemetry. It never
   downloads or updates a language server.
 - Light and dark themes, keyboard shortcuts, macOS, Windows and Linux.
@@ -151,6 +163,12 @@ fast and stays light. Everything stays on your machine.
 
 ![Two chats beside each other, one with a plan limit nearly used and one with its weekly limit
 reached, the plan limits listed, light theme](docs/images/plan-limits-light.png)
+
+![The sign-in panel waiting for the browser, its code part open with the steps, the code field,
+Paste and the printed address with Copy address, light theme](docs/images/sign-in-code-light.png)
+
+![The MCP tab's problems in open sessions: Sign in on a server that needs a sign-in, Reconnect on
+one that failed, light theme](docs/images/mcp-sign-in-light.png)
 
 ![A table in the file viewer, filtered by two columns, light theme](docs/images/viewer-light.png)
 
