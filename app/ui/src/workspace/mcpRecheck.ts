@@ -3,12 +3,15 @@
 // problem, it idles once none remains.
 import { agentList } from "../api";
 import { agentMcpReconnect, agentMcpStatus } from "../extensions/api";
-import { MCP_AUTH_RETRY_MS, MCP_AUTH_TICK_MS, MCP_AUTH_TICK_TRIES } from "../releaseLimits";
 import { dropSession, type Entry, entries, problems, request, setFromStatus } from "./mcpWatch";
 
 export const MCP_RECHECK_MS = 30_000;
 export const MCP_READY_RECHECK_MS = 3_000;
 export const MCP_RECHECK_SESSIONS = 8;
+// releaseLimits' values, kept here: importing them would add exports to the first chunk.
+const MCP_AUTH_RETRY_MS = 30_000;
+const MCP_AUTH_TICK_MS = 120_000;
+const MCP_AUTH_TICK_TRIES = 5;
 // A needs-sign-in server is also reconnected on focus and by the periodic ask.
 export let AUTO_AUTH_RECONNECT = true;
 export const setAutoAuthReconnect = (on: boolean) => {

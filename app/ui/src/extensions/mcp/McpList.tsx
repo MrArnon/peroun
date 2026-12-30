@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { problemCount, subscribe } from "../../workspace/mcpWatch";
+import { subscribe, problems as watched } from "../../workspace/mcpWatch";
 import type { McpLive, McpServer, Scope } from "../api";
 import { focusAfterDismiss } from "../parts/announce";
 import { McpRow } from "./McpRow";
@@ -78,7 +78,7 @@ export function McpList(p: Props) {
   const ids = useId();
   const names = useRef(new Map<string, HTMLButtonElement>());
   // Under problem rows the line would contradict them.
-  const problems = useSyncExternalStore(subscribe, problemCount) > 0;
+  const problems = useSyncExternalStore(subscribe, watched).length > 0;
   const add = useRef<HTMLButtonElement>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [scopes, setScopes] = useState<{ name: string; message: string } | null>(null);
