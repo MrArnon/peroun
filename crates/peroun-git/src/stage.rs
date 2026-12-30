@@ -47,11 +47,20 @@ fn path_step(
     paths: &[String],
     cancel: &StepCancel,
 ) -> Result<StepOutput, GitError> {
+    // An empty list from standard input would mean every path, and a NUL would split one.
+    if paths.is_empty() || paths.iter().any(|p| p.contains('\0')) {
+        return Err(GitError::Failed("no usable paths were given".to_string()));
+    }
     let mut args: Vec<&str> = PATH_STEP.to_vec();
     args.extend_from_slice(command);
-    args.push("--");
-    args.extend(paths.iter().map(String::as_str));
-    run_step(git, top, &args, None, STEP_TIME, false, cancel)
+    // On standard input, since a Windows command line holds at most 32,767 characters.
+    args.extend(["--pathspec-from-file=-", "--pathspec-file-nul"]);
+    let mut input = Vec::with_capacity(paths.iter().map(|p| p.len() + 1).sum());
+    for path in paths {
+        input.extend_from_slice(path.as_bytes());
+        input.push(0);
+    }
+    run_step(git, top, &args, Some(&input), STEP_TIME, false, cancel)
 }
 
 pub fn add(

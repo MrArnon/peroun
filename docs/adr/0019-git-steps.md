@@ -33,7 +33,8 @@ program left running holds the index lock.
 3. **Paths are checked before git sees them.** Relative, no `..` above the session's folder, no
    `.git` component, the parent resolved inside the folder and the final name never resolved; not
    a folder on disk (a submodule excepted), not only a prefix of index entries, not ignored, at
-   most 2,000. They reach git after `--literal-pathspecs` and `--`, relative to the top folder.
+   most 2,000. They reach git on standard input (`--pathspec-from-file=- --pathspec-file-nul`,
+   so no command line limit applies) with `--literal-pathspecs`, relative to the top folder.
 4. **A hunk step applies exactly the bytes it checked.** The page sends a path, a hunk index and
    the hunk's id. The core runs the side's diff again with its prefixes pinned, takes that hunk's
    raw bytes with its file header, and applies them only when their id still equals the one sent.
