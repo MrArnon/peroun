@@ -374,7 +374,7 @@ fn windows_trash_code(code: i32) -> FileError {
     code_error(i32::try_from(plain).unwrap_or(-1))
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "macos", windows)))]
 mod tests {
     use super::*;
 
