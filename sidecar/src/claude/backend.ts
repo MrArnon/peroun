@@ -684,8 +684,8 @@ export function createClaudeBackend(
         try {
           for await (const m of q) {
             if (closed) break;
+            signalAccount(m);
             for (const e of mapMessage(m, state)) {
-              if (e.kind === "error") signalAccount(e);
               // A pushed list is newer than any answer still on its way.
               if (e.kind === "commands") commandsAsked++;
               if (e.kind === "ready") readyArrived = true;
