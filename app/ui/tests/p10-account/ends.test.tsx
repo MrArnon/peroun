@@ -124,3 +124,9 @@ test("each_row_says_whose_buttons_they_are", async () => {
   expect(owners(/^Sign out/)).toEqual(["Use my settings", "Fake subscription"]);
   expect(owners(/Make default/)).toEqual(["Fake subscription"]);
 });
+
+test("a_missing_answer_reads_unknown", async () => {
+  account.accountAuthStatus.mockResolvedValue(null);
+  mount("inherit", "row");
+  await waitText("Unknown");
+});

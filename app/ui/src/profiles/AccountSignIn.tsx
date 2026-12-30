@@ -45,6 +45,7 @@ const KIND: Record<NonNullable<AccountStatus["kind"]>, string> = {
   key: "key",
 };
 
+const UNKNOWN: AccountStatus = { state: "unknown", kind: null, routed: null };
 const NO_LOGOUT = "This agent does not sign out through Peroun; use its own command.";
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -240,11 +241,12 @@ export function AccountSignIn({
 
   const ask = useCallback(() => {
     accountAuthStatus(connection).then(
-      (s) => {
+      (answer) => {
+        const s = answer ?? UNKNOWN;
         setStatus(s);
         if (s.state !== "signedOut") setOut(false);
       },
-      () => setStatus({ state: "unknown", kind: null, routed: null }),
+      () => setStatus(UNKNOWN),
     );
   }, [connection]);
   useEffect(ask, [ask]);
