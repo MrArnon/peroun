@@ -118,7 +118,7 @@ test("open_again_restarts_the_sign_in_with_the_same_choice", async () => {
   await emit({ loginId: LOGIN_ID, phase: "url", url: "https://example.invalid/fake" });
   const panel = screen.getByRole("dialog");
   await act(async () => {
-    fireEvent.click(within(panel).getByRole("button", { name: "Open again" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Open the page again" }));
   });
 
   await waitFor(() => expect(account.accountSignIn).toHaveBeenCalledTimes(2));
