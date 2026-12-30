@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::SystemTime;
 
 use peroun_cli::command::{Access, CliCommand, Name, PluginId, Scope, Source};
 use peroun_cli::mcp::{redact_args, redact_detail};
@@ -244,6 +245,14 @@ pub struct ExtensionsCore {
     schedule: Mutex<Schedule>,
     pick_program: PickProgram,
     sessions: OpenSessions,
+    login_help: Mutex<Option<LoginHelp>>,
+}
+
+/// What the agent's `mcp --help` said, for the program as it was then.
+struct LoginHelp {
+    program: PathBuf,
+    modified: Option<SystemTime>,
+    login: bool,
 }
 
 const PLUGINS_CHANGED: &[ChangedWhat] = &[ChangedWhat::Plugins];
@@ -318,6 +327,7 @@ impl ExtensionsCore {
             }),
             pick_program,
             sessions,
+            login_help: Mutex::new(None),
         }
     }
 
@@ -580,16 +590,53 @@ impl ExtensionsCore {
         folder: Option<&str>,
         cols: u16,
         rows: u16,
+        agent: bool,
     ) -> Result<mcp::LoginTerminal, JobError> {
         let name = Name::parse(name)?;
         let cwd = self.ctx.resolve(folder, None)?;
-        let args = ["mcp", "login", name.as_str()].map(str::to_string).to_vec();
+        let title = format!("Sign in: {}", name.as_str());
+        if !agent && !mcp::is_plugin_server(&name) && self.agent_has_login(&cwd)? {
+            let args = ["mcp", "login", name.as_str()].map(str::to_string).to_vec();
+            return Ok(mcp::LoginTerminal {
+                spec: self.ctx.terminal(args, cwd, cols, rows)?,
+                title,
+                hint: None,
+                via: mcp::LoginVia::Login,
+            });
+        }
         Ok(mcp::LoginTerminal {
-            spec: self.ctx.terminal(args, cwd, cols, rows)?,
-            title: format!("Sign in: {}", name.as_str()),
-            hint: None,
-            via: mcp::LoginVia::Login,
+            spec: self.ctx.terminal(Vec::new(), cwd, cols, rows)?,
+            title,
+            hint: Some(mcp::agent_hint(&name)),
+            via: mcp::LoginVia::Agent,
         })
+    }
+
+    /// Asked once per program and modification time; a help that fails is not kept.
+    fn agent_has_login(&self, cwd: &Path) -> Result<bool, JobError> {
+        let program = self.ctx.program()?.to_path_buf();
+        let modified = std::fs::metadata(&program).and_then(|m| m.modified()).ok();
+        let mut seen = lock(&self.login_help);
+        if let Some(help) = seen.as_ref()
+            && help.program == program
+            && help.modified == modified
+        {
+            return Ok(help.login);
+        }
+        let spec = mcp::help_spec(&self.ctx, cwd)?;
+        let Ok(out) = self.ctx.runner().run(&spec) else {
+            return Ok(false);
+        };
+        if !out.success() {
+            return Ok(false);
+        }
+        let login = mcp::lists_login(&String::from_utf8_lossy(&out.stdout));
+        *seen = Some(LoginHelp {
+            program,
+            modified,
+            login,
+        });
+        Ok(login)
     }
 
     pub fn sessions_in_folder(&self, folder: &str) -> Result<Vec<String>, JobError> {
