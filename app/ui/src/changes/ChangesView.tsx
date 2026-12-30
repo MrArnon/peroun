@@ -280,6 +280,23 @@ export default function ChangesView({
     repoChanged(cwd);
   }, [cwd]);
 
+  // A step started from a row hands focus to the row in its place once the list is redrawn.
+  const keep = useRef<{ at: number; armed: boolean } | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the rows are redrawn
+  useEffect(() => {
+    const k = keep.current;
+    if (!k?.armed) return;
+    keep.current = null;
+    const box = listBox.current;
+    const now = document.activeElement;
+    if (!box || (now && now !== document.body && now.isConnected)) return;
+    const rows = box.querySelectorAll<HTMLElement>("[data-path]");
+    const next =
+      rows[Math.min(k.at, rows.length - 1)] ??
+      box.querySelector<HTMLElement>(".changes-bulk button");
+    next?.focus();
+  }, [rows, list]);
+
   // One step at a time; a cancelled one changes nothing and says nothing.
   const step = (key: string, call: () => Promise<GitStep>) => {
     busyRef.current = key;
@@ -299,6 +316,8 @@ export default function ChangesView({
       .then((result) => {
         busyRef.current = null;
         setBusy(null);
+        if (result.kind !== "done") keep.current = null;
+        else if (keep.current) keep.current.armed = true;
         if (result.kind === "cancelled") return;
         if (result.kind === "failed") {
           setProblem({ reason: result.reason, output: result.output });
@@ -322,14 +341,18 @@ export default function ChangesView({
     return true;
   };
 
-  const runAct = (act: Act, paths: string[], key: string) => {
+  const runAct = (act: Act, paths: string[], key: string, row?: string) => {
     if (busyRef.current || scmBusyRef.current || paths.length === 0) return;
     if (act === "discard" && unsaved(paths)) return;
+    const shownRows = [...(listBox.current?.querySelectorAll<HTMLElement>("[data-path]") ?? [])];
+    const at = shownRows.findIndex((b) => b.dataset.path === row);
+    keep.current = row !== undefined && at >= 0 ? { at, armed: false } : null;
     step(key, () => FILE_CALL[act](cwd, paths));
   };
   const runHunk = (act: Act, path: string, index: number, id: string) => {
     if (busyRef.current || scmBusyRef.current) return;
     if (act === "discard" && unsaved([path])) return;
+    keep.current = null;
     step(`hunk:${act}:${index}`, () => HUNK_CALL[act](cwd, path, index, id));
   };
   const live = useRef({ runAct, runHunk });
@@ -348,7 +371,7 @@ export default function ChangesView({
             conflicted={entries.get(path)?.conflicted ?? false}
             held={held}
             busy={busy === key(act, path)}
-            onRun={() => live.current.runAct(act, [path], key(act, path))}
+            onRun={() => live.current.runAct(act, [path], key(act, path), path)}
           />
         )),
       onKey: (path, e) => {
@@ -362,7 +385,7 @@ export default function ChangesView({
         const act = actOfKey(e.key);
         if (!act || !actsOf(path).includes(act)) return;
         e.preventDefault();
-        live.current.runAct(act, [path], key(act, path));
+        live.current.runAct(act, [path], key(act, path), path);
       },
       onMenu: (path, at) => {
         if (actsOf(path).length) setMenu({ path, at });
@@ -377,7 +400,7 @@ export default function ChangesView({
       label: conflicted ? RESOLVE : WORD[act],
       hint: hintOf(act),
       disabled: held ?? undefined,
-      run: () => live.current.runAct(act, [path], `row:${act}:${path}`),
+      run: () => live.current.runAct(act, [path], `row:${act}:${path}`, path),
     }));
   };
   const closeMenu = useCallback((refocus: boolean) => {
