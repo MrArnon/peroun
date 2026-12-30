@@ -56,11 +56,12 @@ const problemSection = async (...names: string[]) => {
   return upTo(title, (el) => names.every((name) => el.textContent?.includes(name)));
 };
 
-// The problem row of one server: the nearest block around its name with a Reconnect button.
+// The problem row of one server: the nearest block around its name with its Reconnect or
+// Sign in button.
 const problemRow = (section: HTMLElement, name: string) =>
   upTo(
     innermost(section, name),
-    (el) => within(el).queryAllByRole("button", { name: /Reconnect/ }).length > 0,
+    (el) => within(el).queryAllByRole("button", { name: /Reconnect|Sign in/ }).length > 0,
   );
 
 test("problems_list_servers_without_a_configured_row", async () => {
