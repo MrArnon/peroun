@@ -20,6 +20,8 @@ export type GuideProps = {
     | { ptyId: string; title: string; login: boolean; choiceId: string | null };
   // "again": the parent starts the sign-in anew (a new run, or a new terminal sign-in).
   onEnd: (how: "done" | "closed" | "again") => void;
+  // The panel's status line reads "Checking the code…" while this holds.
+  onChecking?: (on: boolean) => void;
 };
 type Tab = Extract<GuideProps["target"], { ptyId: string }>;
 
@@ -98,8 +100,22 @@ function CodeField({ send, busy }: { send: (code: string) => Promise<void>; busy
 }
 
 // The waiting panel's code part: the field stays disabled from a send until the run answers.
-function CodePart({ loginId, printed }: { loginId: string; printed: string | null }) {
+function CodePart({
+  loginId,
+  printed,
+  onChecking,
+}: {
+  loginId: string;
+  printed: string | null;
+  onChecking?: (on: boolean) => void;
+}) {
   const [checking, setChecking] = useState(false);
+  const report = useRef(onChecking);
+  report.current = onChecking;
+  useEffect(() => {
+    report.current?.(checking);
+    return () => report.current?.(false);
+  }, [checking]);
   useEffect(
     () =>
       onAccountSignIn((e) => {
@@ -116,7 +132,6 @@ function CodePart({ loginId, printed }: { loginId: string; printed: string | nul
   };
   return (
     <div className="sign-in-part">
-      {checking && <p role="status">Checking the code…</p>}
       <ol>
         <li>After you approve, the page shows a sign-in code with a Copy button. Press Copy.</li>
         <li>
@@ -276,9 +291,14 @@ function TabGuide({
   );
 }
 
-export default function SignInGuide({ connection, target, onEnd }: GuideProps): JSX.Element {
+export default function SignInGuide({
+  connection,
+  target,
+  onEnd,
+  onChecking,
+}: GuideProps): JSX.Element {
   return "loginId" in target ? (
-    <CodePart loginId={target.loginId} printed={target.printed} />
+    <CodePart loginId={target.loginId} printed={target.printed} onChecking={onChecking} />
   ) : (
     <TabGuide connection={connection} tab={target} onEnd={onEnd} />
   );

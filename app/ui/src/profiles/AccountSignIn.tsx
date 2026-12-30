@@ -137,6 +137,8 @@ function Flow({
 }) {
   const [phase, setPhase] = useState<Phase>({ at: "choices", list: null });
   const [codeOpen, setCodeOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const partId = useId();
   const login = useRef<string | null>(null);
   const chosen = useRef("");
   // Events that arrive before the run's id are held until it comes.
@@ -263,7 +265,9 @@ function Flow({
         ))}
       {phase.at === "waiting" && (
         <>
-          <p role="status">Waiting for you to finish in the browser…</p>
+          <p role="status">
+            {checking ? "Checking the code…" : "Waiting for you to finish in the browser…"}
+          </p>
           <p>
             A sign-in page opened in your browser. Approve the sign-in there; this closes on its
             own.
@@ -279,20 +283,24 @@ function Flow({
             type="button"
             className="account-disclosure"
             aria-expanded={codeOpen}
+            aria-controls={partId}
             onClick={() => setCodeOpen((o) => !o)}
           >
             The page shows a code instead?
           </button>
-          {codeOpen && phase.id && (
-            <Suspense fallback={null}>
-              <SignInGuide
-                key={phase.id}
-                connection={connection}
-                target={{ loginId: phase.id, printed: phase.url }}
-                onEnd={() => {}}
-              />
-            </Suspense>
-          )}
+          <div id={partId} hidden={!codeOpen}>
+            {codeOpen && phase.id && (
+              <Suspense fallback={null}>
+                <SignInGuide
+                  key={phase.id}
+                  connection={connection}
+                  target={{ loginId: phase.id, printed: phase.url }}
+                  onEnd={() => {}}
+                  onChecking={setChecking}
+                />
+              </Suspense>
+            )}
+          </div>
         </>
       )}
       {phase.at === "refused" && (
