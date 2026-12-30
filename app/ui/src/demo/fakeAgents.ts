@@ -3,6 +3,7 @@ import type {
   AgentEvent,
   AgentMode,
   AuthMethod,
+  AuthStatus,
   ConfigOption,
 } from "../agent-types";
 import type { AgentInfo, HistoryReport } from "../api";
@@ -52,6 +53,8 @@ export type AgentsFake = {
   methods?: AuthMethod[];
   modes?: { current: string | null; modes: AgentMode[] };
   options?: ConfigOption[];
+  /** Each agent's declared sign-in state, by id; an agent without one declares none. */
+  status?: Record<string, AuthStatus>;
 };
 
 const DESCRIPTION: AgentDescription = {
@@ -68,6 +71,8 @@ const DESCRIPTION: AgentDescription = {
   logout: false,
 };
 
+export const DEMO_ACCOUNT = "demo.person@example.invalid";
+
 const SESSIONS: HistoryReport = { supported: true, count: 3, truncated: false, dropped: 0 };
 
 const COMMANDS = new Set([
@@ -79,6 +84,11 @@ const COMMANDS = new Set([
   "agent_authenticate",
   "agent_set_agent_mode",
   "agent_set_config",
+  "agents_auth_status",
+  "agents_sign_in",
+  "agents_sign_out",
+  "agents_sign_in_terminal",
+  "agent_sign_in_terminal",
 ]);
 
 export const isAgentsCommand = (cmd: string) => COMMANDS.has(cmd);
@@ -91,8 +101,30 @@ export function agentsCommand(cmd: string, args: Args, fake: AgentsFake, send: S
   switch (cmd) {
     case "agents_list":
       return { agents: fake.list, notice: null };
-    case "agents_describe":
-      return { ...DESCRIPTION, authMethods: fake.methods ?? [] };
+    case "agents_describe": {
+      const declared = fake.status?.[String(args?.id)];
+      return {
+        ...DESCRIPTION,
+        authMethods: fake.methods ?? [],
+        authStatus: !!declared,
+        logout: !!declared,
+      };
+    }
+    case "agents_auth_status":
+      return fake.status?.[String(args?.id)] ?? { state: "notDeclared", account: null };
+    case "agents_sign_in": {
+      const id = String(args?.id);
+      if (fake.status?.[id]) fake.status[id] = { state: "authenticated", account: DEMO_ACCOUNT };
+      return null;
+    }
+    case "agents_sign_out": {
+      const id = String(args?.id);
+      if (fake.status?.[id]) fake.status[id] = { state: "unauthenticated", account: null };
+      return { supported: !!fake.status?.[id], done: !!fake.status?.[id] };
+    }
+    case "agents_sign_in_terminal":
+    case "agent_sign_in_terminal":
+      return null;
     case "agents_refresh_history":
       return SESSIONS;
     case "agents_pick_program":

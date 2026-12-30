@@ -27,6 +27,16 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>{state ? <App /> : <DemoIndex />}</React.StrictMode>,
 );
 
+// The headless checks read this to know the scene's steps have run.
+const ran = (outcome: "done" | "failed") => {
+  document.documentElement.dataset.demoStep = outcome;
+};
 if (state) {
-  STEPS[state]?.().catch((e: unknown) => console.error(e));
+  (STEPS[state]?.() ?? Promise.resolve()).then(
+    () => ran("done"),
+    (e: unknown) => {
+      console.error(e);
+      ran("failed");
+    },
+  );
 }

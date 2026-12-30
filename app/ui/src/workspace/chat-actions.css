@@ -19,4 +19,9 @@
   .chat-actions span {
     font-size: var(--text-ui);
   }
+
+  /* The title gives way, so both actions stay inside a quarter of a narrow window. */
+  .chat-header .chat-title {
+    flex-shrink: 1;
+  }
 }
