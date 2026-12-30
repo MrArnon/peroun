@@ -220,8 +220,9 @@ context.
   driver's `force` (the driver waits for an enabled element; the check script's, not the UI's).
 - The demo cannot preset hidden activity bar buttons, since `activityPrefs.ts` reads its storage
   at import, before the demo writes it; the scene hides them through the menu, as a user would.
-- The README's two new shots, at 1280×800 in light: `sign-in-code-light.png` (155,089 B) and
-  `mcp-sign-in-light.png` (86,614 B), each under 300 KB. Review shots of every scene view in both
+- The README's two new shots, at 1280×800 in light: `sign-in-code-light.png` (155,810 B, shot
+  again with the new code step) and `mcp-sign-in-light.png` (86,614 B), each under 300 KB. Review
+  shots of every scene view in both
   themes and of the guide at 900×700 stay outside the repository (`/tmp/peroun-1-1-1-shots/`).
 
 ## Cross-lane tests
@@ -319,8 +320,6 @@ Left open, each with its reason:
 - Spec M3's code route (`>=` in the tick) breaks P11-T06's blind tick test, which pins the
   150 s spacing; V3 records it instead. Spec M5 keeps P11-T05's 5 s (V4); the account help's
   21 s is the other choice.
-- The README shot `sign-in-code-light.png` shows step 2's earlier words until it is shot again
-  from the demo build.
 
 The re-review of what changed is to be filled at release.
 
