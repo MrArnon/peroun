@@ -1,0 +1,179 @@
+.scm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.scm-row,
+.scm-sync,
+.scm-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.scm-split {
+  gap: 0;
+}
+
+.scm-anchor,
+.scm-split {
+  position: relative;
+}
+
+.scm-branch {
+  font-family: var(--font-mono);
+}
+
+.scm-counts {
+  color: var(--muted-fg);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+}
+
+.scm-commit textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 4.5em;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  font: inherit;
+  resize: vertical;
+}
+
+.scm-commit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.scm-amend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.scm .scm-primary {
+  border-color: var(--accent-bg);
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.scm button[aria-disabled="true"],
+.scm-amend:has(input[aria-disabled="true"]) {
+  cursor: default;
+}
+
+.scm button[aria-disabled="true"] {
+  border-style: dashed;
+  border-color: var(--border);
+  background: transparent;
+  color: var(--muted-fg);
+}
+
+.scm :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.scm-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 22ch;
+  max-height: 20em;
+  margin-top: var(--space-1);
+  padding: var(--space-1);
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+}
+
+.scm-split .scm-menu {
+  right: 0;
+  left: auto;
+}
+
+.scm-note,
+.scm-invalid {
+  padding: var(--space-1) var(--space-2);
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
+.scm .scm-item {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.scm .scm-item:hover,
+.scm .scm-item:focus {
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+}
+
+.scm-check {
+  display: inline-block;
+  width: 1.5ch;
+}
+
+.scm-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.scm-group legend {
+  float: left;
+  padding: 0 var(--space-2);
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
+.scm-filter {
+  margin-bottom: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2-bg);
+  color: var(--surface-2-fg);
+  font: inherit;
+}
+
+.scm-filter[aria-invalid="true"] {
+  border-color: var(--alert-fg);
+}
+
+.scm-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--muted-fg);
+}
+
+.scm-line:empty {
+  display: none;
+}
