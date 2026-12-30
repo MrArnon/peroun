@@ -259,13 +259,28 @@ pub(crate) async fn start_with_agent<R: Runtime>(
     .map_err(|e| e.to_string())?
 }
 
+/// Peroun's data folder. On Windows the known-folder lookup fails when the roaming folder does not
+/// exist, so `%APPDATA%`, the name the system gives it, is taken then.
+fn data_folder<R: Runtime>(app: &AppHandle<R>) -> Result<std::path::PathBuf, String> {
+    let found = app.path().app_data_dir();
+    #[cfg(windows)]
+    let found = found.or_else(|e| {
+        std::env::var_os("APPDATA")
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .map(|p| p.join(&app.config().identifier))
+            .ok_or(e)
+    });
+    found.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn agents_describe<R: Runtime>(app: AppHandle<R>, id: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let agents = app.try_state::<AgentsState>().ok_or(STARTING)?;
         let state = app.try_state::<AgentState>().ok_or(STARTING)?;
         let launch = consented_launch(&agents, &NativeConsent::new(app.clone()), &id, true)?;
-        let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+        let data = data_folder(&app)?;
         std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
         let mut answer = state.host().describe_agent(&launch, &data)?;
         crate::agent::host::without_method_launch(&mut answer["authMethods"]);
