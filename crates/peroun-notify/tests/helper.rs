@@ -79,6 +79,10 @@ fn helper(home: &Path, args: &[&str], vars: &[(&str, &str)]) -> Ran {
         .stderr(Stdio::piped());
     if cfg!(unix) {
         cmd.env_clear().env("HOME", home);
+        // A coverage run's profile goes where the run collects it, not into the working folder.
+        if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+            cmd.env("LLVM_PROFILE_FILE", profile);
+        }
     } else {
         cmd.env_remove("PEROUN_TERMINAL_TAB")
             .env_remove("PEROUN_SESSION");

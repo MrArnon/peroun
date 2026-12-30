@@ -243,6 +243,101 @@ mod tests {
         assert_eq!(conf["identifier"].as_str(), Some(IDENTIFIER));
     }
 
+    #[test]
+    fn a_sent_line_reads_back_as_its_call() {
+        for kind in [Kind::Waiting, Kind::Finished] {
+            assert_eq!(Kind::parse(kind.as_str()), Some(kind));
+            for tab in [None, Some("tab-fake_1".to_string())] {
+                let call = Call { kind, tab };
+                assert_eq!(decode(encode(&call).as_bytes()), Some(call));
+            }
+        }
+        let bad_tab = Call {
+            kind: Kind::Waiting,
+            tab: Some("not a tab".into()),
+        };
+        assert_eq!(encode(&bad_tab), "{\"kind\":\"waiting\",\"tab\":null}\n");
+        assert_eq!(
+            decode(b" { \"tab\" : null , \"kind\" : \"finished\" } \r\n"),
+            Some(Call {
+                kind: Kind::Finished,
+                tab: None
+            })
+        );
+    }
+
+    #[test]
+    fn a_line_outside_the_format_is_refused() {
+        let long = format!(
+            "{{\"kind\":\"waiting\",\"tab\":null}}{}",
+            " ".repeat(NOTIFY_MSG_MAX)
+        );
+        for line in [
+            long.as_bytes(),
+            b"{\"kind\":\"wait\\u0069ng\",\"tab\":null}",
+            b"{\"kind\":\"waiting\",\"tab\":\"a\tb\"}",
+            b"{\"kind\":\"waiting\",\"kind\":\"finished\",\"tab\":null}",
+            b"{\"kind\":\"waiting\",\"tab\":null,\"text\":\"fake\"}",
+            b"{\"kind\":\"waiting\",\"tab\":null} x",
+            b"{\"kind\":\"waiting\",\"tab\":\"bad tab\"}",
+            b"{\"kind\":\"started\",\"tab\":null}",
+            b"{\"kind\":\"waiting\"}",
+            b"{\"tab\":null}",
+            b"{\"kind\":\"waiting\",\"tab\":null",
+            b"",
+        ] {
+            assert_eq!(decode(line), None, "{:?}", String::from_utf8_lossy(line));
+        }
+    }
+
+    #[test]
+    fn each_data_folder_has_its_own_stable_pipe() {
+        let one = pipe_name(Path::new(
+            r"C:\Users\Fake\AppData\Roaming\dev.peroun.desktop",
+        ));
+        assert_eq!(
+            one,
+            pipe_name(Path::new(
+                r"c:\users\fake\appdata\roaming\DEV.PEROUN.DESKTOP"
+            ))
+        );
+        assert_ne!(
+            one,
+            pipe_name(Path::new(
+                r"C:\Users\someone\AppData\Roaming\dev.peroun.desktop"
+            ))
+        );
+        let name = one.to_string_lossy().into_owned();
+        let hash = name.strip_prefix(r"\\.\pipe\peroun-notify-").unwrap();
+        assert_eq!(hash.len(), 16);
+        assert!(hash.bytes().all(|b| b.is_ascii_hexdigit()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_data_folder_too_deep_for_a_socket_falls_back_to_the_temporary_folder() {
+        use std::os::unix::fs::MetadataExt;
+        let shallow = Path::new("/fake/data");
+        assert_eq!(channel_path(shallow), shallow.join("notify").join("n.sock"));
+        let temp = Path::new("/fake/tmp");
+        assert_eq!(
+            channel_path_with(shallow, temp, 501, 64),
+            shallow.join("notify").join("n.sock")
+        );
+        assert_eq!(
+            channel_path_with(shallow, temp, 501, 10),
+            Path::new("/fake/tmp/peroun-501/n.sock")
+        );
+
+        let tmp = std::env::temp_dir();
+        let uid = std::fs::metadata(&tmp).unwrap().uid();
+        let deep = tmp
+            .join("ntf-unit-missing")
+            .join("d".repeat(SOCKET_PATH_MAX));
+        assert_eq!(owner_of(&deep), uid);
+        assert_eq!(channel_path(&deep), fallback_socket(&tmp, uid));
+    }
+
     #[cfg(unix)]
     #[test]
     fn only_a_private_folder_of_the_user_s_is_trusted() {
