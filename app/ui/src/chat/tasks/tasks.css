@@ -127,3 +127,34 @@
   font-size: inherit;
   color: var(--muted-fg);
 }
+.tasks-bar > .task-chip-item {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: stretch;
+  min-width: 0;
+  color: inherit;
+}
+.task-chip-item .task-chip {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.task-chip-stop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin-left: -1px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  background: var(--surface-1-bg);
+  color: var(--surface-1-fg);
+  cursor: pointer;
+}
+.task-chip-stop:hover {
+  background: var(--surface-2-bg);
+  color: var(--danger-bg);
+}

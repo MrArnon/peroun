@@ -1,7 +1,7 @@
-import { memo, useState } from "react";
+import { memo } from "react";
 import { Icon } from "../ui/icons";
 import type { ToolItem } from "./group";
-import { StatusIcon, ToolCard, type ToolStatus, toolStatus } from "./ToolCard";
+import { StatusIcon, ToolCard, type ToolStatus, toolStatus, useFold } from "./ToolCard";
 
 export function groupLabel(items: ToolItem[]): string {
   return items.every((t) => t.name === "Read")
@@ -16,16 +16,11 @@ function groupStatus(items: ToolItem[]): ToolStatus {
 }
 
 export const ToolGroup = memo(function ToolGroup({ items }: { items: ToolItem[] }) {
-  const [open, setOpen] = useState(false);
+  const [open, toggle] = useFold();
   return (
     <div className="tool-card tool-group">
       <div className="tool-row">
-        <button
-          type="button"
-          className="tool-toggle"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
+        <button type="button" className="tool-toggle" aria-expanded={open} onClick={toggle}>
           <Icon name={open ? "chevron-down" : "chevron-right"} />
           <Icon name="search" />
           {groupLabel(items)}

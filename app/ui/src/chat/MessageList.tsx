@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useMemo, useState } from "react";
+import { lazy, memo, type ReactNode, Suspense, useMemo, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import type { AgentResponse } from "../agent-types";
 import { AgentPlanSlot } from "../agents/AgentPlanSlot";
@@ -11,7 +11,7 @@ import { Glyph } from "./glyphs";
 import { groupItems, type RenderRow } from "./group";
 import { thinkingPreview } from "./preview";
 import type { ChatItem } from "./reducer";
-import { ToolCard } from "./ToolCard";
+import { ToolCard, TurnFold, useTurn } from "./ToolCard";
 import { ToolGroup } from "./ToolGroup";
 import "./stream.css";
 
@@ -23,6 +23,7 @@ const HooksItem = lazy(() => import("./HooksItem").then((m) => ({ default: m.Hoo
 const PermissionCard = lazy(() =>
   import("./PermissionCard").then((m) => ({ default: m.PermissionCard })),
 );
+const TurnAction = lazy(() => import("./turnFold"));
 const MessageActions = lazy(() =>
   import("./MessageActions").then((m) => ({ default: m.MessageActions })),
 );
@@ -252,6 +253,34 @@ function Thinking({ text, streaming, live }: { text: string; streaming: boolean;
   );
 }
 
+const turnKeys = new WeakMap<RenderRow[], string[]>();
+
+// A turn runs from one of the owner's messages to the next.
+function TurnRow(props: { rows: RenderRow[]; n: number; session?: string; children: ReactNode }) {
+  const { rows, n } = props;
+  let keys = turnKeys.get(rows);
+  if (!keys) {
+    let turn = 0;
+    keys = rows.map(
+      (r) => `${props.session}:${r.kind === "item" && r.item.kind === "user" ? ++turn : turn}`,
+    );
+    turnKeys.set(rows, keys);
+  }
+  const turnKey = keys[n];
+  const action = (end: boolean) => (
+    <Suspense>
+      <TurnAction rows={rows} n={n} turnKey={turnKey} end={end} />
+    </Suspense>
+  );
+  return (
+    <TurnFold.Provider value={useTurn(turnKey)}>
+      {action(false)}
+      {props.children}
+      {action(true)}
+    </TurnFold.Provider>
+  );
+}
+
 function rowKey(row: RenderRow, n: number): string {
   return row.kind === "readGroup" ? `g:${row.items[0].toolUseId}` : itemKey(row.item, n);
 }
@@ -289,9 +318,9 @@ export function MessageList({
         initialItemCount={Math.min(rows.length, INITIAL_ITEMS)}
         followOutput={(atBottom) => (atBottom ? "auto" : false)}
         computeItemKey={(n, row) => rowKey(row, n)}
-        itemContent={(_, row) => (
-          <div className="chat-row">
-            {row.kind === "readGroup" ? (
+        itemContent={(n, row) => {
+          const inner =
+            row.kind === "readGroup" ? (
               <ToolGroup items={row.items} />
             ) : (
               <ItemView
@@ -304,9 +333,15 @@ export function MessageList({
                 session={session}
                 messageActions={row.item.kind === "user" ? actions : undefined}
               />
-            )}
-          </div>
-        )}
+            );
+          return (
+            <div className="chat-row">
+              <TurnRow rows={rows} n={n} session={session}>
+                {inner}
+              </TurnRow>
+            </div>
+          );
+        }}
       />
     </div>
   );

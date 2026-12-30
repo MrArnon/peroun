@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useReducer } from "react";
+import { createContext, useContext, useEffect, useReducer, useState } from "react";
 import type { TaskInfo } from "../../agent-types";
+import { agentStopTask } from "../../api";
 import { TASK_CHIPS_MAX } from "../../releaseLimits";
 import { GlyphSvg } from "../glyphs";
 import { stripLabel } from "../TasksStrip";
@@ -42,6 +43,13 @@ export function TasksBar(props: {
 }) {
   const { tasks, onOpenAt } = props;
   const [, tick] = useReducer((n: number) => n + 1, 0);
+  const [note, setNote] = useState({ n: 0, text: "" });
+  const stop = (taskId: string) => {
+    setNote((p) => ({ n: p.n, text: "" }));
+    agentStopTask(props.sessionKey, taskId).catch(() =>
+      setNote((p) => ({ n: p.n + 1, text: "Could not stop the task." })),
+    );
+  };
   const panelId = useContext(PanelId);
   const at = (props.now ?? Date.now)();
   const seen = seenFor(props.sessionKey, tasks, at);
@@ -70,20 +78,35 @@ export function TasksBar(props: {
       {running.slice(0, TASK_CHIPS_MAX).map((t) => {
         const label = chipLabel(t);
         return (
-          <button
-            key={t.taskId}
-            type="button"
-            className="task-chip"
-            title={label}
-            onClick={() => onOpenAt(t.taskId)}
-          >
-            <span className="task-chip-name">{label}</span>
-            <span className="task-chip-time">{` · ${time(t)}`}</span>
-          </button>
+          <span key={t.taskId} className="task-chip-item">
+            <button
+              type="button"
+              className="task-chip"
+              title={label}
+              onClick={() => onOpenAt(t.taskId)}
+            >
+              <span className="task-chip-name">{label}</span>
+              <span className="task-chip-time">{` · ${time(t)}`}</span>
+            </button>
+            <button
+              type="button"
+              className="task-chip-stop"
+              aria-label={`Stop ${label}`}
+              title={`Stop ${label}`}
+              onClick={() => stop(t.taskId)}
+            >
+              <GlyphSvg>
+                <rect x="4.5" y="4.5" width="7" height="7" rx="1" />
+              </GlyphSvg>
+            </button>
+          </span>
         );
       })}
       {running.length > TASK_CHIPS_MAX && <span>{`+${running.length - TASK_CHIPS_MAX} more`}</span>}
       {finished > 0 && <span>{`${finished} finished`}</span>}
+      <span className="tasks-bar-note" role="status" aria-live="polite">
+        {note.text && <span key={note.n}>{note.text}</span>}
+      </span>
       <button
         type="button"
         className="tasks-strip"

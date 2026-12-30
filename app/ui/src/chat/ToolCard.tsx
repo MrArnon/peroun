@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { createContext, lazy, Suspense, useContext, useState, useSyncExternalStore } from "react";
 import { visibleText } from "../changes/visible";
 import { Icon, type IconName } from "../ui/icons";
 import { FileLink, useLinkable } from "./FileLink";
@@ -129,8 +129,44 @@ export function StatusIcon({ status }: { status: ToolStatus }) {
   );
 }
 
+// The fold state lives here, in the first chunk; the setting and the turn action load later.
+export const UNFOLDED_KEY = "peroun.tools.unfolded";
+
+export function unfoldedByDefault(): boolean {
+  try {
+    return localStorage.getItem(UNFOLDED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+type Turn = { open: boolean; n: number };
+
+// Set by each turn's action for the window's life; n counts the actions.
+export const turns = new Map<string, Turn>();
+export const turnCalls = new Set<() => void>();
+
+const subscribe = (call: () => void) => {
+  turnCalls.add(call);
+  return () => turnCalls.delete(call);
+};
+
+export const useTurn = (turnKey: string) =>
+  useSyncExternalStore(subscribe, () => turns.get(turnKey));
+
+/** The row's turn, until its first action undefined. */
+export const TurnFold = createContext<Turn | undefined>(undefined);
+
+/** A row's open state: its own toggle, until its turn's next action. */
+export function useFold(): [boolean, () => void] {
+  const turn = useContext(TurnFold);
+  const [own, setOwn] = useState(() => ({ open: turn?.open ?? unfoldedByDefault(), n: turn?.n }));
+  const open = (turn && own.n !== turn.n ? turn : own).open;
+  return [open, () => setOwn({ open: !open, n: turn?.n })];
+}
+
 export function ToolCard({ item }: { item: ToolItem }) {
-  const [open, setOpen] = useState(false);
+  const [open, toggle] = useFold();
   const counts = changeCounts(item.name, item.input);
   const size =
     counts &&
@@ -153,7 +189,7 @@ export function ToolCard({ item }: { item: ToolItem }) {
           className="tool-toggle"
           aria-expanded={open}
           title={size?.[1]}
-          onClick={() => setOpen(!open)}
+          onClick={toggle}
         >
           <Icon name={open ? "chevron-down" : "chevron-right"} />
           <Icon name={Object.hasOwn(TOOL_ICONS, item.name) ? TOOL_ICONS[item.name] : "dot"} />
