@@ -22,6 +22,8 @@ pub fn open_error_means_gone(code: u32) -> bool {
 }
 
 pub mod open_with;
+#[cfg(windows)]
+pub mod pipe;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod shell;
 #[cfg(windows)]

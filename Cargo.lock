@@ -3240,6 +3240,9 @@ dependencies = [
 [[package]]
 name = "peroun-notify"
 version = "1.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "peroun-paths"
