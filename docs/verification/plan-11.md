@@ -14,8 +14,9 @@ release workflow.
   `992b0654`), the probe P11-S1 (`4e732d71`, `b43ddd66`, its amendments `304b5ef9`), which
   `lane/p11-int` was made from, the blind tests and the interfaces (P11-T02, clean at
   `111b6fe8`), lanes A to E merged into `lane/p11-int` (to `b4a525d1`), P11-T09's two parts
-  (xlane `835e195e`, demo `fb907e4c`, merged at `d779631e`), this record's commit, and the
-  final review's fixes and the release commit, to be filled at release; the tag follows
+  (xlane `835e195e`, demo `fb907e4c`, merged at `d779631e`), this record's commit `57c0550d`,
+  R7's `1ef3ce8b`, the final review's fixes on `lane/p11-fx` (from `25047563`), and the release
+  commit, to be filled at release; the tag follows
 - Plan: [plan-11-release-1-1-1.md](../plans/plan-11-release-1-1-1.md); spec:
   [release 1.1.1](../specs/2027-01-12-release-1-1-1.md); tasks P11-S1 and P11-T02 to P11-T09
   under the umbrella [P11-T01](../tasks/P11-T01-release-1-1-1.md), with
@@ -78,9 +79,9 @@ the order made.
 | P11-T04 The sign-in in the page | B | `e9e5081a`, `9c81cacf` (merged `1ba3c8ce83e9e0e41d4fc7e5910279b30c23d174`, stubs retired `3261906b`) | `b6036236`, `350df31f`, `0eb75d66` (R5), `34500365`, `2f334df6` | `8a174a5f`, `eb2c6ac0` (R5), `c74b7bc2`; `6c4fc704` (R6) |
 | P11-T05 An MCP server's sign-in in the core | C | `f49cfc25` (merged `25faefd8`, stubs retired `10561e7b`) | `eb97f8ad` | — |
 | P11-T06 Sign in from the problem list, and a current list | C | `229a701e` (merged `97125445`) | `b97a79f0`, `ddff59e1`, `86301802`, `048e0ca0`, `ab524c73`, `9241519c` | — |
-| P11-T07 Other folders back in one step, and a calm first start | D | `d619a356`, `d7e35571`, `c2746ca2` (merged `ac662505`) | `df14cead`, `c7d3650b`, `1283cf3c` | `3687cbf4` (R4's zero-byte route), `dfd2cc7d` |
+| P11-T07 Other folders back in one step, and a calm first start | D | `d619a356`, `d7e35571`, `c2746ca2` (merged `ac662505`), `1ef3ce8b` (R7) | `df14cead`, `c7d3650b`, `1283cf3c` | `3687cbf4` (R4's zero-byte route), `dfd2cc7d` |
 | P11-T08 Hiding activity bar buttons | E | `22073b38` (merged `4e2f939d`, stubs retired `0e229bdb`) | `afc6d02c` | — (R3) |
-| P11-T09 Verification and 1.1.1 | — | — | xlane `835e195e`; demo `d6d544e7`, `23907013` (F1), `fb907e4c` (README shots); this record; the release commit, to be filled at release | — |
+| P11-T09 Verification and 1.1.1 | — | — | xlane `835e195e`; demo `d6d544e7`, `23907013` (F1), `fb907e4c` (README shots); this record `57c0550d`; the release commit, to be filled at release | The final review's wave on `lane/p11-fx`: `25047563`, `6154b8d3`, `7703179a`, `da1a11c7`, `723ad382`, `016980ea`, `c4d0fbab`, `5cc87434`, `e22b1f06` ([Final review](#final-review)) |
 
 The lanes merged into `lane/p11-int`: C `85d20783`, D `dba85acb`, E `5b5ff66c`, A `9607ed08` and
 B `b4a525d1`; P11-T09's parts at `cb060ac1` (xlane) and `d779631e` (demo). P11-T01 is the
@@ -144,11 +145,11 @@ The verification round's own findings:
 
 - At 900×700 the guide's 380 px at the top right covered a new sign-in tab's paste prompt; below
   1,100 px wide it now sits at the bottom right (`23907013`, a test in
-  `tests/demo/release111-fixes.test.ts` failing on the unfixed rule). This departs from the
-  spec's Section 3 "at the top right of the window" below that width, recorded here.
-- The guide's "Start again" leaves the ended sign-in tab, with the same title, beside the new one:
-  closing it needs a close on the frozen `workspace/terminalOpener.ts`. Not fixed in this round
-  (Known limits).
+  `tests/demo/release111-fixes.test.ts` failing on the unfixed rule). The spec's Section 3 said
+  "at the top right of the window"; its amendment V2 now records the rule below that width.
+- The guide's "Start again" left the ended sign-in tab, with the same title, beside the new one;
+  it needed a close on `workspace/terminalOpener.ts`, frozen until the merge. Fixed in the final
+  review's wave (`723ad382`).
 - No cross-lane bug was found.
 
 ## Gates
@@ -159,7 +160,7 @@ The verification round's own findings:
 | `cargo xtask linux` | `b4a525d1` | Pass in 1,374.2 s, first try: nextest 2,462 passed, 54 skipped, then 167 passed, then the page policy run's 3; Vitest 712 files, 2,477 tests; sidecar 522 passed, 6 skipped; every coverage floor met (`app/src-tauri` 81.6 %, `peroun-notify` 95.6 %, `peroun-edit` 87.9 %) |
 | `cargo xtask windows-check` | `b4a525d1`; the release commit to be filled at release | Pass on `b4a525d1`; also passed in each Rust lane (P11-T02, T03, T05, T07) and in P11-T09's xlane part (1 min 22 s) |
 | `cargo xtask check --fast` | every commit | The commit hook passed on each lane's and each P11-T09 part's commits (6.5 to 11.0 s) |
-| Hosted CI, Linux, Windows and macOS, the account, MCP sign-in and Windows-only tests | to be filled at release | The two cross-lane Rust tests carry no `cfg` and run on all three hosted runners; the Windows tab tests rely on the console host turning the core's `\r` into a line the fake reads (P11-T03's tab tests too); to be filled at release |
+| Hosted CI, Linux, Windows and macOS, the account, MCP sign-in and Windows-only tests | run 52798286086 on `b4a525d1`; the release commit to be filled at release | Run 52798286086: Linux passed; the macOS job was not acquired by a runner; Windows failed three `index_first_start` tests, which compared a folder with the canonical base while the helper's folders are not in the `\\?\` form, so R7 changed the test's mechanics (`1ef3ce8b`, the assertion unchanged). The two cross-lane Rust tests carry no `cfg` and run on all three hosted runners; the Windows tab tests rely on the console host turning the core's `\r` into a line the fake reads (P11-T03's tab tests too). The run on the release commit is to be filled at release |
 | Private-word `references` | `b4a525d1`; the run with the private list is the maintainer's | The full check passed `references` without the private list |
 | Product-name sweep of every line added since `5eec7046` | to be filled at release | The demo scenes' test asserts no brand name outside code spans (`tests/demo/release111-scenes.test.tsx`); the sweep over the whole diff is a release step |
 
@@ -261,8 +262,67 @@ release.
 
 ## Final review
 
-To be filled at release: four reviewers (security, core, UI, spec) on `lane/p11-int` against the
-spec and the plan's Review Focus; one wave of fixes; a re-review of what changed.
+Five reviewers read `lane/p11-int` against the spec and the plan's Review Focus, read-only: the
+security, core, UI and platform lenses at `d779631e`, the spec lens at `1ef3ce8b`
+(`v1.1.0..HEAD`).
+
+| Lens | Verdict | Critical | Important | Minor |
+| --- | --- | --- | --- | --- |
+| Security | Approved | 0 | 0 | 3 |
+| Rust core | Approved | 0 | 0 | 5 |
+| UI | Changes needed | 0 | 3 | 7 |
+| Platform | Changes needed | 0 | 1 | 2 |
+| Spec and docs | Changes needed | 0 | 2 | 9 |
+
+One wave of fixes on `lane/p11-fx`, from `1ef3ce8b`; each code fix has a test that failed first,
+under `app/ui/tests/p11-fx/`:
+
+- `25047563` (UI I1): the core sends `codeRefused` and then `failed` for the same login; the
+  failed end now keeps the refused alert and "Start again", which restarts with the same choice
+  when no run is left.
+- `6154b8d3` (UI I2): the modal's focus trap skips controls inside `[hidden]` (and, where the
+  webview has it, any the browser does not render), so the folded code part keeps Tab and
+  Shift+Tab in the dialog.
+- `7703179a` (UI I3): the activity bar's checklist is measured once drawn and lifted to stay in
+  the window, for a right click low on the bar and Shift+F10 on Settings.
+- `da1a11c7` (platform I1, core M3): when the guide's own status reads signed in while its tab
+  still runs, one more tab-state call comes first, so the core writes its Ctrl+C.
+- `723ad382` (the round's ended-tab finding, UI M4): the terminal opener gains `close`, and the
+  guide's "Start again" closes the old tab once the new one opens.
+- `016980ea` (spec I1, UI M1's question): the code steps read "Press Paste, or paste the code into
+  the field, then press Enter." and "Press Paste, or paste it here, then press Enter:", by the
+  spec's amendment V1; V2 records the guide's place below 1,100 px (spec M2). The deliberate text
+  change updates the pins in `tests/p11-sign-in/harness.tsx` and
+  `tests/demo/release111-scenes.test.tsx`.
+- `c4d0fbab` (UI M1 to M3): after Paste the focus is in the field; a sent code moves it to the
+  status line, a refused one to "Start again"; a refused tab code no longer also shows the ended
+  line, which now has `role="status"`.
+- `5cc87434` (UI M6, spec M1): a refused "Show all" in the session list shows "Peroun could not
+  save this change."
+- `e22b1f06` (spec M3 and M5 as amendments V3 and V4, M7, M8, M9; platform M1 and M2 as P2-T16
+  rows): the docs.
+- This record (spec I2 and M6): R7, its commit and the hosted run, and the five lenses.
+
+Sizes after the wave, by `gzip -9` against `1ef3ce8b` built the same way: the first chunk
+169,740 B to 169,760 B (+20 B); `AccountSignIn` 3,572 B of 4 KiB, `SignInGuide` 2,236 B of 3 KiB,
+`activityMenu` 860 B of 2 KiB, `otherFolders` 1,452 B of 3 KiB.
+
+Left open, each with its reason:
+
+- Security M1 to M3 and core M1, M2, M4, M5: changes in the Rust core, outside this UI wave.
+- UI M5 (a second window's code part never gets the printed address): the core would re-emit the
+  kept `url` for a joined run.
+- UI M7 (a second "Sign in" on a problem row opens a second login tab), and the earlier T06 M3
+  and T08 M1.
+- Spec M4 (a name the core refuses shows as a toast, not on the row): the row or an amendment of
+  Section 5 is the controller's choice.
+- Spec M3's code route (`>=` in the tick) breaks P11-T06's blind tick test, which pins the
+  150 s spacing; V3 records it instead. Spec M5 keeps P11-T05's 5 s (V4); the account help's
+  21 s is the other choice.
+- The README shot `sign-in-code-light.png` shows step 2's earlier words until it is shot again
+  from the demo build.
+
+The re-review of what changed is to be filled at release.
 
 ## Rulings
 
@@ -283,6 +343,10 @@ delegation, each with its cost if wrong in the ruling file:
   P11-T02 test file is acknowledged, no assertion weakened.
 - R6: lane B's demo test change also covers the 1.0 sign-in scene's waiting line, which no longer
   shows the printed address or "Copy".
+- R7: P11-T07's blind test `index_first_start.rs` compares the canonical form of each isolated
+  folder with the canonical base, since on Windows the helper's folders are not in the `\\?\`
+  form while the base is; mechanics only, the assertion unchanged (`1ef3ce8b`, found by hosted
+  run 52798286086).
 
 ## Manual checks added
 
@@ -314,7 +378,6 @@ credential. Linux: the same in a sign-in tab, with the credential in the connect
 - A hidden activity bar button's view is reached by its keys and menus; a hidden button whose view
   is open stays hidden. When a menu opened with Shift+F10 hides the focused button, the focus falls
   to the page.
-- The guide's "Start again" leaves the ended sign-in tab beside the new one; close it by hand.
 - Below 1,100 px wide the guide sits at the bottom right; at full width at the top right, it covers
   the right part of the terminal's prompt row, where a long code typed in the terminal wraps.
 - A real browser that never hands the sign-in back (a cause the probe's sandbox hides) still waits
@@ -325,8 +388,10 @@ credential. Linux: the same in a sign-in tab, with the credential in the connect
 - An unreadable account folder reads "Not signed in"; a plan name outside the four the probe saw
   reads as a subscription, and the console's kind reads "Signed in" with no kind (P9).
 - A plugin's MCP server signs in through the agent's `/mcp` steps, not a login of its own (P11);
-  the first periodic reconnect lands about 150 s after a problem shows, and periodic reconnects
-  stop after five unchanged tries until a focus or "Check now".
+  the first periodic reconnect lands about 150 s after a problem shows (V3), and periodic
+  reconnects stop after five unchanged tries until a focus or "Check now". The MCP route's help
+  runs within 5 s, so on a cold machine after an agent update the first "Sign in" may show the
+  `/mcp` steps instead of a login tab (V4).
 - The demo cannot preset hidden activity bar buttons (the app is unaffected).
 - Account connections for other agents are the later release 1.2.0
   ([P11-T10](../tasks/P11-T10-account-connections-for-other-agents.md)); 1.1.0's own list stays
@@ -345,7 +410,7 @@ branch deleted by its full ref; never a `release/*` branch, `main` or a tag.
 | --- | --- |
 | Gates on `lane/p11-int`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`, the hosted runners' account, MCP sign-in and Windows-only tests | `b4a525d1` passed all three local gates (see [Gates](#gates)); on the release commit and the hosted runners, to be filled at release |
 | Bundle and binary tables, the product-name sweep | Filled from `b4a525d1` (see [Bundle and binary](#bundle-and-binary)); the encoder's figure on the release commit, the installers and the sweep to be filled at release |
-| Final review, one wave of fixes, re-review | To be filled at release |
+| Final review, one wave of fixes, re-review | Five lenses and one wave of fixes on `lane/p11-fx` (see [Final review](#final-review)); the re-review to be filled at release |
 | `cargo xtask changelog 1.1.1`, the fragments deleted, version 1.1.1, task statuses | To be filled at release |
 | Dry run on `release-dry/1.1.1`, then the branch deleted | To be filled at release |
 | `release/1.1.1` pushed, `v1.1.1` tagged on it | To be filled at release |
@@ -366,8 +431,7 @@ branch deleted by its full ref; never a `release/*` branch, `main` or a tag.
 - The P2-T16 "Release 1.1.1 (1.1.1)" rows on a real desktop, on each system, and the "Release 1.1
   (1.1.0)" rows not yet run.
 - The owner's steps above, after the manual test.
-- From this round: the ended sign-in tab after the guide's "Start again" (a close on the terminal
-  opener); the guide's place on narrow and wide windows; the run of `references` with the
+- From this round: the guide's place on narrow and wide windows; the run of `references` with the
   maintainer's private word list.
 - After 1.1.1: account connections for other agents
   ([P11-T10](../tasks/P11-T10-account-connections-for-other-agents.md), 1.2.0), each after a probe

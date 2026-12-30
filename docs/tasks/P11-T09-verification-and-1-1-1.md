@@ -100,8 +100,8 @@ marked.
 
 ## Final review (before the dry run)
 
-Four reviewers (security, core, UI, spec) read `lane/p11-int` against the spec and the plan's
-Review Focus; one wave of fixes; a re-review of what changed.
+Five reviewers (security, core, UI, platform, spec) read `lane/p11-int` against the spec and the
+plan's Review Focus; one wave of fixes; a re-review of what changed.
 
 ## Release
 
