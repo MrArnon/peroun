@@ -305,6 +305,7 @@ pub fn run() {
             agents::account::account_sign_in_choices,
             agents::account::account_sign_in,
             agents::account::account_sign_in_cancel,
+            agents::account::account_sign_in_open,
             agents::account::account_sign_in_terminal,
             agents::account::account_sign_out,
             ipc::worktree_rule,

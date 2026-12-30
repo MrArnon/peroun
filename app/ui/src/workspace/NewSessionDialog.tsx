@@ -72,6 +72,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   const [folder, setFolder] = useState("");
   const [mode, setMode] = useState(() => startMode() ?? "");
   const [profileId, setProfileId] = useState(INHERIT.id);
+  const profileTouched = useRef(false);
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [agent, setAgent] = useState("");
   const agentTouched = useRef(false);
@@ -164,8 +165,16 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
         () => {},
       );
     }
-    profilesList().then(
-      (p) => alive && setProfiles(p),
+    // The Profile starts on the stored default; one that is gone reads as "Use my settings".
+    const storedDefault = import("../profiles/accountApi")
+      .then((a) => a.profilesDefaultGet())
+      .catch(() => INHERIT.id);
+    Promise.all([profilesList(), storedDefault]).then(
+      ([p, chosen]) => {
+        if (!alive) return;
+        setProfiles(p);
+        if (!profileTouched.current && p.some((o) => o.id === chosen)) setProfileId(chosen);
+      },
       (e) => alive && report.current(message(e)),
     );
     // Without the list the dialog still starts the default agent.
@@ -355,7 +364,10 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
                 value={agent ? INHERIT.id : profileId}
                 disabled={!!agent}
                 aria-describedby={profileText.describedBy}
-                onChange={(e) => setProfileId(e.target.value)}
+                onChange={(e) => {
+                  profileTouched.current = true;
+                  setProfileId(e.target.value);
+                }}
               >
                 {profiles.map((p) => (
                   <option key={p.id} value={p.id}>

@@ -48,6 +48,8 @@ pub fn get_transcript(s: &AppState, id: String) -> Result<Vec<TranscriptItem>, S
 }
 
 const RESUME_PARENT: &str = "Resume the parent session";
+const RESUME_NO_CONNECTION: &str =
+    "This session's connection is gone, so it cannot be resumed here";
 
 fn claude_not_found(env: &Env) -> String {
     let mut places: Vec<String> = env.path.iter().map(|p| p.display().to_string()).collect();
@@ -69,11 +71,16 @@ pub fn pty_open_resume(
     if meta.parent_id.is_some() {
         return Err(RESUME_PARENT.to_string());
     }
+    let connection = s.connection_of(&meta.file);
+    let config_dir = config_dir_for(&connection);
+    if config_dir.is_none() && connection != peroun_index::OWN_CONNECTION {
+        return Err(RESUME_NO_CONNECTION.to_string());
+    }
     let env = Env::current();
     let claude = peroun_paths::find_claude(&env).ok_or_else(|| claude_not_found(&env))?;
     let mut spec = resume_spec(&claude, &meta, &env.home, cols, rows)
         .map_err(|_| "This session id cannot be resumed".to_string())?;
-    if let Some(dir) = config_dir_for(&s.connection_of(&meta.file)) {
+    if let Some(dir) = config_dir {
         let dir = dir.to_string_lossy().into_owned();
         spec.env.push(("CLAUDE_CONFIG_DIR".to_string(), dir));
     }
@@ -389,6 +396,30 @@ mod tests {
         assert_eq!(err.unwrap_err(), "unknown session sess-none");
         let err = pty_open_resume(&state, sub_id(), 80, 24, emit, &|_| None);
         assert_eq!(err.unwrap_err(), RESUME_PARENT);
+        assert!(pty_list(&state).is_empty());
+    }
+
+    #[test]
+    fn an_account_session_without_its_folder_is_not_resumed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let account = tmp.path().join("accounts").join("acct-fake-1");
+        let project = account.join("projects").join("-tmp-proj");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::create_dir_all(tmp.path().join("projects")).unwrap();
+        std::fs::write(project.join("sess-acct.jsonl"), line("sess-acct", "ask")).unwrap();
+        let roots = [
+            ("inherit".to_string(), tmp.path().join("projects")),
+            ("acct-fake-1".to_string(), account.join("projects")),
+        ];
+        let state = AppState::new(&tmp.path().join("index.db"), &roots).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        state.start_background(move |r| {
+            let _ = tx.send(r);
+        });
+        rx.recv_timeout(Duration::from_secs(20)).unwrap();
+        let emit: Emit = Arc::new(|_| {});
+        let err = pty_open_resume(&state, "sess-acct".into(), 80, 24, emit, &|_| None);
+        assert_eq!(err.unwrap_err(), RESUME_NO_CONNECTION);
         assert!(pty_list(&state).is_empty());
     }
 

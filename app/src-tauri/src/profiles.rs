@@ -43,7 +43,8 @@ pub enum AccountSignIn {
     Organization,
 }
 
-pub const ACCOUNT_NOT_YET: &str = "This kind of connection is not available yet";
+const ACCOUNTS_DIR: &str = "accounts";
+const TEXT_FOLDER_REFUSED: &str = "This connection's folder is a link or not Peroun's own";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Models {
@@ -391,13 +392,28 @@ impl ProfileStore {
     }
 
     fn read(&self) -> Result<Vec<Profile>, String> {
+        Ok(self.read_all()?.0)
+    }
+
+    /// The connections and the stored default. The file is a list until a default is stored,
+    /// so an older Peroun still reads it.
+    fn read_all(&self) -> Result<(Vec<Profile>, Option<String>), String> {
         let text = match fs::read_to_string(&self.path) {
             Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((Vec::new(), None)),
             Err(e) => return Err(format!("Cannot read profiles: {e}")),
         };
-        let mut profiles: Vec<Profile> =
-            serde_json::from_str(&text).map_err(|e| format!("Cannot parse profiles: {e}"))?;
+        let parse = |e: serde_json::Error| format!("Cannot parse profiles: {e}");
+        let (list, default) = match serde_json::from_str::<Value>(&text).map_err(parse)? {
+            Value::Object(mut file) => (
+                file.remove("profiles").unwrap_or(Value::Array(Vec::new())),
+                file.get("defaultId")
+                    .and_then(Value::as_str)
+                    .map(String::from),
+            ),
+            list => (list, None),
+        };
+        let mut profiles: Vec<Profile> = serde_json::from_value(list).map_err(parse)?;
         profiles.retain(|p| {
             if p.id == INHERIT_ID {
                 return false;
@@ -408,10 +424,10 @@ impl ProfileStore {
             }
             ok
         });
-        Ok(profiles)
+        Ok((profiles, default))
     }
 
-    fn write(&self, profiles: &[Profile]) -> Result<(), String> {
+    fn write(&self, profiles: &[Profile], default: Option<&str>) -> Result<(), String> {
         let stored: Vec<Profile> = profiles
             .iter()
             .map(|p| Profile {
@@ -419,7 +435,11 @@ impl ProfileStore {
                 ..p.clone()
             })
             .collect();
-        let text = serde_json::to_string_pretty(&stored).map_err(|e| e.to_string())?;
+        let file = match default {
+            None => json!(stored),
+            Some(id) => json!({ "profiles": stored, "defaultId": id }),
+        };
+        let text = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
@@ -463,20 +483,20 @@ impl ProfileStore {
         if let ProfileKind::Gateway { base_url } = &p.kind {
             check_base_url(base_url)?;
         }
-        if matches!(p.kind, ProfileKind::Account { .. }) {
-            return Err(ACCOUNT_NOT_YET.to_string());
-        }
         if let Some(model) = &p.default_model {
             check_model(model)?;
         }
+        if matches!(p.kind, ProfileKind::Account { .. }) {
+            self.account_folder(&p.id)?;
+        }
         let keyed = needs_secret(&p.kind);
         let id = p.id.clone();
-        let mut all = self.read()?;
+        let (mut all, default) = self.read_all()?;
         match all.iter_mut().find(|x| x.id == p.id) {
             Some(slot) => *slot = p,
             None => all.push(p),
         }
-        self.write(&all)?;
+        self.write(&all, default.as_deref())?;
         match secret.filter(|s| !s.is_empty()) {
             Some(s) if keyed => self.secrets.set(&id, &s),
             _ if !keyed => self.secrets.delete(&id),
@@ -499,9 +519,14 @@ impl ProfileStore {
             return Err("The default profile cannot be deleted".to_string());
         }
         self.secrets.delete(id)?;
-        let mut all = self.read()?;
+        let (mut all, default) = self.read_all()?;
         all.retain(|p| p.id != id);
-        self.write(&all)
+        self.write(&all, default.as_deref())
+    }
+
+    pub(crate) fn profile(&self, id: &str) -> Result<Profile, String> {
+        let _g = self.guard();
+        self.find(id)
     }
 
     fn find(&self, id: &str) -> Result<Profile, String> {
@@ -532,12 +557,13 @@ impl ProfileStore {
     pub fn settings_for_start(&self, id: &str, key_helper: &Path) -> Result<Option<Value>, String> {
         let _g = self.guard();
         let p = self.find(id)?;
-        if matches!(p.kind, ProfileKind::Account { .. }) {
-            return Err(ACCOUNT_NOT_YET.to_string());
-        }
         self.require_secret_for(&p)?;
-        if let ProfileKind::Gateway { base_url } = &p.kind {
-            check_base_url(base_url)?;
+        match &p.kind {
+            ProfileKind::Gateway { base_url } => check_base_url(base_url)?,
+            ProfileKind::Account { .. } => {
+                self.account_folder(&p.id)?;
+            }
+            _ => {}
         }
         let helper = if needs_secret(&p.kind) {
             safe_helper(key_helper)?
@@ -554,15 +580,128 @@ impl ProfileStore {
 
 impl ProfileStore {
     /// The agent configuration folder a connection's runs take; `None` for the agent's own.
+    /// An account's folder is made at first use, private and empty.
     pub fn config_dir_for(&self, id: &str) -> Option<PathBuf> {
-        let _ = id;
-        None
+        let _g = self.guard();
+        let p = self.find(id).ok()?;
+        matches!(p.kind, ProfileKind::Account { .. })
+            .then(|| self.account_folder(id).ok())
+            .flatten()
     }
 
     /// Each account connection's projects folder, for the session index.
     pub fn account_roots(&self) -> Vec<(String, PathBuf)> {
-        Vec::new()
+        let _g = self.guard();
+        self.read()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| matches!(p.kind, ProfileKind::Account { .. }))
+            .filter_map(|p| {
+                let dir = self.account_folder(&p.id).ok()?;
+                Some((p.id, dir.join("projects")))
+            })
+            .collect()
     }
+
+    /// Where an account's folder is, made or not.
+    pub(crate) fn account_dir(&self, id: &str) -> Option<PathBuf> {
+        check_id(id).ok()?;
+        Some(self.path.parent()?.join(ACCOUNTS_DIR).join(id))
+    }
+
+    fn account_folder(&self, id: &str) -> Result<PathBuf, String> {
+        let app = self.path.parent().ok_or(TEXT_FOLDER_REFUSED)?;
+        fs::create_dir_all(app).map_err(|e| e.to_string())?;
+        let dir = self.account_dir(id).ok_or(TEXT_FOLDER_REFUSED)?;
+        private_dir(&app.join(ACCOUNTS_DIR), app)?;
+        private_dir(&dir, app)?;
+        Ok(dir)
+    }
+
+    /// The connection new sessions start on: the stored one while it exists, else "inherit".
+    pub fn default_id(&self) -> String {
+        let _g = self.guard();
+        match self.read_all() {
+            Ok((all, Some(id))) if all.iter().any(|p| p.id == id) => id,
+            _ => INHERIT_ID.to_string(),
+        }
+    }
+
+    pub fn set_default_id(&self, id: &str) -> Result<(), String> {
+        let _g = self.guard();
+        let (all, _) = self.read_all()?;
+        if id != INHERIT_ID && !all.iter().any(|p| p.id == id) {
+            return Err("Unknown profile".to_string());
+        }
+        self.write(&all, Some(id))
+    }
+
+    /// The first successful sign-in while no default is stored makes its connection the default.
+    pub fn default_on_sign_in(&self, id: &str) -> Result<(), String> {
+        let _g = self.guard();
+        let (all, default) = self.read_all()?;
+        if default.is_some() || (id != INHERIT_ID && !all.iter().any(|p| p.id == id)) {
+            return Ok(());
+        }
+        self.write(&all, Some(id))
+    }
+}
+
+/// Makes `dir` with mode 0700, or checks the one there is a real folder of the owner of `app`.
+/// On Windows only links and reparse points are refused; the folder's owner is not checked.
+fn private_dir(dir: &Path, app: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            #[cfg(unix)]
+            let builder = {
+                use std::os::unix::fs::DirBuilderExt;
+                let mut builder = fs::DirBuilder::new();
+                builder.mode(0o700);
+                builder
+            };
+            #[cfg(not(unix))]
+            let builder = fs::DirBuilder::new();
+            match builder.create(dir) {
+                Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+                    return Err(e.to_string());
+                }
+                _ => {}
+            }
+        }
+        Err(e) => return Err(e.to_string()),
+        Ok(_) => {}
+    }
+    let meta = fs::symlink_metadata(dir).map_err(|e| e.to_string())?;
+    if !meta.is_dir() || is_link(&meta) {
+        return Err(TEXT_FOLDER_REFUSED.to_string());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let owner = fs::metadata(app).map_err(|e| e.to_string())?.uid();
+        if meta.uid() != owner {
+            return Err(TEXT_FOLDER_REFUSED.to_string());
+        }
+        if meta.mode() & 0o777 != 0o700 {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = app;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn is_link(meta: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    meta.file_type().is_symlink() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+#[cfg(not(windows))]
+fn is_link(meta: &fs::Metadata) -> bool {
+    meta.file_type().is_symlink()
 }
 
 impl std::fmt::Debug for ProfileStore {
@@ -740,6 +879,35 @@ mod tests {
                 ..gateway("g")
             };
             assert!(s.save(p, None).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn an_account_start_fails_when_its_folder_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let p = Profile {
+            kind: ProfileKind::Account {
+                sign_in: AccountSignIn::Subscription,
+            },
+            ..gateway("acct-fake-1")
+        };
+        s.save(p, None).unwrap();
+        let helper = dir.path().join("peroun-key");
+        assert!(s.settings_for_start("acct-fake-1", &helper).is_ok());
+        let folder = s.account_dir("acct-fake-1").unwrap();
+        fs::remove_dir(&folder).unwrap();
+        fs::write(&folder, "").unwrap();
+        let err = s.settings_for_start("acct-fake-1", &helper).unwrap_err();
+        assert_eq!(err, TEXT_FOLDER_REFUSED);
+        #[cfg(unix)]
+        {
+            let elsewhere = dir.path().join("elsewhere");
+            fs::create_dir(&elsewhere).unwrap();
+            fs::remove_file(&folder).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &folder).unwrap();
+            let err = s.settings_for_start("acct-fake-1", &helper).unwrap_err();
+            assert_eq!(err, TEXT_FOLDER_REFUSED);
         }
     }
 
