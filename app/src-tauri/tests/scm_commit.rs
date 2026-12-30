@@ -8,8 +8,8 @@ use peroun_git::commit::COMMIT_MESSAGE_MAX;
 use peroun_git::step::StepCancel;
 use peroun_lib::editor::consent::FakeConsent;
 use peroun_lib::editor::scm::{
-    FailCode, GitStep, StepDeps, git_commit_with, git_create_branch_with, git_pull_with,
-    git_push_with, git_switch_with,
+    FailCode, GitStep, StepDeps, git_branches_with, git_commit_with, git_create_branch_with,
+    git_pull_with, git_push_with, git_repo_state_with, git_switch_with,
 };
 use scm_support::{Sandbox, fixture_list, hook};
 
@@ -119,6 +119,84 @@ fn an_empty_message_is_refused() {
         }
     }
     assert_eq!(s.head(&repo), before);
+}
+
+#[test]
+fn a_commit_waits_for_another_git_operation_and_a_first_amend_is_refused() {
+    let s = Sandbox::new();
+    let repo = one_commit(&s);
+    staged(&s, &repo, "b.txt");
+    let before = s.head(&repo);
+    let git = repo.join(".git");
+    for (marker, folder, line) in [
+        (
+            "rebase-merge",
+            true,
+            "A rebase is in progress; finish it in a terminal",
+        ),
+        (
+            "CHERRY_PICK_HEAD",
+            false,
+            "A cherry-pick is in progress; finish it in a terminal",
+        ),
+        (
+            "REVERT_HEAD",
+            false,
+            "A revert is in progress; finish it in a terminal",
+        ),
+        (
+            "BISECT_LOG",
+            false,
+            "A bisect is in progress; finish it in a terminal",
+        ),
+    ] {
+        let path = git.join(marker);
+        if folder {
+            std::fs::create_dir_all(&path).unwrap();
+        } else {
+            std::fs::write(&path, "fake\n").unwrap();
+        }
+        let result = with(&s, &repo, |d| {
+            git_commit_with(d, &cwd(&repo), "fake message", false)
+        });
+        refused(result, Some(line), marker);
+        if folder {
+            std::fs::remove_dir_all(&path).unwrap();
+        } else {
+            std::fs::remove_file(&path).unwrap();
+        }
+    }
+    assert_eq!(s.head(&repo), before);
+
+    let fresh = s.repo("fresh");
+    staged(&s, &fresh, "first.txt");
+    let result = with(&s, &fresh, |d| {
+        git_commit_with(d, &cwd(&fresh), "fake message", true)
+    });
+    refused(result, Some("There is no commit to amend yet"), "amend");
+}
+
+#[test]
+fn branches_are_listed_and_git_s_own_folder_is_refused() {
+    let s = Sandbox::new();
+    let repo = one_commit(&s);
+    s.ok(&repo, &["branch", "fake-topic"]);
+    let list = with(&s, &repo, |d| git_branches_with(d, &cwd(&repo))).unwrap();
+    let names: Vec<(&str, bool)> = list
+        .branches
+        .iter()
+        .map(|b| (b.name.as_str(), b.current))
+        .collect();
+    assert_eq!(names, [("fake-topic", false), ("main", true)]);
+    assert!(!list.truncated);
+
+    let inside = cwd(&repo.join(".git"));
+    for result in [
+        with(&s, &repo, |d| git_branches_with(d, &inside).map(drop)),
+        with(&s, &repo, |d| git_repo_state_with(d, &inside).map(drop)),
+    ] {
+        assert_eq!(result, Err("Git steps do not run inside .git".to_string()));
+    }
 }
 
 #[test]

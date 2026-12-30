@@ -182,3 +182,31 @@ fn temporary_roots_match_without_case_on_windows() {
     }
     assert_eq!(rec.calls(), 0, "a temporary folder was checked");
 }
+
+#[test]
+fn dots_are_read_before_matching_and_a_folder_is_answered_once() {
+    let known = [abs("/fake-work/alpha")];
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut expected = vec![
+        (abs("/fake-work/beta/../alpha/web"), FolderState::Known),
+        (abs("/../fake-work/alpha/./api"), FolderState::Known),
+        (abs("/fake-work/alpha/../beta"), FolderState::Gone),
+        (abs("/fake-work/alpha/web/../../beta"), FolderState::Gone),
+    ];
+    #[cfg(windows)]
+    expected.push((
+        r"\\?\C:\fake-work\alpha\docs".to_string(),
+        FolderState::Known,
+    ));
+    let mut cwds: Vec<String> = expected.iter().map(|(c, _)| c.clone()).collect();
+    cwds.push(expected[2].0.clone());
+    let rec = Recorder::new(&[]);
+
+    let got = states(&cwds, &known, &[], &rec);
+
+    assert_eq!(got.len(), expected.len(), "{got:?}");
+    for (cwd, state) in &expected {
+        assert_eq!(got.get(cwd), Some(state), "{cwd}");
+    }
+    assert_eq!(rec.calls(), 2, "each gone folder is checked once");
+}

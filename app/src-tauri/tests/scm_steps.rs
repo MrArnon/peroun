@@ -812,6 +812,64 @@ fn discard_asks_then_trashes_then_restores() {
 }
 
 #[test]
+fn unstage_takes_files_out_of_the_index_only() {
+    let rig = Rig::new();
+    let asker = rig.asker(true);
+    let trash = rig.trash();
+    let cancel = StepCancel::default();
+    let deps = rig.deps(&asker, &trash, &cancel);
+
+    rig.write("first.ts", "fake first\n");
+    done(
+        "stage before any commit",
+        git_stage_with(&deps, &rig.cwd(), &strings(&["first.ts"])),
+    );
+    assert_eq!(rig.staged(), ["first.ts"]);
+    done(
+        "unstage before any commit",
+        git_unstage_with(&deps, &rig.cwd(), &strings(&["first.ts"])),
+    );
+    assert!(rig.staged().is_empty());
+    assert_eq!(rig.read("first.ts"), "fake first\n");
+
+    rig.commit_all();
+    rig.write("first.ts", "fake first mine\n");
+    rig.write("second.ts", "fake second\n");
+    let both = strings(&["first.ts", "second.ts"]);
+    done("stage two", git_stage_with(&deps, &rig.cwd(), &both));
+    assert_eq!(rig.staged(), ["first.ts", "second.ts"]);
+    done("unstage two", git_unstage_with(&deps, &rig.cwd(), &both));
+    assert!(rig.staged().is_empty());
+    assert_eq!(rig.read("first.ts"), "fake first mine\n");
+    assert_eq!(rig.read("second.ts"), "fake second\n");
+    assert!(rig.events().is_empty(), "{:?}", rig.events());
+}
+
+#[test]
+fn discarding_only_new_files_trashes_them_and_restores_nothing() {
+    let rig = Rig::new();
+    rig.write("kept.ts", "fake kept\n");
+    rig.commit_all();
+    rig.write("new.ts", "fake new\n");
+    let asker = rig.asker(true);
+    let trash = rig.trash();
+    let cancel = StepCancel::default();
+    let deps = rig.deps(&asker, &trash, &cancel);
+
+    done(
+        "discard a new file",
+        git_discard_with(&deps, &rig.cwd(), &strings(&["new.ts"])),
+    );
+    assert!(!rig.repo.join("new.ts").exists());
+    assert_eq!(
+        fs::read_to_string(trash.stored(&rig.repo.join("new.ts"))).unwrap(),
+        "fake new\n"
+    );
+    assert_eq!(rig.read("kept.ts"), "fake kept\n");
+    assert_eq!(rig.events().len(), 2, "{:?}", rig.events());
+}
+
+#[test]
 fn cancel_changes_nothing() {
     let rig = Rig::new();
     four_files(&rig);

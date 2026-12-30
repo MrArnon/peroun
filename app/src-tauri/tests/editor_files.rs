@@ -323,6 +323,31 @@ fn create_never_replaces() {
 }
 
 #[test]
+fn bad_names_are_refused_with_their_reason() {
+    let w = World::new();
+    let long = "x".repeat(256);
+    let mut cases = vec![
+        ("", "A name cannot be empty"),
+        ("..", "A name cannot be . or .."),
+        ("fake\\name", "A name cannot hold / or \\"),
+        ("fake\u{7}bell", "A name cannot hold control characters"),
+        (".GIT", "A name cannot be .git"),
+        (long.as_str(), "A name can be at most 255 bytes"),
+    ];
+    if cfg!(windows) {
+        cases.push(("fake<name", "A name cannot hold < > : \" | ? or *"));
+        cases.push(("fake.", "A name cannot end with a dot or a space"));
+        cases.push(("NUL", "Windows keeps this name for a device"));
+    }
+    for (name, line) in cases {
+        for kind in [NewKind::File, NewKind::Folder] {
+            assert_eq!(refused(w.create("", name, kind), name), line);
+        }
+    }
+    assert!(names(&w.k).is_empty(), "{:?}", names(&w.k));
+}
+
+#[test]
 fn create_needs_a_known_folder() {
     let w = World::new();
     let other = w.base.join("other");
@@ -364,6 +389,24 @@ fn create_needs_a_known_folder() {
         "no known folder",
     );
     assert!(names(&w.k).iter().all(|n| n != "beta.ts"));
+}
+
+#[test]
+fn a_folder_never_moves_into_itself_and_drive_paths_are_refused() {
+    const INTO_ITSELF: &str = "A folder cannot move into itself";
+    const NOT_HERE: &str = "Peroun cannot change this path here";
+    let w = World::new();
+    let beta = file(&w.k.join("lib").join("sub").join("beta.ts"), "fake beta\n");
+
+    for to in ["lib/sub/lib", "lib/lib"] {
+        assert_eq!(refused(w.rename("lib", to), to), INTO_ITSELF);
+    }
+    for rel in ["C:/fake", "c:fake", "lib\\sub"] {
+        assert_eq!(refused(w.create(rel, "x.ts", NewKind::File), rel), NOT_HERE);
+        assert_eq!(refused(w.rename("lib/sub/beta.ts", rel), rel), NOT_HERE);
+    }
+    assert_eq!(read(&beta), "fake beta\n");
+    w.nothing_asked_or_trashed("refused moves");
 }
 
 #[test]

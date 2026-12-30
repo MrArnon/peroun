@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 
 use config_common::*;
 use peroun_git::hunks::{Change, ChangeRef, changes};
-use peroun_git::{DEFAULT_LIMITS, FileDiff, file_diff_full};
+use peroun_git::{ChangeStatus, DEFAULT_LIMITS, FileDiff, file_diff_full};
 use peroun_lib::editor::WriteEnds;
 use peroun_lib::editor::save::editor_save_with;
 use peroun_lib::viewer::hunks::change_revert_with;
@@ -438,6 +438,59 @@ fn files_outside_a_repository_refuse() {
     let v = revert(&w, &id, known, &reference(&all[0]), &hash(&added));
     assert_refused_line(&v, REVERT_NEW_FILE);
     assert_eq!(bytes(&added), b"fake new one\nfake new two\n");
+}
+
+#[test]
+fn a_diff_the_change_cannot_come_from_is_refused() {
+    const BINARY: &str = "A binary file cannot be rejected here";
+    const TOO_LARGE: &str = "Too large to show";
+    let (w, repos) = world_with(&["fake-diff-repo"]);
+    let repo = &repos[0];
+    let (before, after) = one_apart();
+    repo_at(
+        repo,
+        &[("notes.txt", before.as_bytes())],
+        &[("notes.txt", after.as_bytes())],
+    );
+    let path = repo.join("notes.txt");
+    let (id, _) = w.grant_known(&path);
+    let real = diff_of(repo, "notes.txt");
+    let change = reference(&changes_of(repo, "notes.txt")[0]);
+    let base = hash(&path);
+    let with = |diff: Result<FileDiff, String>| -> Value {
+        let answer = w
+            .run(|deps| {
+                change_revert_with(deps, &id, &s(repo), &change, &base, &|_, _| diff.clone())
+            })
+            .map(|outcome| serde_json::to_value(outcome).unwrap())
+            .unwrap_or_else(|e| json!({ "kind": "error", "line": e }));
+        assert_eq!(bytes(&path), after.as_bytes(), "{answer}");
+        answer
+    };
+
+    assert_refused_line(&with(Err("fake diff failure".into())), "fake diff failure");
+    let binary = FileDiff {
+        binary: true,
+        ..real.clone()
+    };
+    assert_refused_line(&with(Ok(binary)), BINARY);
+    for status in [ChangeStatus::Added, ChangeStatus::Untracked] {
+        let new = FileDiff {
+            status,
+            ..real.clone()
+        };
+        assert_refused_line(&with(Ok(new)), REVERT_NEW_FILE);
+    }
+    let large = FileDiff {
+        too_large: true,
+        ..real.clone()
+    };
+    assert_refused_line(&with(Ok(large)), TOO_LARGE);
+    let none = FileDiff {
+        hunks: Vec::new(),
+        ..real.clone()
+    };
+    assert_eq!(with(Ok(none)), json!({ "kind": "moved" }));
 }
 
 #[test]
