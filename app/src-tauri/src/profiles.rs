@@ -648,6 +648,7 @@ impl ProfileStore {
 }
 
 /// Makes `dir` with mode 0700, or checks the one there is a real folder of the owner of `app`.
+/// On Windows only links and reparse points are refused; the folder's owner is not checked.
 fn private_dir(dir: &Path, app: &Path) -> Result<(), String> {
     match fs::symlink_metadata(dir) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

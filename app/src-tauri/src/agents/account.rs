@@ -36,7 +36,7 @@ const PROMPT_SETTLE: Duration = Duration::from_millis(500);
 const POLL: Duration = Duration::from_millis(20);
 const DRAIN: Duration = Duration::from_secs(2);
 
-/// The program's versions whose account commands P10-S1 recorded.
+/// The program's versions whose account commands are known.
 const RULED_VERSIONS: [&str; 1] = ["2.1.358"];
 const STATUS_ARGS: [&str; 2] = ["auth", "status"];
 const LOGIN_ARGS: [&str; 2] = ["auth", "login"];
@@ -324,7 +324,7 @@ fn keep_tail(kept: &mut Vec<u8>, chunk: &[u8]) {
     }
 }
 
-/// The program's status, read by the fields P10-S1 recorded; anything else is unknown.
+/// The program's status, read by its known fields; anything else is unknown.
 pub fn status_with(deps: &AccountDeps<'_>) -> AccountStatus {
     if !deps.ruled() {
         return AccountStatus::unknown();
@@ -604,6 +604,10 @@ pub(crate) fn sign_in_announced(
     if let Some(host) = routed_with(&Map::new(), deps.env) {
         return Err(routed_text(&host));
     }
+    // Checked before joining a run, so an id handed out always gets an outcome.
+    if status_with(deps).state == AccountState::SignedIn {
+        return Err(TEXT_SIGNED_IN.to_string());
+    }
     let (login_id, cancel) = match register(&connection_key(deps.env)) {
         Ok(run) => run,
         Err(running) => {
@@ -612,9 +616,6 @@ pub(crate) fn sign_in_announced(
         }
     };
     let registered = Registered(login_id.clone());
-    if status_with(deps).state == AccountState::SignedIn {
-        return Err(TEXT_SIGNED_IN.to_string());
-    }
     started(&login_id);
     let event = |phase, url, message, pty_id| AccountSignInEvent {
         login_id: login_id.clone(),
@@ -707,11 +708,7 @@ impl Output {
             self.last = shown.chars().take(MESSAGE_MAX).collect();
         }
         let visit = std::mem::replace(&mut self.after_visit, text == VISIT_LINE);
-        let looks_like_address = ["http://", "https://"].iter().any(|scheme| {
-            text.get(..scheme.len())
-                .is_some_and(|head| head.eq_ignore_ascii_case(scheme))
-        });
-        if !(visit || looks_like_address) || self.address_shown {
+        if !visit || self.address_shown {
             return Seen::Nothing;
         }
         if !good_address(text) {
@@ -1147,4 +1144,21 @@ async fn store_blocking<T: Send + 'static>(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_line_after_visit_is_the_address() {
+        let mut out = Output::new();
+        let help = "https://example.invalid/help\n";
+        assert!(matches!(out.push(help.as_bytes()), Seen::Nothing));
+        let visit = format!("{VISIT_LINE}\nhttps://example.invalid/oauth/authorize?state=fake\n");
+        match out.push(visit.as_bytes()) {
+            Seen::Address(url) => assert!(url.ends_with("state=fake"), "{url}"),
+            _ => panic!("the address after the visit line is shown"),
+        }
+    }
 }
