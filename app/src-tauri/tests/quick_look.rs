@@ -1,14 +1,11 @@
-#[cfg(unix)]
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use peroun_lib::viewer::quicklook::{QuickLookState, preview_command};
 
 #[cfg(target_os = "macos")]
 #[test]
 fn command_is_an_argument_list() {
-    use std::path::PathBuf;
-
     let (program, args) = preview_command(Path::new("/tmp/dir with space/-alpha.docx"))
         .expect("a preview command on macOS");
     assert_eq!(program, PathBuf::from("/usr/bin/qlmanage"));
@@ -64,12 +61,46 @@ fn alive(pid: u32) -> bool {
         .success()
 }
 
-#[cfg(unix)]
+#[cfg(windows)]
+fn alive(pid: u32) -> bool {
+    let out = std::process::Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\""))
+}
+
+// Unix ends the child before `start_with` returns; Windows is given a wide margin.
+fn ended(pid: u32) -> bool {
+    if cfg!(unix) {
+        return !alive(pid);
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while alive(pid) {
+        if std::time::Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    true
+}
+
+// A program that runs for 30 s and does nothing else.
+fn long_program() -> (PathBuf, Vec<OsString>) {
+    if cfg!(windows) {
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        let ping = PathBuf::from(root).join("System32").join("PING.EXE");
+        (ping, ["-n", "31", "127.0.0.1"].map(OsString::from).to_vec())
+    } else {
+        (PathBuf::from("/bin/sleep"), vec![OsString::from("30")])
+    }
+}
+
 #[test]
 fn a_second_preview_replaces_the_first() {
     let dir = tempfile::tempdir().unwrap();
-    let sleep = Path::new("/bin/sleep");
-    let args = [OsString::from("30")];
+    let (program, args) = long_program();
+    let sleep = program.as_path();
     let state = QuickLookState::default();
 
     state.start_with(sleep, &args, dir.path()).unwrap();
@@ -79,7 +110,7 @@ fn a_second_preview_replaces_the_first() {
 
     state.start_with(sleep, &args, dir.path()).unwrap();
     let second = state.pid().expect("a running child");
-    assert!(!alive(first), "the first preview still runs");
+    assert!(ended(first), "the first preview still runs");
     assert_ne!(first, second);
     assert!(state.running());
     assert!(alive(second));

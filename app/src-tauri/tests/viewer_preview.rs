@@ -83,7 +83,6 @@ fn system_preview_asks_a_one_shot_reader() {
     assert_eq!(missing.live(), 0);
 }
 
-#[cfg(unix)]
 const LIST_ACTIVATABLE: [&str; 8] = [
     "call",
     "--session",
@@ -95,7 +94,6 @@ const LIST_ACTIVATABLE: [&str; 8] = [
     "org.freedesktop.DBus.ListActivatableNames",
 ];
 
-#[cfg(unix)]
 const LIST_OWNED: [&str; 8] = [
     "call",
     "--session",
@@ -107,14 +105,11 @@ const LIST_OWNED: [&str; 8] = [
     "org.freedesktop.DBus.ListNames",
 ];
 
-#[cfg(unix)]
 const WITHOUT_NAME: &str = "(['org.freedesktop.DBus', ':1.2', 'org.freedesktop.Notifications'],)\n";
 
-#[cfg(unix)]
 const WITH_NAME: &str =
     "(['org.freedesktop.DBus', ':1.7', 'org.gnome.NautilusPreviewer', 'org.fake.Other'],)\n";
 
-#[cfg(unix)]
 #[derive(Clone, Copy)]
 enum Reply {
     Lists(&'static str),
@@ -122,15 +117,12 @@ enum Reply {
     Nothing,
 }
 
-#[cfg(unix)]
 type Calls = Vec<(PathBuf, Vec<String>)>;
 
 // `linux_previewer` with a `run` that answers each list as told and records every call.
-#[cfg(unix)]
 fn ask(login_path: &std::ffi::OsStr, activatable: Reply, owned: Reply) -> (Option<PathBuf>, Calls) {
     use std::cell::RefCell;
-    use std::os::unix::process::ExitStatusExt;
-    use std::process::{ExitStatus, Output};
+    use std::process::Output;
 
     let calls = RefCell::new(Calls::new());
     let run = |program: &Path, args: &[&str]| -> Option<Output> {
@@ -147,12 +139,12 @@ fn ask(login_path: &std::ffi::OsStr, activatable: Reply, owned: Reply) -> (Optio
         };
         match reply {
             Reply::Lists(text) => Some(Output {
-                status: ExitStatus::from_raw(0),
+                status: exit_status(0),
                 stdout: text.as_bytes().to_vec(),
                 stderr: Vec::new(),
             }),
             Reply::Fails => Some(Output {
-                status: ExitStatus::from_raw(1 << 8),
+                status: exit_status(1),
                 stdout: Vec::new(),
                 stderr: b"Error: fake bus error\n".to_vec(),
             }),
@@ -164,16 +156,29 @@ fn ask(login_path: &std::ffi::OsStr, activatable: Reply, owned: Reply) -> (Optio
 }
 
 #[cfg(unix)]
-fn fake_program(dir: &Path, name: &str, script: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
+fn exit_status(code: i32) -> std::process::ExitStatus {
+    use std::os::unix::process::ExitStatusExt;
+    std::process::ExitStatus::from_raw(code << 8)
+}
 
+#[cfg(windows)]
+fn exit_status(code: i32) -> std::process::ExitStatus {
+    use std::os::windows::process::ExitStatusExt;
+    std::process::ExitStatus::from_raw(code as u32)
+}
+
+// The previewer check only finds the program; `run` stands in for running it.
+fn fake_program(dir: &Path, name: &str, script: &str) -> PathBuf {
     let path = dir.join(name);
     fs::write(&path, script).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
     path
 }
 
-#[cfg(unix)]
 fn assert_lists_only(calls: &Calls) {
     for (_program, args) in calls {
         for arg in args {
@@ -190,7 +195,6 @@ fn assert_lists_only(calls: &Calls) {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn linux_previewer_arguments() {
     use std::ffi::OsString;
@@ -198,6 +202,7 @@ fn linux_previewer_arguments() {
     use peroun_lib::viewer::preview::linux_command;
 
     let (_tmp, base) = real_dir();
+    #[cfg(unix)]
     assert!(
         base.to_str()
             .unwrap()
@@ -213,9 +218,16 @@ fn linux_previewer_arguments() {
     let gdbus = Path::new("/fake/bin/gdbus");
 
     let (program, args) = linux_command(gdbus, &file).expect("a command for an absolute path");
+    #[cfg(unix)]
     let uri = format!(
         "file://{}/dir%20with%20space/alpha%20beta%20%231.txt",
         base.display()
+    );
+    // A drive path's URL is `file:///C:/…`; the folder's own part is the system's.
+    #[cfg(windows)]
+    let uri = format!(
+        "{}dir%20with%20space/alpha%20beta%20%231.txt",
+        url::Url::from_directory_path(&base).unwrap()
     );
     assert_eq!(uri, url::Url::from_file_path(&file).unwrap().to_string());
     assert_eq!(program, gdbus);
@@ -244,7 +256,6 @@ fn linux_previewer_arguments() {
     assert_eq!(linux_command(gdbus, Path::new("alpha.txt")), None);
 }
 
-#[cfg(unix)]
 #[test]
 fn linux_previewer_uses_the_login_path() {
     use std::ffi::OsStr;
@@ -303,7 +314,6 @@ fn linux_previewer_uses_the_login_path() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn no_previewer_no_button() {
     let (_tmp, bin) = real_dir();

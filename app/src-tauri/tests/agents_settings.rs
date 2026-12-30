@@ -7,9 +7,7 @@ use std::sync::Mutex;
 use peroun_agents::resolve::{Launch, Resolved, resolve};
 use peroun_agents::settings::{AgentSettings, CustomAgent, SETTINGS_FILE, canonical};
 use peroun_agents::table::{AGENT_PATHEXT, find, row};
-#[cfg(unix)]
-use peroun_lib::agents::consent::start_text;
-use peroun_lib::agents::consent::{SECRET_WARNING, add_text, command_line};
+use peroun_lib::agents::consent::{SECRET_WARNING, add_text, command_line, start_text};
 use peroun_lib::agents::settings as cmd;
 use peroun_lib::agents::{AgentConsent, AgentsState};
 use tempfile::TempDir;
@@ -435,6 +433,30 @@ fn secret_arguments_are_warned() {
     );
     assert_eq!(add_text(&line, true, true).2, "Save");
     assert_eq!(saved(&e.config).custom[1].args, secret);
+}
+
+#[test]
+fn the_start_dialog_names_the_program_and_how_it_starts() {
+    let e = env();
+    let real = program(&e.bin, "fake-real-agent");
+    let launch = program(&e.root.join("other"), "fake-start-agent");
+    let command = command_line(&launch, &strings(&["--acp"]));
+
+    let (title, body, ok) = start_text(&command, &real, &real);
+    assert_eq!(title, "Start agent?");
+    assert_eq!(ok, "Start");
+    assert_eq!(
+        body,
+        format!(
+            "Start {command} as an agent? It runs as you, with your environment, can read and \
+             change files in the folders it works in, and talks to its own service.\n\n\
+             Program: {}",
+            real.display()
+        )
+    );
+
+    let (_, started, _) = start_text(&command, &real, &launch);
+    assert_eq!(started, format!("{body}\nStarted as: {}", launch.display()));
 }
 
 #[cfg(unix)]
