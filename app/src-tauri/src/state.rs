@@ -342,10 +342,8 @@ fn wait_for_dir(
     if dir.is_dir() {
         return true;
     }
-    let mut s = lock(status);
-    s.indexing = false;
-    s.last_error = Some(format!("projects directory not found: {}", dir.display()));
-    drop(s);
+    // A missing folder is a fresh machine's first start, not an error.
+    lock(status).indexing = false;
     on_update(SyncReport::default());
     while !dir.is_dir() {
         std::thread::sleep(poll);
@@ -573,10 +571,10 @@ mod tests {
         let mut state = AppState::new(&tmp.path().join("index.db"), &roots).unwrap();
         state.dir_poll = Duration::from_millis(20);
         state.start_background(|_| {});
-        assert!(wait_until(|| state
-            .status()
-            .last_error
-            .is_some_and(|e| e.contains("not found"))));
+        assert!(wait_until(|| {
+            let s = state.status();
+            !s.indexing && s.last_error.is_none()
+        }));
         write_session(&projects, "late");
         assert!(wait_until(|| ids(&state) == ["late"]));
         assert!(wait_until(|| state.status().last_error.is_none()));
@@ -633,10 +631,10 @@ mod tests {
         let mut state = AppState::new(&tmp.path().join("index.db"), &roots).unwrap();
         state.dir_poll = Duration::from_millis(20);
         state.start_background(|_| {});
-        assert!(wait_until(|| state
-            .status()
-            .last_error
-            .is_some_and(|e| e.contains("not found"))));
+        assert!(wait_until(|| {
+            let s = state.status();
+            !s.indexing && s.last_error.is_none()
+        }));
         let account = tmp.path().join("acct").join("projects");
         write_session(&account, "early");
         state.add_root("acct-fake-2", &account);
