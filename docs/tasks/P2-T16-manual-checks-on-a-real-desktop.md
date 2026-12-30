@@ -739,8 +739,8 @@ On every system:
   refuses shows the alert with "Start again", and "Start again" opens a new page.
 - [ ] The guide in a window narrower than 1,100 px sits at the bottom right and leaves the
   terminal's "Paste code here if prompted >" line clear; in a wide window at the top right, a long
-  code pasted at the terminal's own prompt stays readable. After the guide's "Start again", write
-  down whether the ended sign-in tab stays beside the new one.
+  code pasted at the terminal's own prompt stays readable. After the guide's "Start again", the
+  ended sign-in tab closes and only the new one stays.
 - [ ] "Subscription account (default agent)" and "Organization account, SSO (default agent)" in
   the connection form, with the hint naming the default agent's command; saving one starts no
   agent program (the system's process list shows none) and its row reads "Not signed in".
@@ -770,12 +770,18 @@ Windows:
   end through the console).
 - [ ] An account connection's sign-in keeps its credential in the connection's own folder, and
   the owner's own sign-in stays as it was.
+- [ ] Signing in elsewhere while a sign-in tab waits, once with a `claude.exe` and once with a
+  `claude.cmd` install: the tab's program exits, and no "Terminate batch job" question stays.
+- [ ] With no browser open, Settings' "Sign in…": the browser stays open after Peroun's dialog
+  closes.
 
 Linux:
 
 - [ ] A sign-in tab: the guide shows the address the tab prints, and a code sent from the guide
   signs in; an account connection's sign-in keeps its credential in its own folder
   (`.credentials.json`), and the owner's own sign-in stays as it was.
+- [ ] With no browser open, Settings' "Sign in…": the browser stays open after Peroun's dialog
+  closes.
 
 Last, once:
 

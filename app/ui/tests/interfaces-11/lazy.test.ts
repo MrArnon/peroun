@@ -4,7 +4,7 @@ import { read, readIfThere, SRC, sources, staticGraph } from "../interfaces-10/s
 // The new parts, each loaded through lazy() by its lane's files and never statically.
 const NEW_LAZY = ["profiles/SignInGuide.tsx", "workspace/activityMenu.tsx"];
 
-// The budget of every lazy chunk the release touches (spec, Budgets; Amendments from P11-S1, P14).
+// The budget of every lazy chunk the release touches (spec, Budgets and the probe's amendments).
 const BUDGETS: Record<string, number> = {
   SignInGuide: 3,
   activityMenu: 2,

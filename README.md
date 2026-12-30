@@ -135,10 +135,10 @@ fast and stays light. Everything stays on your machine.
   and their marketplaces, for yourself everywhere or for one folder. Add MCP servers as a local
   program or a web address, check their status and sign in where a server asks. The marker on the
   Plugins and MCP icon names the servers that failed, opens their tab, and clears once they
-  reconnect. A server that needs a sign-in offers "Sign in" in that list, which runs the agent's
-  own sign-in for it and then reconnects it in every open session; a sign-in made anywhere else
-  clears the list too. The values a server needs stay in the system keychain, and Peroun asks
-  before it installs a plugin, adds a program to run or sets a health command.
+  reconnect. A server that needs a sign-in offers "Sign in" in the MCP tab's problem list, which
+  runs the agent's own sign-in for it and then reconnects it in every open session; a sign-in made
+  anywhere else clears the list too. The values a server needs stay in the system keychain, and
+  Peroun asks before it installs a plugin, adds a program to run or sets a health command.
 - **Agent configuration.** See your agent's settings, hooks, instructions, helper agents,
   commands, skills and output styles at every level, for yourself everywhere or for one folder,
   with the level each value comes from. Change them through forms or in the editor: every change
