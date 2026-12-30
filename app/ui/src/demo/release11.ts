@@ -258,6 +258,7 @@ export function release11Scene(state: Release11State, base: Base, now: number): 
             staged: {},
           },
           storage: { "peroun.treeDragHintSeen": "1" },
+          release11: {},
         },
       );
     case "p10-sign-in":
