@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use peroun_cli::run::{Output, RunError, RunSpec};
 use peroun_lib::{
-    Consent, ConsentRequest, CoreConfig, ErrorCode, ExtEvent, ExtensionsCore, LoginOpened, Runner,
+    Consent, ConsentRequest, CoreConfig, ErrorCode, ExtEvent, ExtensionsCore, LoginOpened,
+    LoginVia, Runner,
 };
 use peroun_secrets::SecretStore;
 use serde_json::json;
@@ -150,9 +151,10 @@ fn login_spec_args_and_title() {
     let opened = LoginOpened {
         pty_id: "pty-7".into(),
         hint: None,
+        via: LoginVia::Login,
     };
     assert_eq!(
         serde_json::to_value(opened).unwrap(),
-        json!({ "ptyId": "pty-7", "hint": null })
+        json!({ "ptyId": "pty-7", "hint": null, "via": "login" })
     );
 }

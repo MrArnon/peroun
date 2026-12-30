@@ -133,6 +133,9 @@ pub struct PtyInfo {
 }
 
 pub type Emit = Arc<dyn Fn(PtyEvent) + Send + Sync>;
+/// Sees every output chunk of a tapped terminal, in order.
+pub type OutputTap = Box<dyn Fn(&[u8]) + Send + Sync>;
+type Tap = Arc<dyn Fn(&[u8]) + Send + Sync>;
 
 // Output produced before the UI has attached would be lost, so it is held until the first resize.
 #[derive(Default)]
@@ -279,11 +282,32 @@ impl PtyHub {
 
     /// Opens a titled terminal that belongs to no session.
     pub fn open_command(&self, spec: PtySpec, title: String, runs: Runs) -> Result<String, String> {
+        self.open_titled(spec, title, runs, None)
+    }
+
+    /// [`PtyHub::open_command`], also handing `tap` every output chunk, attached or not.
+    pub fn open_command_tapped(
+        &self,
+        spec: PtySpec,
+        title: String,
+        runs: Runs,
+        tap: OutputTap,
+    ) -> Result<String, String> {
+        self.open_titled(spec, title, runs, Some(Arc::from(tap)))
+    }
+
+    fn open_titled(
+        &self,
+        spec: PtySpec,
+        title: String,
+        runs: Runs,
+        tap: Option<Tap>,
+    ) -> Result<String, String> {
         let emit = lock(&self.command_emit)
             .clone()
             .unwrap_or_else(|| Arc::new(|_| {}));
         let program = spec.program.display().to_string();
-        self.open(String::new(), Some(title), spec, emit, runs)
+        self.open(String::new(), Some(title), spec, emit, runs, tap)
             .map_err(|e| format!("could not start {program}: {e}"))
     }
 
@@ -294,7 +318,7 @@ impl PtyHub {
         emit: Emit,
         runs: Runs,
     ) -> std::io::Result<String> {
-        self.open(session_id.to_string(), None, spec, emit, runs)
+        self.open(session_id.to_string(), None, spec, emit, runs, None)
     }
 
     fn open(
@@ -304,6 +328,7 @@ impl PtyHub {
         mut spec: PtySpec,
         emit: Emit,
         runs: Runs,
+        tap: Option<Tap>,
     ) -> std::io::Result<String> {
         let id = format!("pty-{}", self.next.fetch_add(1, Ordering::Relaxed) + 1);
         let quoting = quoting_for(&spec.program, this_os(), runs);
@@ -324,6 +349,7 @@ impl PtyHub {
         let gate = Arc::new(Mutex::new(Gate::default()));
         let (out_gate, out_emit, out_id) = (Arc::clone(&gate), Arc::clone(&emit), id.clone());
         let (exit_gate, exit_emit, exit_id) = (Arc::clone(&gate), Arc::clone(&emit), id.clone());
+        let exit_tap = tap.clone();
         let pty = Pty::spawn(
             spec,
             move |bytes| {
@@ -332,6 +358,12 @@ impl PtyHub {
                 let bytes = answer_startup_query(&mut g, bytes);
                 if bytes.is_empty() {
                     return;
+                }
+                // Outside the gate, so a tap that reads the hub cannot wait on this reader.
+                if let Some(tap) = &tap {
+                    drop(g);
+                    tap(&bytes);
+                    g = lock(&out_gate);
                 }
                 if g.attached {
                     drop(g);
@@ -343,6 +375,11 @@ impl PtyHub {
             move |code| {
                 let mut g = lock(&exit_gate);
                 let tail = startup_tail(&mut g);
+                if let Some(tap) = exit_tap.as_ref().filter(|_| !tail.is_empty()) {
+                    drop(g);
+                    tap(&tail);
+                    g = lock(&exit_gate);
+                }
                 // PtyInfo.exited has no room for an unknown code, so it is reported as -1.
                 g.exited = Some(code.unwrap_or(-1));
                 if g.attached {

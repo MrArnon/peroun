@@ -579,10 +579,19 @@ fn removed_message(out: &peroun_cli::run::Output) -> Value {
     json!({ "message": super::errors::shown(line.copied().unwrap_or_default()) })
 }
 
+/// How a server's sign-in runs: the login command, or the agent itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LoginVia {
+    Login,
+    Agent,
+}
+
 pub struct LoginTerminal {
     pub spec: peroun_pty::PtySpec,
     pub title: String,
     pub hint: Option<String>,
+    pub via: LoginVia,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -590,6 +599,7 @@ pub struct LoginTerminal {
 pub struct LoginOpened {
     pub pty_id: String,
     pub hint: Option<String>,
+    pub via: LoginVia,
 }
 
 #[cfg(test)]

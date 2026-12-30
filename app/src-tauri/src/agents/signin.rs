@@ -97,6 +97,20 @@ pub struct AuthStatus {
 pub struct TerminalOpened {
     pub pty_id: String,
     pub title: String,
+    /// For the default agent's account: the tab runs a login command, not the agent itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub login: Option<bool>,
+}
+
+/// What a core sign-in tab's output and exit say, for the page's guide.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInTabState {
+    pub address: Option<String>,
+    pub at_prompt: bool,
+    pub refused: bool,
+    pub ended: bool,
+    pub code: Option<i32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -316,7 +330,11 @@ fn open_signed_in(
     };
     let title = terminal_title(launch);
     let pty_id = ptys.open_command(spec, title.clone(), Runs::Agent)?;
-    Ok(Some(TerminalOpened { pty_id, title }))
+    Ok(Some(TerminalOpened {
+        pty_id,
+        title,
+        login: None,
+    }))
 }
 
 fn terminal_title(launch: &Launch) -> String {

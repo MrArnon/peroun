@@ -588,6 +588,7 @@ impl ExtensionsCore {
             spec: self.ctx.terminal(args, cwd, cols, rows)?,
             title: format!("Sign in: {}", name.as_str()),
             hint: None,
+            via: mcp::LoginVia::Login,
         })
     }
 

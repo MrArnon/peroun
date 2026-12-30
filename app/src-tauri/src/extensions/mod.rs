@@ -22,5 +22,7 @@ pub use self::core::{
 pub use self::errors::{ErrorCode, JobError, needs_terminal};
 pub use self::health::HealthResult;
 pub use self::jobs::{Changed, ChangedWhat, ExtEvent, JobEvent, JobKind, JobState};
-pub use self::mcp::{LoginOpened, LoginTerminal, McpAddRequest, McpAddServer, SecretPair};
+pub use self::mcp::{
+    LoginOpened, LoginTerminal, LoginVia, McpAddRequest, McpAddServer, SecretPair,
+};
 pub use self::settings::{HealthCommand, HealthSettings, KeychainRecord};

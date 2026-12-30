@@ -360,13 +360,16 @@ pub async fn ext_mcp_login(
     folder: Option<String>,
     cols: u16,
     rows: u16,
+    agent: Option<bool>,
 ) -> Result<LoginOpened, JobError> {
+    let _ = agent;
     with_core(app, move |app, core| {
         let login = core.login_spec(&name, folder.as_deref(), cols, rows)?;
         let pty_id = open_terminal(app, (login.spec, login.title))?;
         Ok(LoginOpened {
             pty_id,
             hint: login.hint,
+            via: login.via,
         })
     })
     .await

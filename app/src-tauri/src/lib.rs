@@ -54,9 +54,9 @@ pub use extensions::{
     Changed, ChangedWhat, CliRunner, Clock, Consent, ConsentRequest, CoreConfig, DialogConsent,
     ErrorCode, ExtEvent, ExtensionsCore, HealthCommand, HealthResult, HealthSettings,
     InstallHelper, JobError, JobEvent, JobKind, JobState, KeychainRecord, KnownFolders,
-    LoginOpened, LoginTerminal, MarketplaceAction, MarketplaceActionRequest, McpAddRequest,
-    McpAddServer, OpenSessions, PickProgram, PluginAction, PluginActionRequest, Runner, SecretPair,
-    consent_text, consent_text_saving, needs_terminal,
+    LoginOpened, LoginTerminal, LoginVia, MarketplaceAction, MarketplaceActionRequest,
+    McpAddRequest, McpAddServer, OpenSessions, PickProgram, PluginAction, PluginActionRequest,
+    Runner, SecretPair, consent_text, consent_text_saving, needs_terminal,
 };
 pub use files::{FileListCache, FileMatch, FileMatchKind, FileMatches};
 pub use known_folder::{check_known, known_folders};
@@ -305,7 +305,9 @@ pub fn run() {
             agents::account::account_sign_in_choices,
             agents::account::account_sign_in,
             agents::account::account_sign_in_cancel,
-            agents::account::account_sign_in_open,
+            agents::account::account_sign_in_code,
+            agents::account::account_sign_in_tab_code,
+            agents::account::account_sign_in_tab_state,
             agents::account::account_sign_in_terminal,
             agents::account::account_sign_out,
             ipc::worktree_rule,

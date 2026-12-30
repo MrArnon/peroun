@@ -13,20 +13,29 @@ use std::time::{Duration, Instant};
 use peroun_edit::files::{SystemTrash, Trash};
 use serde::Serialize;
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use super::signin::{SignedOut, TerminalOpened};
+use super::signin::{SignInTabState, SignedOut, TerminalOpened};
 use crate::config::confirm::{confirm_fits, shown};
 use crate::config::consent::ask;
 use crate::editor::consent::{EditConsent, NativeConsent};
 use crate::profiles::{CREDENTIAL_ENV, ENDPOINT_ENV, INHERIT_ID, PROVIDER_SWITCHES, ProfileKind};
-use crate::{AppState, ProfileStore, PtySpec, Runs};
+use crate::{AppState, NOT_AVAILABLE, ProfileStore, PtyHub, PtySpec, Runs};
 
 /// The event a sign-in in progress sends to the page.
 pub const ACCOUNT_SIGN_IN_EVENT: &str = "account-sign-in";
 pub const ACCOUNT_RECOGNISE_MS: u64 = 20_000;
 pub const ACCOUNT_SIGN_IN_MS: u64 = 600_000;
 pub const ACCOUNT_OUTPUT_MAX: usize = 65_536;
+pub const ACCOUNT_HELP_MS: u64 = 21_000;
+pub const ACCOUNT_STATUS_POLL_MS: u64 = 5_000;
+pub const ACCOUNT_CODE_MIN: usize = 8;
+pub const ACCOUNT_CODE_MAX: usize = 512;
+pub const ACCOUNT_DONE_DRAIN_MS: u64 = 2_000;
+pub const ACCOUNT_CANCEL_MS: u64 = 1_000;
+pub const ACCOUNT_TAB_KEEP_MS: u64 = 60_000;
+/// The plain login's choice when the login's help lists no option.
+pub const PLAIN_CHOICE: &str = "plain";
 
 const STATUS_MS: u64 = 30_000;
 const LOGOUT_MS: u64 = 30_000;
@@ -87,8 +96,9 @@ const TEXT_ANYWAY: &str = "If it is still signed in, sign it out in a terminal f
                            connection and move its folder to the Trash anyway?";
 const DELETE_ANYWAY: &str = "Delete anyway";
 const TEXT_STARTING: &str = "Peroun is still starting";
-const TEXT_ENDED: &str = "This sign-in has ended";
-const TEXT_NO_BROWSER: &str = "The browser could not be opened";
+const TEXT_NOT_A_CODE: &str = "This does not look like a sign-in code.";
+const TEXT_PASTE_IN_TERMINAL: &str = "Paste it in the terminal";
+const TEXT_NOT_A_TAB: &str = "Not a sign-in tab";
 const ANOTHER_PROVIDER: &str = "another provider";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -147,6 +157,7 @@ pub enum SignInPhase {
     Done,
     Failed,
     Fallback,
+    CodeRefused,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -160,6 +171,9 @@ pub struct AccountSignInEvent {
     pub message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pty_id: Option<String>,
+    /// On the `url` event: the agent said it could not open the browser.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_browser: bool,
 }
 
 /// What an account run borrows: the program, its whole environment, and the side effects the
@@ -420,6 +434,89 @@ pub fn choices_with(deps: &AccountDeps<'_>) -> Vec<AccountChoice> {
         .collect()
 }
 
+/// What the program's help offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offers {
+    pub login: bool,
+    pub status: bool,
+    pub logout: bool,
+    pub choices: Vec<String>,
+}
+
+/// The offers of the program's version: a sign-in here only on the ruled versions.
+pub fn offers_with(deps: &AccountDeps<'_>) -> Result<Offers, String> {
+    Ok(Offers {
+        login: deps.ruled(),
+        status: true,
+        logout: true,
+        choices: choices_with(deps).into_iter().map(|c| c.id).collect(),
+    })
+}
+
+/// A sign-in code, trimmed, once its shape is checked; no code is taken yet.
+pub fn check_code<'a>(code: &'a str, state: Option<&str>) -> Result<&'a str, String> {
+    let _ = (code, state);
+    Err(TEXT_NOT_A_CODE.to_string())
+}
+
+/// The core's sign-in tabs and their tapped output.
+#[derive(Debug, Default)]
+pub struct SignInTabs {}
+
+/// The sign-in tab's spec, its title, and whether it runs a login command.
+pub fn terminal_spec_with(
+    deps: &AccountDeps<'_>,
+    folder: Option<&Path>,
+    choice: Option<&str>,
+) -> (PtySpec, String, bool) {
+    let args = login_args(choice).unwrap_or_else(|| LOGIN_ARGS.to_vec());
+    let mut env = deps.env.to_vec();
+    if let Some(folder) = folder {
+        env.retain(|(k, _)| !account_removed().any(|r| same_name(k, r)));
+        env.extend(tab_env(folder));
+    }
+    let name = deps
+        .program
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let spec = PtySpec {
+        program: deps.program.to_path_buf(),
+        args: args.iter().map(|a| a.to_string()).collect(),
+        cwd: std::env::temp_dir(),
+        env,
+        cols: 120,
+        rows: 40,
+    };
+    (spec, format!("Sign in: {name}"), true)
+}
+
+/// Writes a code into a sign-in tab waiting at its paste prompt.
+pub fn tab_code_with(
+    hub: &PtyHub,
+    tabs: &SignInTabs,
+    pty_id: &str,
+    code: &str,
+) -> Result<(), String> {
+    let _ = (hub, tabs, pty_id, code);
+    Err(TEXT_PASTE_IN_TERMINAL.to_string())
+}
+
+/// What a sign-in tab's output and exit say.
+pub fn tab_state_with(
+    hub: &PtyHub,
+    tabs: &SignInTabs,
+    pty_id: &str,
+) -> Result<SignInTabState, String> {
+    let _ = (hub, tabs, pty_id);
+    Err(TEXT_NOT_A_TAB.to_string())
+}
+
+/// The status asked while a sign-in waits.
+pub fn status_during_with(deps: &AccountDeps<'_>) -> AccountStatus {
+    status_with(deps)
+}
+
 /// The login's arguments for a choice, the plain login for none.
 fn login_args(choice: Option<&str>) -> Option<Vec<&'static str>> {
     let mut args = LOGIN_ARGS.to_vec();
@@ -659,8 +756,6 @@ impl EditConsent for DeleteConsent {
 struct Active {
     key: String,
     cancel: Arc<AtomicBool>,
-    // The checked sign-in address once the program printed it, for "Open again".
-    address: Option<String>,
 }
 
 fn active() -> MutexGuard<'static, HashMap<String, Active>> {
@@ -695,7 +790,6 @@ fn register(key: &str) -> Result<(String, Arc<AtomicBool>), String> {
         Active {
             key: key.to_string(),
             cancel: Arc::clone(&cancel),
-            address: None,
         },
     );
     Ok((id, cancel))
@@ -714,11 +808,6 @@ pub fn sign_in_cancel(login_id: &str) {
     if let Some(run) = active().get(login_id) {
         run.cancel.store(true, Ordering::SeqCst);
     }
-}
-
-/// The address a sign-in in progress showed, while it runs.
-pub fn sign_in_address(login_id: &str) -> Option<String> {
-    active().get(login_id).and_then(|run| run.address.clone())
 }
 
 /// Runs the program's login for `choice` until its outcome, sending every event with one
@@ -768,13 +857,11 @@ pub(crate) fn sign_in_announced(
         url,
         message,
         pty_id,
+        no_browser: false,
     };
     // The ruled versions open the page themselves (through `BROWSER`), so `open_url` stays
     // unused and one sign-in opens one page.
     let outcome = watch_login(deps, choice, start, &cancel, &|url| {
-        if let Some(run) = active().get_mut(&login_id) {
-            run.address = Some(url.clone());
-        }
         emit(event(SignInPhase::Url, Some(url), None, None));
     });
     drop(registered);
@@ -1132,7 +1219,11 @@ fn open_terminal(
     let pty_id = state
         .ptys()
         .open_command(spec, title.clone(), Runs::Agent)?;
-    Ok(TerminalOpened { pty_id, title })
+    Ok(TerminalOpened {
+        pty_id,
+        title,
+        login: Some(true),
+    })
 }
 
 /// Runs `f` with the deps of `connection`'s runs, on a thread the native dialog may block.
@@ -1174,7 +1265,9 @@ async fn with_deps<T: Send + 'static>(
 pub async fn account_auth_status(
     app: AppHandle,
     connection: String,
+    during: Option<bool>,
 ) -> Result<AccountStatus, String> {
+    let _ = during;
     let shown = connection.clone();
     let status = with_deps(app, connection, move |deps, _| AccountStatus {
         routed: routed_for(&shown, deps.env),
@@ -1237,9 +1330,28 @@ pub fn account_sign_in_cancel(login_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn account_sign_in_open(login_id: String) -> Result<(), String> {
-    let url = sign_in_address(&login_id).ok_or(TEXT_ENDED)?;
-    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|_| TEXT_NO_BROWSER.to_string())
+pub fn account_sign_in_code(login_id: String, code: String) -> Result<(), String> {
+    let _ = (login_id, code);
+    Err(NOT_AVAILABLE.to_string())
+}
+
+#[tauri::command]
+pub async fn account_sign_in_tab_code<R: Runtime>(
+    app: AppHandle<R>,
+    pty_id: String,
+    code: String,
+) -> Result<(), String> {
+    let _ = (app, pty_id, code);
+    Err(NOT_AVAILABLE.to_string())
+}
+
+#[tauri::command]
+pub async fn account_sign_in_tab_state<R: Runtime>(
+    app: AppHandle<R>,
+    pty_id: String,
+) -> Result<SignInTabState, String> {
+    let _ = (app, pty_id);
+    Err(NOT_AVAILABLE.to_string())
 }
 
 #[tauri::command]
@@ -1359,21 +1471,5 @@ mod tests {
             Seen::Address(url) => assert!(url.ends_with("state=fake"), "{url}"),
             _ => panic!("the address after the visit line is shown"),
         }
-    }
-
-    #[test]
-    fn a_running_sign_in_keeps_its_address_until_it_ends() {
-        let (id, _) = register("fake-key-for-open-again").expect("a new run");
-        let registered = Registered(id.clone());
-        assert_eq!(sign_in_address(&id), None);
-        if let Some(run) = active().get_mut(&id) {
-            run.address = Some("https://example.invalid/fake".into());
-        }
-        assert_eq!(
-            sign_in_address(&id).as_deref(),
-            Some("https://example.invalid/fake")
-        );
-        drop(registered);
-        assert_eq!(sign_in_address(&id), None);
     }
 }
