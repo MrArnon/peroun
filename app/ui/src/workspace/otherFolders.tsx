@@ -1,40 +1,95 @@
 // The hide and show part of the session list and the folders' states; nothing here deletes.
 import { useEffect, useRef, useState } from "react";
 import type { FolderState, SessionRow } from "../api";
-import { folderOf, OTHER_FOLDERS } from "../grouping";
+import { folderOf, NO_FOLDER, OTHER_FOLDERS } from "../grouping";
 import { HIDDEN_SESSIONS_KEY } from "../groupPrefs";
-import { displayName } from "./session-menu/marks";
+import { displayName, sessionMarks } from "./session-menu/marks";
 import { sessionFoldersState } from "./sessionFoldersApi";
 
+export const HIDDEN_OTHER_FOLDERS_KEY = "peroun.hiddenOtherFolders";
+// groupPrefs' EXPANDED_KEY, spelled here so the first chunk exports nothing new for it.
+const EXPANDED_KEY = "peroun.expandedGroups";
 // HIDDEN_SESSIONS_MAX; the tests mock its module with the state call alone.
 const HIDDEN_MAX = 5_000;
 // The hidden row whose button takes the focus once the list has changed; "" for the toggle.
 let refocus: string | undefined;
+// Set by "Show all" with its list: the group's heading takes the focus once it is drawn.
+let toGroup: { nav?: Element | null } | undefined;
+// The states the list last had, so the hidden part groups its rows alike.
+let states: ReadonlyMap<string, FolderState> | undefined;
 
-function stored(): string[] {
+function read(key: string): string[] {
   try {
-    const v: unknown = JSON.parse(localStorage.getItem(HIDDEN_SESSIONS_KEY) ?? "[]");
+    const v: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   } catch {
     return [];
   }
 }
 
-function store(ids: string[]) {
+const stored = () => read(HIDDEN_SESSIONS_KEY);
+let keptRaw: string | null | undefined;
+let keptSet = new Set<string>();
+// Parsed again only when the stored text changes, not on every draw of the hidden part.
+function keptIds(): ReadonlySet<string> {
+  let raw: string | null = null;
   try {
-    if (ids.length)
-      localStorage.setItem(HIDDEN_SESSIONS_KEY, JSON.stringify(ids.slice(-HIDDEN_MAX)));
-    else localStorage.removeItem(HIDDEN_SESSIONS_KEY);
-  } catch {
-    refocus = undefined;
-    return;
+    raw = localStorage.getItem(HIDDEN_OTHER_FOLDERS_KEY);
+  } catch {}
+  if (raw !== keptRaw) {
+    keptRaw = raw;
+    keptSet = new Set(read(HIDDEN_OTHER_FOLDERS_KEY));
   }
-  // The list reads its storage again on this event, as it does for another window's change.
-  dispatchEvent(new StorageEvent("storage", { key: HIDDEN_SESSIONS_KEY }));
+  return keptSet;
+}
+const merged = (into: string[], ids: readonly string[]) => [
+  ...into.filter((id) => !ids.includes(id)),
+  ...ids,
+];
+
+function write(key: string, ids: string[]) {
+  if (ids.length) localStorage.setItem(key, JSON.stringify(ids.slice(-HIDDEN_MAX)));
+  else localStorage.removeItem(key);
 }
 
-export function hideSessions(ids: readonly string[]) {
-  store([...stored().filter((id) => !ids.includes(id)), ...ids]);
+// The kept ids follow only a stored hidden list; false when that write is refused.
+function store(ids: string[], kept?: string[], collapse?: boolean): boolean {
+  try {
+    write(HIDDEN_SESSIONS_KEY, ids);
+  } catch {
+    refocus = undefined;
+    return false;
+  }
+  try {
+    if (kept) write(HIDDEN_OTHER_FOLDERS_KEY, kept);
+    // The group comes back collapsed, as it starts.
+    if (collapse)
+      write(
+        EXPANDED_KEY,
+        read(EXPANDED_KEY).filter((k) => k !== NO_FOLDER),
+      );
+  } catch {}
+  // The list reads its storage again on this event, as it does for another window's change.
+  dispatchEvent(new StorageEvent("storage", { key: HIDDEN_SESSIONS_KEY }));
+  return true;
+}
+
+/** Hides `ids`; `group` keeps them as the Other folders group's too. */
+export function hideSessions(ids: readonly string[], group?: boolean) {
+  return store(
+    merged(stored(), ids),
+    group ? merged(read(HIDDEN_OTHER_FOLDERS_KEY), ids) : undefined,
+  );
+}
+
+/** Shows every kept id and `ids` again, in one write of each list; false when refused. */
+export function showOtherFolders(ids: readonly string[] = []): boolean {
+  const back = new Set([...read(HIDDEN_OTHER_FOLDERS_KEY), ...ids]);
+  return store(
+    stored().filter((id) => !back.has(id)),
+    [],
+    true,
+  );
 }
 
 const showSession = (id: string) => store(stored().filter((h) => h !== id));
@@ -42,7 +97,10 @@ const showSession = (id: string) => store(stored().filter((h) => h !== id));
 /** Hands on the folders' states; nothing when the core cannot answer. */
 export function folderStates(set: (states?: ReadonlyMap<string, FolderState>) => void) {
   return sessionFoldersState().then(
-    (s) => set(s instanceof Object ? new Map(Object.entries(s)) : undefined),
+    (s) => {
+      states = s instanceof Object ? new Map(Object.entries(s)) : undefined;
+      set(states);
+    },
     () => {},
   );
 }
@@ -58,11 +116,25 @@ export default function OtherFolders({
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (toGroup) {
+      const { nav } = toGroup;
+      toGroup = undefined;
+      // A hidden group is not drawn: the list, or its search box, takes the focus.
+      (
+        document.querySelector<HTMLElement>(`.group-toggle[data-group="${NO_FOLDER}"]`) ??
+        box.current?.querySelector<HTMLElement>("button[aria-expanded]") ??
+        nav?.querySelector<HTMLElement>('[role="option"][tabindex="0"]') ??
+        nav?.querySelector<HTMLElement>('input[type="search"]')
+      )?.focus();
+      return;
+    }
     const at = refocus;
     if (at === undefined || !box.current) return;
     refocus = undefined;
     const rows = [...box.current.querySelectorAll<HTMLElement>("[data-id]")];
-    (rows.find((b) => b.dataset.id === at) ?? box.current.querySelector("button"))?.focus();
+    (
+      rows.find((b) => b.dataset.id === at) ?? box.current.querySelector("button[aria-expanded]")
+    )?.focus();
   });
   if (all)
     return (
@@ -72,15 +144,41 @@ export default function OtherFolders({
         aria-description={`Hides every session in ${OTHER_FOLDERS}`}
         onClick={() => {
           refocus = "";
-          hideSessions(all.map((s) => s.id));
+          hideSessions(
+            all.map((s) => s.id),
+            true,
+          );
         }}
       >
         Hide all
       </button>
     );
   if (!hidden.length) return null;
+  // As grouping.ts draws the group: a folder whose state is known gets a group of its own.
+  // A pinned session returns to Pinned, as grouping.ts' first rule says.
+  const kept = keptIds();
+  const mine = hidden.filter(
+    (s) =>
+      kept.has(s.id) ||
+      (states && !sessionMarks(s.id)?.pinned && states.get(folderOf(s) ?? "") !== "known"),
+  );
   return (
     <div className="hidden-sessions" ref={box}>
+      {mine.length ? (
+        <div>
+          {OTHER_FOLDERS}: {mine.length} hidden{" "}
+          <button
+            type="button"
+            aria-label={`Show all sessions of ${OTHER_FOLDERS}`}
+            onClick={() => {
+              const nav = box.current?.closest("nav");
+              if (showOtherFolders(mine.map((s) => s.id))) toGroup = { nav };
+            }}
+          >
+            Show all
+          </button>
+        </div>
+      ) : null}
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         Show hidden sessions ({hidden.length})
       </button>

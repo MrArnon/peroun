@@ -4,9 +4,10 @@ import { setShiftTabCycles, shiftTabCycles } from "../chat/modeCycle";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
 import { setUnfoldedByDefault, unfoldedByDefault } from "../chat/toolFold";
 import { LanguageSettingsSlot } from "../editor/lsp/LanguageSettingsSlot";
-import { groupLabel, NO_FOLDER } from "../grouping";
+import { groupLabel, NO_FOLDER, OTHER_FOLDERS } from "../grouping";
 import {
   HIDDEN_KEY,
+  HIDDEN_SESSIONS_KEY,
   setCollapseByDefault,
   useCollapseByDefault,
   useGroupList,
@@ -36,6 +37,9 @@ import { initGit, LIVE_REMOVAL_CHOICES, liveRemoval, setInitGit, setLiveRemoval 
 const TerminalNotifySettings = lazy(() =>
   import("./terminalNotify").then((m) => ({ default: m.TerminalNotifySettings })),
 );
+
+// otherFolders' key, spelled here so the first chunk keeps no preload entry for it.
+const HIDDEN_OTHER_FOLDERS_KEY = "peroun.hiddenOtherFolders";
 
 const ALLOW = "allow notifications for Peroun in your system's notification settings";
 
@@ -152,6 +156,11 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
   const [unfolded, setUnfolded] = useState(unfoldedByDefault);
   const cyclesHint = useId();
   const hidden = useGroupList(HIDDEN_KEY);
+  const kept = useGroupList(HIDDEN_OTHER_FOLDERS_KEY).list;
+  const hiddenIds = new Set(useGroupList(HIDDEN_SESSIONS_KEY).list);
+  // Only the kept ids still hidden count; Settings has no session rows to group.
+  const others = kept.filter((id) => hiddenIds.has(id)).length;
+  const [refused, setRefused] = useState(false);
   const collapseGroups = useCollapseByDefault();
   const collapseBox = useRef<HTMLInputElement>(null);
   const hiddenList = useRef<HTMLUListElement>(null);
@@ -165,12 +174,25 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
     focusAfterShow.current = null;
     const buttons = hiddenList.current?.querySelectorAll<HTMLButtonElement>("button") ?? [];
     (buttons[Math.min(at, buttons.length - 1)] ?? collapseBox.current)?.focus();
-  }, [hidden.list]);
+  }, [hidden.list, others]);
 
   const show = (key: string) => {
     focusAfterShow.current = hidden.list.indexOf(key);
     // An unchanged list never runs the effect, which would leave the target armed.
     if (!hidden.remove(key)) focusAfterShow.current = null;
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a changed row ends the refusal
+  useEffect(() => setRefused(false), [hidden.list, others]);
+  const showOthers = () => {
+    const at = hidden.list.length;
+    import("./otherFolders").then(
+      ({ showOtherFolders }) => {
+        const ok = showOtherFolders();
+        setRefused(!ok);
+        if (ok) focusAfterShow.current = at;
+      },
+      () => setRefused(true),
+    );
   };
   return (
     <div className="settings">
@@ -269,7 +291,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
           />
           Collapse repository groups by default
         </label>
-        {hidden.list.length === 0 ? (
+        {hidden.list.length === 0 && others === 0 ? (
           <p className="settings-hint">
             To hide a repository, open the options menu on its group in the sidebar.
           </p>
@@ -294,7 +316,19 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
                   </button>
                 </li>
               ))}
+              {others ? (
+                <li className="settings-row">
+                  <span>{OTHER_FOLDERS}</span>
+                  <span>
+                    {others} hidden {others === 1 ? "session" : "sessions"}
+                  </span>
+                  <button type="button" aria-label={`Show ${OTHER_FOLDERS}`} onClick={showOthers}>
+                    Show
+                  </button>
+                </li>
+              ) : null}
             </ul>
+            {refused ? <p role="alert">Peroun could not save this change.</p> : null}
           </div>
         )}
       </section>
