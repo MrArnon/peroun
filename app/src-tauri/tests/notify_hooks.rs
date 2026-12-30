@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use config_common::*;
 use peroun_config::Level;
 use peroun_lib::config::notify_hooks::{
-    HooksState, notify_hooks_preview_with, notify_hooks_state_with,
+    HooksState, notify_hooks_preview_with, notify_hooks_state_with, runs_helper,
 };
 use peroun_lib::config::rulings::record;
 use peroun_lib::config::types::TEXT_OTHER_CONFIG_DIR;
@@ -385,5 +385,30 @@ fn the_state_reports_both_switches() {
         for others in [false, true] {
             assert_eq!(state(&w, &helper, others), (on, others), "{settings}");
         }
+    }
+}
+
+#[test]
+fn only_the_helper_with_one_state_word_is_peroun_s() {
+    let helper = PathBuf::from("/fake/apps").join(file_name());
+    let quoted = |rest: &str| format!("\"/elsewhere/{}\"{rest}", file_name());
+    for (command, ours) in [
+        (format!("{} waiting", file_name()), true),
+        (format!("  /moved/{}   finished  ", file_name()), true),
+        (quoted(" waiting"), true),
+        (quoted(" finished now"), false),
+        (quoted("waiting"), false),
+        (format!("\"/elsewhere/{} waiting", file_name()), false),
+        (format!("{} started", file_name()), false),
+        (file_name(), false),
+        ("fake-other-notify waiting".to_string(), false),
+    ] {
+        assert_eq!(runs_helper(&command, &helper), ours, "{command}");
+    }
+    assert!(!runs_helper("peroun-notify waiting", Path::new("/")));
+    let upper = format!("{} waiting", file_name().to_uppercase());
+    assert_eq!(runs_helper(&upper, &helper), cfg!(windows), "{upper}");
+    if cfg!(windows) {
+        assert!(runs_helper("peroun-notify waiting", &helper));
     }
 }

@@ -1076,6 +1076,57 @@ fn status_is_not_asked_for_undescribed_agents() {
     lab.host.shutdown();
 }
 
+#[test]
+fn methods_with_bad_names_or_too_much_are_refused() {
+    const BAD_NAME: &str = "This sign-in method sets a variable with an invalid name";
+    const TOO_MANY: &str = "This sign-in method has too many or too long arguments or variables";
+    const WINDOWS_UNSAFE: &str =
+        "This agent's command cannot be run safely on Windows; choose its .exe instead";
+    let launch = login_launch();
+    let refused = |method: &AuthMethodRecord| terminal_command(&launch, method, host_os());
+
+    for name in ["", "FAKE=NAME"] {
+        let method = record_with(&[], &[(name, "fake value")]);
+        assert_eq!(refused(&method), Err(BAD_NAME.to_string()), "{name:?}");
+    }
+    let many: Vec<String> = (0..33).map(|i| format!("--fake-{i}")).collect();
+    let words: Vec<&str> = many.iter().map(String::as_str).collect();
+    let long = "x".repeat(4_097);
+    let names: Vec<String> = (0..65).map(|i| format!("FAKE_VAR_{i}")).collect();
+    let vars: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "v")).collect();
+    for method in [
+        record_with(&words, &[]),
+        record_with(&[long.as_str()], &[]),
+        record_with(&[], &[("FAKE_LONG", long.as_str())]),
+        record_with(&[], &vars),
+    ] {
+        assert_eq!(refused(&method), Err(TOO_MANY.to_string()));
+    }
+
+    let method = record_with(&["--fake-login"], &[]);
+    let on_windows = |program: &str| {
+        let launch = Launch {
+            program: PathBuf::from(program),
+            ..launch.clone()
+        };
+        terminal_command(&launch, &method, Os::Windows).map(|parts| parts.program)
+    };
+    for program in [
+        r"\\fake-server\share\fake-agent.exe",
+        "//fake-server/share/fake-agent.exe",
+        r"C:\fake\bin\fake-agent.ps1",
+        r"C:\fake\bin\fake-agent",
+    ] {
+        assert_eq!(
+            on_windows(program),
+            Err(WINDOWS_UNSAFE.to_string()),
+            "{program}"
+        );
+    }
+    let exe = r"C:\fake\bin\FAKE-AGENT.EXE";
+    assert_eq!(on_windows(exe), Ok(PathBuf::from(exe)));
+}
+
 #[cfg(windows)]
 #[test]
 fn cmd_shims_follow_the_character_rule() {
