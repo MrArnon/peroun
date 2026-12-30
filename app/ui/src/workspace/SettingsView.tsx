@@ -31,13 +31,15 @@ import {
   setNotificationsEnabled,
   setNotifyInFront,
 } from "./attention";
-import { HIDDEN_OTHER_FOLDERS_KEY, showOtherFolders } from "./otherFolders";
 import { initGit, LIVE_REMOVAL_CHOICES, liveRemoval, setInitGit, setLiveRemoval } from "./store";
 
 // In the attention listener's chunk, which loads after the first paint anyway.
 const TerminalNotifySettings = lazy(() =>
   import("./terminalNotify").then((m) => ({ default: m.TerminalNotifySettings })),
 );
+
+// otherFolders' key, spelled here so the first chunk keeps no preload entry for it.
+const HIDDEN_OTHER_FOLDERS_KEY = "peroun.hiddenOtherFolders";
 
 const ALLOW = "allow notifications for Peroun in your system's notification settings";
 
@@ -179,10 +181,18 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
     // An unchanged list never runs the effect, which would leave the target armed.
     if (!hidden.remove(key)) focusAfterShow.current = null;
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a changed row ends the refusal
+  useEffect(() => setRefused(false), [hidden.list, others]);
   const showOthers = () => {
-    const ok = showOtherFolders();
-    setRefused(!ok);
-    if (ok) focusAfterShow.current = hidden.list.length;
+    const at = hidden.list.length;
+    import("./otherFolders").then(
+      ({ showOtherFolders }) => {
+        const ok = showOtherFolders();
+        setRefused(!ok);
+        if (ok) focusAfterShow.current = at;
+      },
+      () => setRefused(true),
+    );
   };
   return (
     <div className="settings">
