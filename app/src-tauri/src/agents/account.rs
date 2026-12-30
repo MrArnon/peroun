@@ -16,6 +16,8 @@ use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::signin::{SignedOut, TerminalOpened};
+use crate::config::confirm::{confirm_fits, shown};
+use crate::config::consent::ask;
 use crate::editor::consent::{EditConsent, NativeConsent};
 use crate::profiles::{CREDENTIAL_ENV, ENDPOINT_ENV, INHERIT_ID, PROVIDER_SWITCHES, ProfileKind};
 use crate::{AppState, ProfileStore, PtySpec, Runs};
@@ -78,6 +80,12 @@ const TEXT_NOT_STARTED: &str = "The agent program could not be started";
 const TEXT_NOT_ACCOUNT: &str = "Not an account connection";
 const TEXT_SIGN_OUT: &str = "Its sessions stop working until you sign in again.";
 const TEXT_NO_PROGRAM: &str = "The agent program was not found";
+const TEXT_NO_FOLDER: &str = "This connection's folder cannot be used";
+const WHY_NO_PROGRAM: &str = "the agent program was not found";
+const WHY_NO_FOLDER: &str = "its folder cannot be used";
+const TEXT_ANYWAY: &str = "If it is still signed in, sign it out in a terminal first. Delete the \
+                           connection and move its folder to the Trash anyway?";
+const DELETE_ANYWAY: &str = "Delete anyway";
 const TEXT_STARTING: &str = "Peroun is still starting";
 const TEXT_ENDED: &str = "This sign-in has ended";
 const TEXT_NO_BROWSER: &str = "The browser could not be opened";
@@ -421,8 +429,17 @@ fn login_args(choice: Option<&str>) -> Option<Vec<&'static str>> {
     Some(args)
 }
 
+/// Runs the program's logout; what went wrong, or `None` once it answered 0.
+fn logout_failure(deps: &AccountDeps<'_>) -> Option<String> {
+    match run_quiet(deps, &LOGOUT_ARGS, LOGOUT_MS) {
+        Some((0, _)) => None,
+        Some((code, _)) => Some(format!("the sign-out ended with code {code}")),
+        None => Some("the agent program did not answer".to_string()),
+    }
+}
+
 fn logout(deps: &AccountDeps<'_>) -> bool {
-    run_quiet(deps, &LOGOUT_ARGS, LOGOUT_MS).is_some_and(|(code, _)| code == 0)
+    logout_failure(deps).is_none()
 }
 
 /// Asks, then runs the program's own logout.
@@ -498,7 +515,7 @@ pub fn run_env_with(
     }
     let dir = store
         .config_dir_for(connection)
-        .ok_or_else(|| "This connection's folder cannot be used".to_string())?;
+        .ok_or_else(|| TEXT_NO_FOLDER.to_string())?;
     env.retain(|(k, _)| !account_removed().any(|r| same_name(k, r)));
     env.push((
         "CLAUDE_CONFIG_DIR".to_string(),
@@ -508,33 +525,79 @@ pub fn run_env_with(
 }
 
 /// Deletes an account connection: asks, signs it out, then moves its folder to the Trash.
-/// `Ok(false)` when the owner cancels; a failed sign-out keeps the folder and the connection.
+/// `Ok(false)` when the owner cancels. For a ruled version a failed sign-out keeps the folder and
+/// the connection; for another version the stable logout runs, and when it fails the owner is
+/// asked again before the folder goes.
 pub fn delete_with(
     store: &ProfileStore,
     id: &str,
     deps: &AccountDeps<'_>,
     trash: &dyn Trash,
 ) -> Result<bool, String> {
+    let name = account_name(store, id)?;
+    if !deps.consent.confirm_delete(&name, None) {
+        return Ok(false);
+    }
+    if let Some(what) = logout_failure(deps) {
+        if deps.ruled() {
+            return Err(format!(
+                "Could not sign out of {name}: {what}; its folder is kept"
+            ));
+        }
+        let why = format!("Peroun does not know this version's sign-out, and {what}");
+        if !confirm_anyway(deps.consent, &name, &why) {
+            return Ok(false);
+        }
+    }
+    forget(store, id, &name, trash)
+}
+
+/// Deletes an account connection no sign-out can run for (`why`), after a second question.
+pub fn delete_unsigned_with(
+    store: &ProfileStore,
+    id: &str,
+    why: &str,
+    consent: &dyn EditConsent,
+    trash: &dyn Trash,
+) -> Result<bool, String> {
+    let name = account_name(store, id)?;
+    if !consent.confirm_delete(&name, None) || !confirm_anyway(consent, &name, why) {
+        return Ok(false);
+    }
+    forget(store, id, &name, trash)
+}
+
+fn account_name(store: &ProfileStore, id: &str) -> Result<String, String> {
     let profile = store.profile(id)?;
     if !matches!(profile.kind, ProfileKind::Account { .. }) {
         return Err(TEXT_NOT_ACCOUNT.to_string());
     }
-    if !deps.consent.confirm_delete(&profile.name, None) {
-        return Ok(false);
-    }
-    if !deps.ruled() || !logout(deps) {
-        return Err(format!(
-            "Could not sign out of {}; its folder is kept",
-            profile.name
-        ));
-    }
-    if let Some(dir) = store.account_dir(id).filter(|d| d.exists()) {
+    Ok(profile.name)
+}
+
+fn confirm_anyway(consent: &dyn EditConsent, name: &str, why: &str) -> bool {
+    let name = shown(name, true);
+    let title = format!("Delete {name} without signing out?");
+    let text = format!("Peroun could not sign {name} out: {why}. {TEXT_ANYWAY}");
+    consent.confirm_run(&title, &text)
+}
+
+fn forget(store: &ProfileStore, id: &str, name: &str, trash: &dyn Trash) -> Result<bool, String> {
+    if let Some(dir) = store.account_dir(id).filter(|d| own_entry(d)) {
         trash
             .delete(&dir)
-            .map_err(|_| format!("Could not move the folder of {} to the Trash", profile.name))?;
+            .map_err(|_| format!("Could not move the folder of {name} to the Trash"))?;
     }
     store.delete(id)?;
     Ok(true)
+}
+
+// The folder's own entry, a link moved as the link, and only under a plain accounts folder.
+fn own_entry(dir: &Path) -> bool {
+    let plain = |p: &Path| {
+        std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && !crate::profiles::is_link(&m))
+    };
+    dir.parent().is_some_and(plain) && std::fs::symlink_metadata(dir).is_ok()
 }
 
 /// Whether `id` names an account connection, whose delete signs out and trashes its folder.
@@ -544,13 +607,53 @@ pub fn is_account(store: &ProfileStore, id: &str) -> bool {
         .is_ok_and(|p| matches!(p.kind, ProfileKind::Account { .. }))
 }
 
-/// `delete_with` with the native question and the system's Trash.
+/// `delete_with` with the native questions and the system's Trash; without the program or a
+/// usable folder, `delete_unsigned_with`.
 pub async fn delete_account(app: AppHandle, id: String) -> Result<bool, String> {
-    let shown = id.clone();
-    with_deps(app, id, move |deps, store| {
-        delete_with(store, &shown, deps, &SystemTrash)
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = app
+            .try_state::<ProfileStore>()
+            .ok_or_else(|| TEXT_STARTING.to_string())?;
+        let consent = DeleteConsent(NativeConsent(app.clone()));
+        let unsigned = |why: &str| delete_unsigned_with(&store, &id, why, &consent, &SystemTrash);
+        let owner = owner();
+        let Some(program) = owner.program.as_deref() else {
+            return unsigned(WHY_NO_PROGRAM);
+        };
+        let env = match run_env_with(&store, &id, &owner.env) {
+            Err(e) if e == TEXT_NO_FOLDER => return unsigned(WHY_NO_FOLDER),
+            env => env?,
+        };
+        let version = program_version(program, &env);
+        let no_tab = |_: Option<&str>| Err(String::new());
+        let deps = AccountDeps {
+            program,
+            env: &env,
+            open_url: &|_| {},
+            consent: &consent,
+            version: &version,
+            now: &Instant::now,
+            open_tab: &no_tab,
+        };
+        delete_with(&store, &id, &deps, &SystemTrash)
     })
-    .await?
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// The delete-anyway question names its own button.
+struct DeleteConsent(NativeConsent);
+
+impl EditConsent for DeleteConsent {
+    fn confirm_delete(&self, name: &str, folder_items: Option<(u32, bool)>) -> bool {
+        self.0.confirm_delete(name, folder_items)
+    }
+    fn confirm_discard(&self, names: &[String], kept: &[String], hunk: bool) -> bool {
+        self.0.confirm_discard(names, kept, hunk)
+    }
+    fn confirm_run(&self, title: &str, text: &str) -> bool {
+        confirm_fits(text) && ask(&self.0.0, title, text.to_string(), DELETE_ANYWAY)
+    }
 }
 
 struct Active {

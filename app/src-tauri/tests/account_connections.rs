@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use harness::*;
 use peroun_edit::files::{FileError, Trash};
-use peroun_lib::agents::account::{delete_with, run_env_with, status_with};
+use peroun_lib::agents::account::{delete_unsigned_with, delete_with, run_env_with, status_with};
 use peroun_lib::{
     AccountSignIn, AppState, ListQuery, Profile, ProfileKind, ProfileStore, list_sessions,
 };
@@ -404,6 +404,154 @@ fn deleting_signs_out_then_trashes() {
     assert!(!folder.exists());
     assert!(!listed(&store), "the connection is gone");
     assert_eq!(store.config_dir_for("acct-fake-1"), None);
+}
+
+const UNRULED: &str = "9.9.9 (fake unruled build)";
+
+fn listed(store: &ProfileStore, id: &str) -> bool {
+    store.list().unwrap().iter().any(|p| p.id == id)
+}
+
+#[test]
+fn an_unruled_version_signs_out_then_deletes() {
+    let lab = Lab::new();
+    let (store, folder) = saved_account(&lab, "acct-fake-1");
+    lab.sign_in(&folder);
+    let env = run_env_with(&store, "acct-fake-1", &lab.owner_env()).unwrap();
+    let parts = lab.parts(env, UNRULED, Clock::real());
+    let deps = parts.deps();
+    let trash = FakeTrash::new(&lab);
+
+    lab.logout_exit(0);
+    assert_eq!(delete_with(&store, "acct-fake-1", &deps, &trash), Ok(true));
+    let logouts = lab.runs_of(&["auth", "logout"]);
+    assert_eq!(logouts.len(), 1);
+    let seen = logouts[0].env.get("CLAUDE_CONFIG_DIR").unwrap();
+    assert!(
+        same(Path::new(seen), &folder) || seen.ends_with("acct-fake-1"),
+        "{seen}"
+    );
+    assert_eq!(
+        parts.consent.asked().len(),
+        1,
+        "a sign-out that worked asks once"
+    );
+    let calls = trash.calls();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls[0].1, 1, "the sign-out ran before the Trash");
+    assert!(!folder.exists());
+    assert!(!listed(&store, "acct-fake-1"));
+}
+
+#[test]
+fn an_unruled_sign_out_that_fails_asks_before_the_folder_goes() {
+    let lab = Lab::new();
+    let (store, folder) = saved_account(&lab, "acct-fake-1");
+    lab.sign_in(&folder);
+    let env = run_env_with(&store, "acct-fake-1", &lab.owner_env()).unwrap();
+    let parts = lab.parts(env, UNRULED, Clock::real());
+    let deps = parts.deps();
+    let trash = FakeTrash::new(&lab);
+
+    lab.logout_exit(1);
+    assert_eq!(delete_with(&store, "acct-fake-1", &deps, &trash), Ok(true));
+    assert_eq!(lab.runs_of(&["auth", "logout"]).len(), 1);
+    let asked = parts.consent.asked();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    let (title, text) = &asked[1];
+    assert!(title.contains("without signing out"), "{title}");
+    assert!(
+        text.contains("code 1"),
+        "the question names what happened: {text}"
+    );
+    assert_eq!(trash.calls().len(), 1);
+    assert!(!folder.exists());
+    assert!(!listed(&store, "acct-fake-1"));
+}
+
+#[test]
+fn a_ruled_sign_out_that_fails_names_what_happened() {
+    let lab = Lab::new();
+    let (store, folder) = saved_account(&lab, "acct-fake-1");
+    lab.sign_in(&folder);
+    let env = run_env_with(&store, "acct-fake-1", &lab.owner_env()).unwrap();
+    let parts = lab.parts(env, ruled_version(), Clock::real());
+    let trash = FakeTrash::new(&lab);
+
+    lab.logout_exit(3);
+    let failed = delete_with(&store, "acct-fake-1", &parts.deps(), &trash).unwrap_err();
+    assert!(
+        failed.contains("code 3") && failed.contains("kept"),
+        "{failed}"
+    );
+    assert!(trash.calls().is_empty());
+    assert!(folder.join(".credentials.json").is_file());
+    assert!(listed(&store, "acct-fake-1"));
+}
+
+#[test]
+fn a_connection_no_sign_out_can_run_for_is_deleted_after_two_questions() {
+    let lab = Lab::new();
+    let (store, folder) = saved_account(&lab, "acct-fake-1");
+    lab.sign_in(&folder);
+    let trash = FakeTrash::new(&lab);
+    let why = "the agent program was not found";
+
+    let cancel = RecordingConsent::answering(false);
+    let kept = delete_unsigned_with(&store, "acct-fake-1", why, &cancel, &trash);
+    assert_eq!(kept, Ok(false));
+    assert!(trash.calls().is_empty());
+    assert!(folder.join(".credentials.json").is_file());
+    assert!(listed(&store, "acct-fake-1"));
+
+    let yes = RecordingConsent::answering(true);
+    let done = delete_unsigned_with(&store, "acct-fake-1", why, &yes, &trash);
+    assert_eq!(done, Ok(true));
+    let asked = yes.asked();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[1].1.contains(why), "{asked:?}");
+    assert!(lab.runs().is_empty(), "no program runs");
+    assert_eq!(trash.calls().len(), 1);
+    assert!(!folder.exists());
+    assert!(!listed(&store, "acct-fake-1"));
+    assert_eq!(
+        delete_unsigned_with(&store, "acct-fake-1", why, &yes, &trash),
+        Err("Unknown profile".to_string())
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_refused_folder_link_goes_to_the_trash_as_the_link() {
+    let lab = Lab::new();
+    let app = app_dir(&lab);
+    let store = store_in(&app);
+    let elsewhere = lab.root.path().join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    fs::write(elsewhere.join("kept.txt"), "fake").unwrap();
+    store
+        .save(account("acct-fake-1", AccountSignIn::Subscription), None)
+        .unwrap();
+    let link = app.join("accounts").join("acct-fake-1");
+    if link.exists() {
+        fs::remove_dir(&link).unwrap();
+    }
+    std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+    assert_eq!(store.config_dir_for("acct-fake-1"), None);
+    let trash = FakeTrash::new(&lab);
+    let yes = RecordingConsent::answering(true);
+    let why = "its folder cannot be used";
+    assert_eq!(
+        delete_unsigned_with(&store, "acct-fake-1", why, &yes, &trash),
+        Ok(true)
+    );
+    assert_eq!(trash.calls().len(), 1);
+    assert!(fs::symlink_metadata(&link).is_err(), "the link went");
+    assert!(
+        elsewhere.join("kept.txt").is_file(),
+        "its target is left alone"
+    );
+    assert!(!listed(&store, "acct-fake-1"));
 }
 
 fn write_session(projects: &Path, id: &str) {
