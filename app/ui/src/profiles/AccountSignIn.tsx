@@ -175,7 +175,12 @@ function Flow({
     release();
     if (e.phase === "done") end.current("done");
     else if (e.phase === "failed")
-      setPhase({ at: "failed", message: e.message ?? "The sign-in did not finish." });
+      // A refused code's run ends failed next; its "Start again" stays.
+      setPhase((p) =>
+        p.at === "refused" && p.id === e.loginId
+          ? p
+          : { at: "failed", message: e.message ?? "The sign-in did not finish." },
+      );
     else
       end.current(
         "closed",
@@ -239,7 +244,7 @@ function Flow({
   // A new run with the same choice; the old one's events are no longer followed.
   const openAgain = () => {
     const running = login.current;
-    if (!running) return;
+    if (!running) return phase.at === "refused" && choose(chosen.current, true);
     release();
     void Promise.resolve()
       .then(() => accountSignInCancel(running))
