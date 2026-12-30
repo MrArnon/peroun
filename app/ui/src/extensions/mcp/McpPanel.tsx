@@ -1,5 +1,7 @@
 import "./mcp.css";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { onPtyExit, ptyList } from "../../api";
+import { recheckAll, reconnectEverywhere } from "../../workspace/mcpRecheck";
 import {
   extHealthRemove,
   extHealthRun,
@@ -34,6 +36,28 @@ type Props = PanelProps & { onLiveStatus: ExtensionsViewProps["onLiveStatus"] };
 // Literal sizes: terminals resize when they attach.
 const COLS = 100;
 const ROWS = 30;
+
+// Calls `cb` once with the tab's exit code, also when it ended before the listener was in place.
+const onTabEnd = (id: string, cb: (code: number | null) => void) => {
+  let done = false;
+  const end = (code: number | null) => {
+    if (done) return;
+    done = true;
+    off.then(
+      (stop) => stop(),
+      () => {},
+    );
+    cb(code);
+  };
+  const off = onPtyExit((e) => e.id === id && end(e.code));
+  off
+    .then(ptyList)
+    .then((tabs) => {
+      const code = tabs.find((t) => t.id === id)?.exited;
+      if (code !== undefined && code !== null) end(code);
+    })
+    .catch(() => {});
+};
 
 const messageOf = (e: unknown) => {
   const m = (e as { message?: unknown } | null)?.message;
@@ -177,6 +201,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
     const f = folder;
     const at = folderKey(f);
     setChecking(at);
+    recheckAll();
     void refresh();
     const list = await jobs.run<McpListResult>(() => track(extMcpList(f)));
     if (list.ok) store(at, { servers: list.result.servers, checkedAtMs: list.result.checkedAtMs });
@@ -209,11 +234,24 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
       return { ...s, commands };
     });
 
-  const signIn = async (name: string) => {
+  // The agent's route ends signed in or not, so its end and a login's clean end reconnect.
+  const signIn = async (
+    name: string,
+    at: string | null = folder,
+    agent = false,
+    onEnd?: (ok: boolean) => void,
+  ) => {
     try {
-      const opened = await extMcpLogin(name, folder, COLS, ROWS);
+      const opened = await (agent
+        ? extMcpLogin(name, at, COLS, ROWS, true)
+        : extMcpLogin(name, at, COLS, ROWS));
       onOpenTerminal(opened.ptyId, `Sign in: ${name}`);
       if (opened.hint) jobs.toast(opened.hint);
+      onTabEnd(opened.ptyId, (code) => {
+        const ok = opened.via === "agent" || code === 0;
+        if (ok) void reconnectEverywhere(name);
+        onEnd?.(ok);
+      });
     } catch (e) {
       jobs.toast(messageOf(e) ?? `Could not open a sign-in terminal for ${name}.`, "error");
     }
@@ -293,7 +331,7 @@ export function McpPanel({ folder, jobs, visible, onOpenTerminal, onLiveStatus }
 
   return (
     <>
-      <ProblemRows servers={check?.servers ?? null} jobs={jobs} />
+      <ProblemRows servers={check?.servers ?? null} jobs={jobs} onSignIn={signIn} />
       <McpList
         folderKey={key}
         check={check}
