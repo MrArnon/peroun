@@ -9,7 +9,7 @@ publish.workspace = true
 [target.'cfg(windows)'.dependencies]
 png = "0.18"
 serde = { version = "1", features = ["derive"] }
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Storage_FileSystem",
@@ -17,7 +17,7 @@ windows = { version = "0.62", features = [
   "Win32_System_SystemServices",
   "Win32_UI_Shell",
 ] }
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Security",
   "Win32_Security_Authorization",
