@@ -988,7 +988,8 @@ fn args_and_env_never_reach_the_page() {
             .with_env(agent_env(&home));
         (host, None)
     }));
-    let answer = block_on(acp::agents_describe(app.handle().clone(), id)).unwrap();
+    let answer = block_on(acp::agents_describe(app.handle().clone(), id))
+        .unwrap_or_else(|e| panic!("Error: describe {e}"));
     let answer = serde_json::to_value(answer).unwrap();
     without_args_and_env(&answer["authMethods"]);
     assert!(!answer.to_string().contains("--fake-login"), "{answer}");
