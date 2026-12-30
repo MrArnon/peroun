@@ -18,6 +18,12 @@ import {
   releaseScene,
   withChatTasks,
 } from "./release";
+import {
+  RELEASE11_STATES,
+  RELEASE11_TITLES,
+  type Release11State,
+  release11Scene,
+} from "./release11";
 import { VIEWER_STATES, VIEWER_TITLES, type ViewerState, viewerScene } from "./viewers";
 
 export type DemoState =
@@ -42,7 +48,8 @@ export type DemoState =
   | EditorState
   | AgentScene
   | ConfigState
-  | ReleaseState;
+  | ReleaseState
+  | Release11State;
 
 /** Scenes of the Plugins and MCP manager. */
 export const MANAGER_STATES = [
@@ -75,6 +82,7 @@ export { CONFIG_STATES, type ConfigState } from "./configs";
 export { EDITOR_STATES, type EditorState } from "./editors";
 export { FOLLOW_UP_STATES, type FollowUpState } from "./followUp";
 export { RELEASE_STATES, type ReleaseState } from "./release";
+export { RELEASE11_STATES, type Release11State } from "./release11";
 export { VIEWER_STATES, type ViewerState } from "./viewers";
 
 export const DEMO_STATES: { id: DemoState; title: string }[] = [
@@ -120,6 +128,7 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   ...AGENT_STATES.map((id) => ({ id, title: AGENT_TITLES[id] })),
   ...CONFIG_STATES.map((id) => ({ id, title: CONFIG_TITLES[id] })),
   ...RELEASE_STATES.map((id) => ({ id, title: RELEASE_TITLES[id] })),
+  ...RELEASE11_STATES.map((id) => ({ id, title: RELEASE11_TITLES[id] })),
 ];
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -458,6 +467,9 @@ const isConfigState = (s: DemoState): s is ConfigState =>
 const isReleaseState = (s: DemoState): s is ReleaseState =>
   (RELEASE_STATES as readonly string[]).includes(s);
 
+const isRelease11State = (s: DemoState): s is Release11State =>
+  (RELEASE11_STATES as readonly string[]).includes(s);
+
 const twoPanes: Layout = {
   panes: [
     { tabs: [chatTab("alpha")], active: chatTab("alpha") },
@@ -487,6 +499,7 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
   if (isAgentScene(state)) return agentScene(state, base, now);
   if (isConfigState(state)) return configScene(state, base);
   if (isReleaseState(state)) return releaseScene(state, base, chat);
+  if (isRelease11State(state)) return release11Scene(state, base, now);
   switch (state) {
     case "empty":
     case "new-session":

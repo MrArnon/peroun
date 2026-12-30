@@ -15,6 +15,7 @@ import { type ConfigFake, isConfigCommand } from "./fakeConfig";
 import { makeConfigCommand } from "./fakeConfigCore";
 import { type EditorFake, isEditorCommand, makeEditorCommand } from "./fakeEditor";
 import { extCommand } from "./fakeExt";
+import { makeRelease11Command, type Release11Fake, release11NotHandled } from "./fakeRelease11";
 import { isViewerCommand, makeViewerCommand, type ViewerFake } from "./fakeViewer";
 import { EMPTY_EXT, type ExtScene } from "./manager";
 
@@ -45,6 +46,8 @@ export type Scene = {
   platform?: string;
   /** Past sessions' transcripts, by session id. */
   transcripts?: Record<string, TranscriptItem[]>;
+  /** The 1.1 release's commands: source control, file actions, terminals, folder states. */
+  release11?: Release11Fake;
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -57,6 +60,7 @@ export function installFake(scene: Scene): void {
   const viewer = scene.viewer && makeViewerCommand(scene.viewer);
   const editor = scene.editor && makeEditorCommand(scene.editor);
   const config = scene.config && makeConfigCommand(scene.config, () => scene.live);
+  const release11 = scene.release11 && makeRelease11Command(scene.release11, scene.editor);
   // The host answers a command before the agent's events about it arrive.
   const later = (key: string, event: AgentEvent) => {
     const n = ++seq;
@@ -71,6 +75,8 @@ export function installFake(scene: Scene): void {
   mockIPC(
     (cmd, payload) => {
       const args = payload as Args;
+      const own = release11?.(cmd, args);
+      if (release11 && !release11NotHandled(own)) return own;
       switch (cmd) {
         case "agent_list":
           return scene.live;
