@@ -441,8 +441,13 @@ export function createClaudeBackend(
         const due = flight();
         const shown = due.model !== undefined ? currentModel(due.model, rows, current) : current;
         const row = rows.find((r) => r.value === shown);
+        // A pending model shows the level it would run, as the list does once it applies.
         const level =
-          due.effort !== undefined ? clampEffort(due.effort, row?.effortLevels ?? []) : effort;
+          due.effort !== undefined
+            ? clampEffort(due.effort, row?.effortLevels ?? [])
+            : due.model !== undefined
+              ? resolveEffort(rows, shown)
+              : effort;
         emit({ kind: "models", models, current: shown, effort: level });
         if (due.model !== undefined || due.effort !== undefined) {
           emit({ kind: "optionsQueued", ...due });
