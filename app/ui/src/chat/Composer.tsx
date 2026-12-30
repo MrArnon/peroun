@@ -375,13 +375,13 @@ export function Composer({
     const el = box.current;
     const view = el?.closest(".chat-view");
     if (!el || typeof ResizeObserver === "undefined") return;
-    // Measuring again after its own height change gives the same height, so this settles.
+    // The box's width follows the view's below the composer's maximum width. Measuring again
+    // after its own height change gives the same height, so this settles.
     const watch = new ResizeObserver(() => {
       measure();
       if (view) setTight(view.clientWidth < COMPOSER_TIGHT_PX);
     });
     watch.observe(el);
-    if (view) watch.observe(view);
     return () => watch.disconnect();
   }, []);
 
@@ -495,8 +495,8 @@ export function Composer({
             e.preventDefault();
             const text = e.clipboardData.getData("text/plain");
             // Some systems put the files' own names in the text as well.
-            const names = text.trim().split(/\r?\n/);
-            if (text && names.join() !== files.map((f) => f.name).join()) {
+            const lines = text.trim().replace(/\s*[\r\n]\s*/g, "\n");
+            if (text && lines !== files.map((f) => f.name).join("\n")) {
               document.execCommand?.("insertText", false, text);
             }
             if (!takes("images")) return setStatus(NO_IMAGES);
@@ -771,15 +771,7 @@ function ModeMenu({
         className="mode-pill permission-pill"
         aria-label={label}
         aria-describedby={note ? noteId : fromSettings ? sourceId : undefined}
-        title={`Permission mode: ${name}${
-          pending
-            ? `. ${WAITS}`
-            : note
-              ? `. ${note}`
-              : fromSettings
-                ? ", from your agent settings"
-                : ""
-        }`}
+        title={label + (pending ? `. ${WAITS}` : note ? `. ${note}` : "")}
       >
         {note && <Icon name="info" />}
         {icon && (
@@ -860,34 +852,6 @@ function ChoiceMenu({
   group,
 }: ChoiceMenuProps) {
   const { root, shown, close, pillProps, listProps } = useMenu(disabled);
-  const item = (
-    c: Choice,
-    n: number | string,
-    current: string | null,
-    pick: (value: string) => void,
-    more?: object,
-  ) =>
-    radioItem(
-      c.value,
-      current,
-      close,
-      pick,
-      <span className="choice-text">
-        <span>{visibleText(c.label)}</span>
-        {c.detail && (
-          <span id={`${listProps.id}-${n}`} className="choice-detail">
-            {visibleText(c.detail)}
-          </span>
-        )}
-      </span>,
-      {
-        "aria-label": withMarks(c.label),
-        "aria-describedby": c.detail ? `${listProps.id}-${n}` : undefined,
-        title: c.tip ? withMarks(c.tip) : undefined,
-        ...more,
-      },
-    );
-
   return (
     <div className="mode-menu" ref={root}>
       <button
@@ -910,12 +874,34 @@ function ChoiceMenu({
               {empty}
             </button>
           )}
-          {choices.map((c, n) => item(c, n, value, onSelect))}
+          {choices.map((c, n) =>
+            radioItem(
+              c.value,
+              value,
+              close,
+              onSelect,
+              <span className="choice-text">
+                <span>{visibleText(c.label)}</span>
+                {c.detail && (
+                  <span id={`${listProps.id}-${n}`} className="choice-detail">
+                    {visibleText(c.detail)}
+                  </span>
+                )}
+              </span>,
+              {
+                "aria-label": withMarks(c.label),
+                "aria-describedby": c.detail ? `${listProps.id}-${n}` : undefined,
+                title: c.tip ? withMarks(c.tip) : undefined,
+              },
+            ),
+          )}
           {group && (
             <fieldset aria-label={group.label}>
-              {group.choices.map((c, n) =>
+              {group.choices.map((c) =>
                 // Picked again even when checked, since the agent may not have applied it yet.
-                item(c, `g${n}`, null, group.onSelect, { "aria-checked": c.value === group.value }),
+                radioItem(c.value, null, close, group.onSelect, c.label, {
+                  "aria-checked": c.value === group.value,
+                }),
               )}
             </fieldset>
           )}

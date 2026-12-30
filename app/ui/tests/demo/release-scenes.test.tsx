@@ -55,7 +55,7 @@ const BRAND = /claude|anthropic|openai|codex|gemini|copilot|cursor/i;
 const STATES: Partial<Record<ReleaseState, () => void>> = {
   "p9-new-session": () => {
     expect(screen.getByRole("button", { name: /^Mode: Plan/ }).title).toBe(
-      "Permission mode: Plan. Applies when the agent is ready",
+      "Mode: Plan. Applies when the agent is ready",
     );
     expect(screen.getByRole("button", { name: /^Model/ })).toBeInTheDocument();
   },
