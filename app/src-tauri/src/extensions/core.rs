@@ -632,9 +632,8 @@ impl ExtensionsCore {
             self.ctx.resolve(folder, None).ok(),
         );
         let mut logins = lock(&self.logins);
-        if let Some(opened) = logins.get(&key)
-            && live(&opened.pty_id)
-        {
+        logins.retain(|_, opened| live(&opened.pty_id));
+        if let Some(opened) = logins.get(&key) {
             return Ok(opened.clone());
         }
         let login = self.login_spec(name, folder, cols, rows, agent)?;

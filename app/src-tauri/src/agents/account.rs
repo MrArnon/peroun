@@ -1103,8 +1103,9 @@ pub(crate) fn sign_in_announced(
     }
     wait_ended(&key)?;
     // Checked before a run starts, so the poll's first signed-in answer follows a signed-out one.
+    let signed_in = status_during_with(deps).state == AccountState::SignedIn;
     let answered = (deps.now)();
-    if status_during_with(deps).state == AccountState::SignedIn {
+    if signed_in {
         return Err(TEXT_SIGNED_IN.to_string());
     }
     let (login_id, live) = match register(&key) {
@@ -1163,12 +1164,18 @@ fn sign_in_code_with(login_id: &str, code: &str) -> Result<(), String> {
     line.extend_from_slice(code.as_bytes());
     line.push(b'\n');
     let written = input.write_all(&line).and_then(|()| input.flush());
-    line.fill(0);
+    zero(&mut line);
     written.map_err(|_| TEXT_NOT_WAITING.to_string())?;
     watch.out.wrote_code();
     watch.refused = false;
     watch.coded = true;
     Ok(())
+}
+
+// `black_box` keeps the optimiser from dropping the writes to a buffer freed right after.
+fn zero(bytes: &mut [u8]) {
+    bytes.fill(0);
+    std::hint::black_box(&*bytes);
 }
 
 /// Why "Use my settings" offers no sign-in.
@@ -1961,10 +1968,10 @@ pub fn tab_code_with(
     line.extend_from_slice(code.as_bytes());
     line.push(b'\r');
     let encoded = STANDARD.encode(&line);
-    line.fill(0);
+    zero(&mut line);
     lock(&tab.tapped).drop_line = true;
     let sent = hub.write(pty_id, &encoded);
-    encoded.into_bytes().fill(0);
+    zero(&mut encoded.into_bytes());
     if sent.is_err() {
         lock(&tab.tapped).drop_line = false;
         return Err(refuse());
@@ -2030,10 +2037,11 @@ pub fn tab_state_during_with(
             }
             _ => {
                 read.signed_in_at = None;
+                let seen = read.out.prompts;
                 drop(read);
                 if status_during_with(deps).state == AccountState::SignedIn {
                     let mut read = tab.read();
-                    if waits(&read) {
+                    if waits(&read) && read.out.prompts == seen {
                         read.signed_in_at = Some(((tabs.clock)(), read.out.prompts));
                     }
                 }
@@ -2187,15 +2195,13 @@ async fn with_deps<T: Send + 'static>(
         let folder = tab_folder(&connection, &env);
         let open_tab = |choice: Option<&str>| {
             let state = hub_of(&app)?;
+            let tabs = sign_in_tabs();
+            let _opening = lock(&tabs.opening);
+            if let Some(open) = tabs.live(state.ptys(), &connection_key(&env)) {
+                return Ok(open.pty_id);
+            }
             let deps = tab_deps(program, &env);
-            open_tab_with(
-                &deps,
-                state.ptys(),
-                sign_in_tabs(),
-                folder.as_deref(),
-                choice,
-            )
-            .map(|t| t.pty_id)
+            open_tab_with(&deps, state.ptys(), tabs, folder.as_deref(), choice).map(|t| t.pty_id)
         };
         let deps = AccountDeps {
             program,

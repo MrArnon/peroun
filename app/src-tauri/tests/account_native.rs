@@ -740,7 +740,7 @@ fn poll_at(lab: &Lab, parts: Parts, ms: u64) {
     let before = ended(lab, STATUS);
     parts.clock.set_ms(ms);
     wait_ended(lab, STATUS, before + 1);
-    std::thread::sleep(Duration::from_millis(500));
+    std::thread::sleep(Duration::from_millis(2_000));
 }
 
 fn assert_stopped(lab: &Lab, login: &RunRecord, sleeper: Option<u32>) {
@@ -2153,7 +2153,7 @@ fn a_tab_code_echo_never_reaches_the_buffer() {
 }
 
 #[test]
-fn a_failed_tab_write_keeps_the_next_line() {
+fn an_exited_tab_refuses_the_code_and_keeps_the_next_line() {
     let (rig, tab) = tab_at_prompt(
         &waiting(&["await end", "print FAKE_LATER_LINE_0000", "exit 0"]),
         Clock::real(),
@@ -2442,6 +2442,31 @@ fn the_drain_counts_from_the_answer() {
     assert_eq!(result.as_deref(), Ok(id.as_str()));
     assert_eq!(phases(&events), ["done"], "{events:?}");
     assert_stopped(&lab, &login, sleeper);
+}
+
+#[test]
+fn the_first_poll_comes_after_the_pre_run_answer() {
+    let lab = Lab::new();
+    lab.script(&waiting(&["wait"]));
+    lab.status_sleep(3_000);
+    let parts = owner(&lab, Clock::manual());
+    let run = spawn_sign_in(parts, &choice(parts, LABELS[0]));
+    wait_started(&lab, STATUS, 1);
+    parts.clock.set_ms(2_000);
+    let id = url_id(&run);
+    assert!(lab.wait_mark("prompted", WAIT), "the fake never prompted");
+    let _ = fs::remove_file(lab.ctl.join("status.sleep"));
+    let n = started(&lab, STATUS);
+    parts.clock.set_ms(2_000 + ACCOUNT_STATUS_POLL_MS - 100);
+    assert!(run.nothing_for(Duration::from_millis(1_500)));
+    assert_eq!(
+        started(&lab, STATUS),
+        n,
+        "no poll before {ACCOUNT_STATUS_POLL_MS} ms after the pre-run answer"
+    );
+    parts.clock.set_ms(2_000 + ACCOUNT_STATUS_POLL_MS + 100);
+    wait_started(&lab, STATUS, n + 1);
+    cancel(&run, &id);
 }
 
 #[test]
