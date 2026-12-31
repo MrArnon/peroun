@@ -2,10 +2,10 @@
 id: P12-T02
 title: "The sign-in in the core"
 plan: plan-12-release-1-2-0
-status: todo
+status: done
 depends_on: []
-test_commit: null
-feat_commit: null
+test_commit: da8e3be82df2ed2dfd766ac2f36984bce1319983
+feat_commit: c8d60310483c31410cab3f31caa15b129c147c79
 ---
 
 # P12-T02: The sign-in in the core

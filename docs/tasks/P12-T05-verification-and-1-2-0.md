@@ -2,10 +2,10 @@
 id: P12-T05
 title: "Verification and 1.2.0"
 plan: plan-12-release-1-2-0
-status: todo
+status: done
 depends_on: [P12-T02, P12-T03, P12-T04]
-test_commit: null
-feat_commit: null
+test_commit: 54fa72f3db360dbaa5643cb065b3294a8814d202
+feat_commit: aa0b13976824b49ca490dacbac950f9d54d4dd2f
 ---
 
 # P12-T05: Verification and 1.2.0

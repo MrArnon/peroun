@@ -2,10 +2,10 @@
 id: P12-T03
 title: "The sign-in page"
 plan: plan-12-release-1-2-0
-status: todo
+status: done
 depends_on: []
-test_commit: null
-feat_commit: null
+test_commit: 9420a16f4e415e1920c68b07d1a6fdeb46dd1eda
+feat_commit: 48eb8bbc4cad61d159b85b7fc848783970dff0f1
 ---
 
 # P12-T03: The sign-in page

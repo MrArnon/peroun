@@ -2,10 +2,10 @@
 id: P12-T07
 title: "The login PATH for every program"
 plan: plan-12-release-1-2-0
-status: todo
+status: done
 depends_on: []
-test_commit: null
-feat_commit: null
+test_commit: a25126ed2184e99c1e03449d001402ae7529843f
+feat_commit: 3d1839d5ebc960af691e1e572c04ebead07fcd7c
 ---
 
 # P12-T07: The login PATH for every program

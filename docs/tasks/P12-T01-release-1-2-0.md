@@ -2,10 +2,10 @@
 id: P12-T01
 title: "Release 1.2.0 (Plan 12)"
 plan: plan-12-release-1-2-0
-status: todo
+status: done
 depends_on: [P12-T05]
 test_commit: null
-feat_commit: null
+feat_commit: cf454485f5541cc012bd62a3140e954f106ff6fd
 ---
 
 # P12-T01: Release 1.2.0 (Plan 12)

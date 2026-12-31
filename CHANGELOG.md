@@ -7,6 +7,35 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-31
+
+### Added
+
+- The activity bar's right-click menu shows a tick beside each shown button.
+- Settings are grouped into categories that fold and unfold, with "Fold all"; the folds are
+  remembered.
+
+### Fixed
+
+- Opened from the Dock, Finder or a desktop launcher, Peroun now starts git, its commit hooks and
+  terminal programs with the PATH your login shell sets, so a hook that calls a tool installed
+  outside the system folders no longer fails with "command not found".
+- A sign-in code written into a terminal tab is no longer kept in Peroun's own read of the tab's
+  output.
+- A terminal tab signed in elsewhere is stopped only after its login has had time to finish.
+- Asking twice for the same sign-in opens one terminal tab, for connections and for MCP servers.
+- A hidden sign-in runs one status check at a time and counts its waits from each answer; a
+  login that ends during a check that read signed out is checked once more.
+- The terminal sign-in guide announces when the sign-in in the terminal ends without signing in.
+- A refused "Show all" in the session list no longer shows its alert again after a later hide.
+- After a code that could not be sent, the focus returns to the code field.
+- After you sign in from a terminal tab, Peroun keeps checking the tab for up to a minute, so a
+  late code prompt still ends; "Start again" is disabled from then on.
+- A file link in a tool row now follows the tool's name instead of being drawn over it.
+- A long tool name ends with an ellipsis before the row's status icon, and line counts such as
+  "+182 −3" stay whole.
+- A truncated tool name shows its full name when you point at it.
+
 ## [1.1.1] - 2026-12-30
 
 ### Added

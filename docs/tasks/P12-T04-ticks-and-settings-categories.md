@@ -2,10 +2,10 @@
 id: P12-T04
 title: "Ticks and Settings categories"
 plan: plan-12-release-1-2-0
-status: todo
+status: done
 depends_on: []
-test_commit: null
-feat_commit: null
+test_commit: 96c005f6950de11a92f7d43232b490c7cb9a0149
+feat_commit: b1686968e04230adc6a56f86d91687f482319a56
 ---
 
 # P12-T04: Ticks and Settings categories

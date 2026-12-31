@@ -2,10 +2,10 @@
 id: P12-T06
 title: "File links in the tool rows"
 plan: plan-12-release-1-2-0
-status: todo
+status: done
 depends_on: []
-test_commit: null
-feat_commit: null
+test_commit: 44937adc730823f88c115e1396d7475f0d4762c9
+feat_commit: 1cc55dfc492cbc26d7726f7eab2941ff616018df
 ---
 
 # P12-T06: File links in the tool rows
