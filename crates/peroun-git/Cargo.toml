@@ -9,7 +9,7 @@ publish.workspace = true
 [dependencies]
 peroun-paths = { path = "../peroun-paths" }
 serde = { version = "1", features = ["derive"] }
-sha2 = "0.10"
+sha2 = "0.11"
 
 [target.'cfg(windows)'.dependencies]
 process-wrap = { version = "11.1.0", default-features = false, features = ["std", "job-object"] }

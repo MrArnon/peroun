@@ -8,16 +8,16 @@ publish.workspace = true
 
 [dependencies]
 peroun-git = { path = "../peroun-git" }
-sha2 = "0.10"
+sha2 = "0.11"
 tempfile = "3"
 trash = "5.4.2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-nix = { version = "0.30", default-features = false, features = ["fs"] }
+nix = { version = "0.32", default-features = false, features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 tempfile = "3"
