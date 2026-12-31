@@ -786,3 +786,32 @@ Linux:
 Last, once:
 
 - [ ] About Peroun shows 1.1.1, and the release badge reads 1.1.1 once merged.
+
+Release 1.2.0 (1.2.0): one list for everything since 1.1.1, from the lanes' reports and P12-T05's
+headless checks. In a release build on macOS, Windows and Linux, with the owner's own default
+agent and sign-ins; read-only rows first; every change is undone before the next system, and
+"About Peroun shows 1.2.0" ends the list once.
+
+On every system:
+
+- [ ] The activity bar's checklist (a right click on the bar, or Shift+F10 on a button): a tick
+  beside each shown button, none beside a hidden one, the labels lined up; the tick still shows on
+  the focused item and on the disabled Settings item, in light and dark.
+- [ ] Settings in categories: fold and unfold a category by its heading, with the mouse and with
+  Enter and Space; the focus stays on the heading. "Fold all" folds every category and reads
+  "Unfold all"; a second window follows; after a restart the same categories are folded.
+- [ ] A screen reader on a category's heading announces its name without the chevron, and its
+  state (expanded or collapsed) when it is toggled; in a sign-in tab's guide it reads the ended
+  line when the tab's program ends.
+- [ ] A terminal sign-in of a connection signed in elsewhere first: the sign-in tab's program
+  exits within a minute, and the guide closes.
+- [ ] A code sent from the guide into a sign-in tab, then "Close": the row closes cleanly, with
+  no error and no tab left waiting.
+- [ ] Two windows pressing "Sign in" on the same MCP server's problem row at once: one sign-in tab
+  opens, not two.
+- [ ] A sign-in from Settings → Connections left waiting while Connections is folded and unfolded:
+  the panel still waits, and finishing it signs in.
+
+Last, once:
+
+- [ ] About Peroun shows 1.2.0, and the release badge reads 1.2.0 once merged.

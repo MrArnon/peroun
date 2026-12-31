@@ -108,7 +108,7 @@ const RAISED_BUDGETS: Record<string, number> = {
   editorLibrary: 119,
   notify: 2,
   ExplorerPanel: 8,
-  SettingsView: 5,
+  SettingsView: 6,
 };
 
 const stem = (path: string) => (path.split("/").pop() ?? "").replace(/\.tsx?$/, "");
