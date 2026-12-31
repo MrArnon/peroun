@@ -55,12 +55,13 @@ function onStorage(e: StorageEvent) {
   for (const l of listeners) l();
 }
 
+// Heard while no Settings view is open too, so a stale overlay never outlives another window's write.
+window.addEventListener("storage", onStorage);
+
 function subscribe(fn: () => void) {
-  if (listeners.size === 0) window.addEventListener("storage", onStorage);
   listeners.add(fn);
   return () => {
     listeners.delete(fn);
-    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
   };
 }
 
