@@ -1,6 +1,7 @@
 .tool-toggle {
   flex: 0 1 auto;
   max-width: 100%;
+  overflow: hidden;
 }
 
 .tool-card {
@@ -21,14 +22,21 @@
   color: var(--muted-fg);
 }
 
+/* A zero basis that grows up to its text: summaries give way before the name does. */
 .tool-summary {
+  flex: 1 1 0;
   min-width: 0;
+  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted-fg);
   font-family: var(--font-mono);
   font-size: var(--text-small);
+}
+
+.tool-counts {
+  flex: none;
 }
 
 .tool-status {
