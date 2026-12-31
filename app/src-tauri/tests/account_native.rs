@@ -2365,6 +2365,26 @@ fn an_exit_during_a_status_runs_no_second_status() {
 }
 
 #[test]
+fn a_signed_out_answer_read_before_the_login_wrote_asks_once_more() {
+    let lab = Lab::new();
+    lab.status_reads_first();
+    let script = waiting(&["await go", "credentials", "exit 0"]);
+    let (run, id, _) = polling(&lab, &script, 3_000, false);
+    std::thread::sleep(Duration::from_millis(1_000));
+    let before = started(&lab, STATUS);
+    lab.mark("go");
+    let (events, result) = run.finish(WAIT);
+    assert_eq!(result.as_deref(), Ok(id.as_str()));
+    assert_eq!(events.last().map(phase), Some("done"), "{events:?}");
+    assert_eq!(
+        started(&lab, STATUS),
+        before + 1,
+        "one status after the stale one"
+    );
+    one_status_at_a_time(&lab);
+}
+
+#[test]
 fn a_cancel_while_waiting_for_the_status_is_cancelled() {
     let lab = Lab::new();
     let (run, id, _) = polling(&lab, &waiting(&["await go", "exit 0"]), 120_000, false);

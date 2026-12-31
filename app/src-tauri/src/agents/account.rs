@@ -1398,6 +1398,14 @@ impl Watched<'_, '_> {
         }
     }
 
+    fn status_unless_cancelled(&self) -> Option<AccountState> {
+        if self.live.cancelled() {
+            return None;
+        }
+        let state = self.status_now();
+        (!self.live.cancelled()).then_some(state)
+    }
+
     /// The status, stopped by Cancel.
     fn status_now(&self) -> AccountState {
         let Some(mut quiet) = Quiet::start(self.deps, &STATUS_ARGS, STATUS_MS) else {
@@ -1461,11 +1469,11 @@ impl Poll {
         }
     }
 
-    /// The status: the answer of the one in flight, waited for, else a new run. `None` when
-    /// Cancel comes first.
+    /// The status: the one in flight, waited for, when it reads signed in; else a new run after
+    /// it, since its read can predate the login's own write. `None` when Cancel comes first.
     fn answer(&mut self, w: &Watched<'_, '_>) -> Option<AccountState> {
         let Some(quiet) = &mut self.quiet else {
-            return Some(w.status_now());
+            return w.status_unless_cancelled();
         };
         let answer = loop {
             if w.live.cancelled() {
@@ -1478,7 +1486,10 @@ impl Poll {
         };
         self.quiet = None;
         lock(&w.live.status).take();
-        Some(answer.map_or(AccountState::Unknown, |(_, out)| read_status(&out).state))
+        if answer.is_some_and(|(_, out)| read_status(&out).state == AccountState::SignedIn) {
+            return Some(AccountState::SignedIn);
+        }
+        w.status_unless_cancelled()
     }
 }
 
