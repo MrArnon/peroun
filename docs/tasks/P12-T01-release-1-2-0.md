@@ -1,6 +1,6 @@
 ---
 id: P12-T01
-title: "Release 1.2 (Plan 12)"
+title: "Release 1.2.0 (Plan 12)"
 plan: plan-12-release-1-2-0
 status: todo
 depends_on: [P12-T05]
@@ -8,7 +8,7 @@ test_commit: null
 feat_commit: null
 ---
 
-# P12-T01: Release 1.2 (Plan 12)
+# P12-T01: Release 1.2.0 (Plan 12)
 
 The umbrella for Plan 12. It is done when P12-T05 is.
 

@@ -1,7 +1,12 @@
 // The guide beside a sign-in that waits: its steps, the code field and the terminal's state.
-import { type FormEvent, type JSX, useContext, useEffect, useRef, useState } from "react";
+import { type FormEvent, type JSX, useContext, useEffect, useId, useRef, useState } from "react";
 import type { PtyExit } from "../api";
-import { ACCOUNT_CODE_MAX, ACCOUNT_CODE_MIN, ACCOUNT_STATUS_POLL_MS } from "../releaseLimits";
+import {
+  ACCOUNT_CODE_MAX,
+  ACCOUNT_CODE_MIN,
+  ACCOUNT_STATUS_POLL_MS,
+  ACCOUNT_TAB_KEEP_MS,
+} from "../releaseLimits";
 import { TerminalOpener } from "../workspace/terminalOpener";
 import { onTabExit, REFUSED } from "./AccountSignIn";
 import {
@@ -54,6 +59,7 @@ function CodeField({ send, busy }: { send: (code: string) => Promise<void>; busy
   const [note, setNote] = useState<string | null>(null);
   const [noClipboard, setNoClipboard] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const noteId = useId();
   // A refused send hands the focus back to the field once it enables again.
   const refocus = useRef(false);
   useEffect(() => {
@@ -90,6 +96,8 @@ function CodeField({ send, busy }: { send: (code: string) => Promise<void>; busy
             ref={input}
             value={value}
             disabled={busy}
+            aria-invalid={note ? true : undefined}
+            aria-describedby={note ? noteId : undefined}
             onChange={(e) => setValue(e.target.value)}
             autoComplete="off"
             autoCorrect="off"
@@ -102,7 +110,11 @@ function CodeField({ send, busy }: { send: (code: string) => Promise<void>; busy
         </button>
       </form>
       {noClipboard && <p>{NO_CLIPBOARD}</p>}
-      {note && <p role="alert">{note}</p>}
+      {note && (
+        <p id={noteId} role="alert">
+          {note}
+        </p>
+      )}
     </>
   );
 }
@@ -174,17 +186,18 @@ const PREFIX = "Sign in: ";
 type Seen = { address: string | null; refused: boolean; failed: boolean; signedIn?: boolean };
 
 // The core's tab keep: a tab handed over is asked at most this long, one call a poll.
-const TAB_KEEP_MS = 60_000;
-const TAB_KEEP_CALLS = TAB_KEEP_MS / ACCOUNT_STATUS_POLL_MS;
+const TAB_KEEP_CALLS = ACCOUNT_TAB_KEEP_MS / ACCOUNT_STATUS_POLL_MS;
 const followed = new Set<string>();
 
 // Asks a signed-in tab's state until it ends, so the core can end a prompt that shows late.
-// It outlives the guide; a tab already followed is not taken twice.
+// It outlives the guide; a tab already followed is not taken twice. It starts once the guide's
+// own `last` call has answered, so the two never ask at once.
 function followUp(ptyId: string, last: Promise<{ ended: boolean } | null>) {
   if (followed.has(ptyId)) return;
   followed.add(ptyId);
   let left = TAB_KEEP_CALLS;
-  const until = Date.now() + TAB_KEEP_MS;
+  const start = Date.now();
+  const until = start + ACCOUNT_TAB_KEEP_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let over = false;
   const stop = () => {
@@ -192,14 +205,18 @@ function followUp(ptyId: string, last: Promise<{ ended: boolean } | null>) {
     clearTimeout(timer);
     followed.delete(ptyId);
   };
-  const next = () => {
+  const at = (when: number) => {
     if (over) return;
-    if (left-- <= 0 || Date.now() + ACCOUNT_STATUS_POLL_MS > until) return stop();
-    timer = setTimeout(ask, ACCOUNT_STATUS_POLL_MS);
+    if (left <= 0 || Math.max(when, Date.now()) > until) return stop();
+    timer = setTimeout(ask, Math.max(0, when - Date.now()));
   };
-  const ask = () => accountSignInTabState(ptyId).then((s) => (s?.ended ? stop() : next()), stop);
-  next();
-  void last.then((s) => s?.ended && stop());
+  const next = (s: { ended: boolean } | null) =>
+    s?.ended ? stop() : at(Date.now() + ACCOUNT_STATUS_POLL_MS);
+  const ask = () => {
+    left -= 1;
+    accountSignInTabState(ptyId).then(next, stop);
+  };
+  void last.then((s) => (s?.ended ? stop() : at(start + ACCOUNT_STATUS_POLL_MS)), stop);
 }
 
 // Asks the status and the tab's state every poll, never two at once, and at the tab's end.

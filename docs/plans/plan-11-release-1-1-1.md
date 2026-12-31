@@ -376,5 +376,6 @@ hold over this plan where they differ:
 
 ## Deferred
 
-[P11-T10](../tasks/P11-T10-account-connections-for-other-agents.md) (planned, 1.2.0): account
-connections for other agents. 1.1.0's [P10-T20](../tasks/P10-T20-after-1-1.md) keeps its list.
+[P11-T10](../tasks/P11-T10-account-connections-for-other-agents.md) (planned, Plan 13, 1.3.0):
+account connections for other agents. 1.1.0's [P10-T20](../tasks/P10-T20-after-1-1.md) keeps its
+list.

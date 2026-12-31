@@ -188,7 +188,13 @@ fn out(bytes: &[u8]) {
     stdout.flush().unwrap();
 }
 
+// With `status.read-first`, the status reads the credentials before its sleep, as a status that
+// does slow work after its read.
 fn status(ctl: &Path) -> i32 {
+    let early = ctl
+        .join("status.read-first")
+        .exists()
+        .then(|| credentials(ctl).is_some_and(|c| c.is_file()));
     if let Some(ms) = number(ctl, "status.sleep") {
         sleep(Duration::from_millis(ms as u64).min(WAIT_MAX));
     }
@@ -196,7 +202,7 @@ fn status(ctl: &Path) -> i32 {
         out(text.as_bytes());
         return number(ctl, "status.exit").unwrap_or(0) as i32;
     }
-    let signed_in = credentials(ctl).is_some_and(|c| c.is_file());
+    let signed_in = early.unwrap_or_else(|| credentials(ctl).is_some_and(|c| c.is_file()));
     let name = if signed_in {
         "status-signed-in.out"
     } else {

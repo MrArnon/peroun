@@ -309,6 +309,10 @@ impl Lab {
         fs::write(self.ctl.join("status.sleep"), ms.to_string()).unwrap();
     }
 
+    pub fn status_reads_first(&self) {
+        fs::write(self.ctl.join("status.read-first"), "").unwrap();
+    }
+
     pub fn logout_exit(&self, code: i32) {
         fs::write(self.ctl.join("logout.exit"), code.to_string()).unwrap();
     }

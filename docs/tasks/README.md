@@ -65,7 +65,7 @@ files, not the table.
 | [P11-T07](P11-T07-other-folders-back-and-a-calm-first-start.md) | Other folders back in one step, and a calm first start | plan-11-release-1-1-1 | done | P11-T02 |
 | [P11-T08](P11-T08-hiding-activity-bar-buttons.md) | Hiding activity bar buttons | plan-11-release-1-1-1 | done | P11-T02 |
 | [P11-T09](P11-T09-verification-and-1-1-1.md) | Verification and 1.1.1 | plan-11-release-1-1-1 | done | P11-T03, P11-T04, P11-T06, P11-T07, P11-T08 |
-| [P12-T01](P12-T01-release-1-2-0.md) | Release 1.2 (Plan 12) | plan-12-release-1-2-0 | todo | P12-T05 |
+| [P12-T01](P12-T01-release-1-2-0.md) | Release 1.2.0 (Plan 12) | plan-12-release-1-2-0 | todo | P12-T05 |
 | [P12-T02](P12-T02-the-sign-in-in-the-core.md) | The sign-in in the core | plan-12-release-1-2-0 | todo | — |
 | [P12-T03](P12-T03-the-sign-in-page.md) | The sign-in page | plan-12-release-1-2-0 | todo | — |
 | [P12-T04](P12-T04-ticks-and-settings-categories.md) | Ticks and Settings categories | plan-12-release-1-2-0 | todo | — |
