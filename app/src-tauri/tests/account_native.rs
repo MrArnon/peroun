@@ -2201,3 +2201,87 @@ fn an_ended_tab_closed_unread_is_swept() {
     );
     assert_eq!(rig.state(&gone), Err(NOT_A_TAB.to_string()));
 }
+
+#[cfg(unix)]
+fn wait_ctrl_cs(lab: &Lab, n: usize) -> usize {
+    let until = Instant::now() + WAIT;
+    while ctrl_cs(lab) < n && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    ctrl_cs(lab)
+}
+
+#[cfg(unix)]
+fn during_at(rig: &Rig, tab: &str, ms: u64) -> Value {
+    rig.parts.clock.set_ms(ms);
+    rig.during(tab).expect("a sign-in tab")
+}
+
+#[cfg(unix)]
+#[test]
+fn the_tab_ctrl_c_waits_for_the_drain() {
+    let (rig, tab) = counted_tab_on(&waiting(&["wait"]), Clock::manual());
+    rig.wait_state(&tab, "the prompt", at_prompt);
+    let t = 3_000;
+    rig.lab.sign_in(&rig.lab.owner_config());
+    let before = started(&rig.lab, STATUS);
+    let state = during_at(&rig, &tab, t);
+    assert!(at_prompt(&state), "{state}");
+    assert_eq!(
+        started(&rig.lab, STATUS),
+        before + 1,
+        "the signed-in answer"
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(ctrl_cs(&rig.lab), 0, "at the answer");
+
+    during_at(&rig, &tab, t + ACCOUNT_DONE_DRAIN_MS - 1);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(ctrl_cs(&rig.lab), 0, "before the drain");
+
+    during_at(&rig, &tab, t + ACCOUNT_DONE_DRAIN_MS);
+    assert_eq!(wait_ctrl_cs(&rig.lab, 1), 1, "once the drain has passed");
+    for ms in [2_500, 5_000, 10_000] {
+        let _ = during_at(&rig, &tab, t + ms);
+        std::thread::sleep(Duration::from_millis(700));
+    }
+    assert_eq!(ctrl_cs(&rig.lab), 1, "and only once");
+    assert_eq!(started(&rig.lab, STATUS), before + 1, "the status ran once");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_tab_ctrl_c_needs_the_same_prompt() {
+    let mut script = waiting(&["await again", "print"]);
+    script.push(format!("prompt {PROMPT}"));
+    script.extend(steps(&["mark reprompted", "wait"]));
+    let (rig, tab) = counted_tab_on(&script, Clock::manual());
+    rig.wait_state(&tab, "the prompt", at_prompt);
+    let t = 3_000;
+    rig.lab.sign_in(&rig.lab.owner_config());
+    let before = started(&rig.lab, STATUS);
+    during_at(&rig, &tab, t);
+    assert_eq!(started(&rig.lab, STATUS), before + 1);
+
+    rig.lab.mark("again");
+    assert!(rig.lab.wait_mark("reprompted", WAIT));
+    std::thread::sleep(Duration::from_secs(1));
+    rig.wait_state(&tab, "the prompt again", at_prompt);
+    let state = during_at(&rig, &tab, t + ACCOUNT_DONE_DRAIN_MS);
+    assert!(at_prompt(&state), "{state}");
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(ctrl_cs(&rig.lab), 0, "a new prompt: nothing written");
+    assert_eq!(
+        started(&rig.lab, STATUS),
+        before + 2,
+        "the status is asked again"
+    );
+
+    let answer = t + ACCOUNT_DONE_DRAIN_MS;
+    during_at(&rig, &tab, answer + ACCOUNT_DONE_DRAIN_MS - 1);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(ctrl_cs(&rig.lab), 0, "before the new drain");
+    during_at(&rig, &tab, answer + ACCOUNT_DONE_DRAIN_MS);
+    assert_eq!(wait_ctrl_cs(&rig.lab, 1), 1, "the drain after that answer");
+    assert_eq!(started(&rig.lab, STATUS), before + 2);
+}
