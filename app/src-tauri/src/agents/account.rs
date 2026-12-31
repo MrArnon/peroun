@@ -1207,6 +1207,8 @@ struct Output {
     data_at: Instant,
     wrote: bool,
     prompt_used: bool,
+    prompts: u32,
+    prompt_counted: bool,
 }
 
 impl Output {
@@ -1218,6 +1220,8 @@ impl Output {
             data_at: Instant::now(),
             wrote: false,
             prompt_used: false,
+            prompts: 0,
+            prompt_counted: false,
         }
     }
 
@@ -1232,7 +1236,12 @@ impl Output {
             }
             let line = std::mem::take(&mut self.pending);
             self.prompt_used = false;
+            self.prompt_counted = false;
             seen.extend(self.line(&line));
+        }
+        if !self.prompt_counted && visible(&self.pending).ends_with(WAITING_PROMPT) {
+            self.prompt_counted = true;
+            self.prompts += 1;
         }
         seen
     }
@@ -1410,8 +1419,8 @@ impl Watched<'_, '_> {
     }
 }
 
-/// The poll beside the run's loop: one status run at a time, the next one once the previous one
-/// answered and `ACCOUNT_STATUS_POLL_MS` after it was asked.
+/// The poll beside the run's loop: one status run at a time, the next one
+/// `ACCOUNT_STATUS_POLL_MS` after the previous one answered.
 struct Poll {
     quiet: Option<Quiet>,
     answered: Instant,
@@ -1444,13 +1453,32 @@ impl Poll {
         let Some(answer) = quiet.poll(w.deps) else {
             return;
         };
-        // Stamped when it was asked, so a clock that moves while the answer is read moves nothing.
-        self.answered = quiet.start;
+        self.answered = (w.deps.now)();
         self.quiet = None;
         lock(&w.live.status).take();
         if answer.is_some_and(|(_, out)| read_status(&out).state == AccountState::SignedIn) {
             self.signed_in = Some(self.answered);
         }
+    }
+
+    /// The status: the answer of the one in flight, waited for, else a new run. `None` when
+    /// Cancel comes first.
+    fn answer(&mut self, w: &Watched<'_, '_>) -> Option<AccountState> {
+        let Some(quiet) = &mut self.quiet else {
+            return Some(w.status_now());
+        };
+        let answer = loop {
+            if w.live.cancelled() {
+                return None;
+            }
+            if let Some(answer) = quiet.poll(w.deps) {
+                break answer;
+            }
+            std::thread::sleep(POLL);
+        };
+        self.quiet = None;
+        lock(&w.live.status).take();
+        Some(answer.map_or(AccountState::Unknown, |(_, out)| read_status(&out).state))
     }
 }
 
@@ -1524,7 +1552,7 @@ fn drive(w: &Watched<'_, '_>, run: &mut Run, choice: &str) -> Outcome {
             return w.fall_back(run, choice);
         }
         if let Some(code) = run.exited() {
-            return ended(w, run, poll.signed_in.is_some(), code);
+            return ended(w, run, &mut poll, code);
         }
         poll.step(w);
         if let Some(at) = poll.signed_in
@@ -1542,7 +1570,7 @@ fn drive(w: &Watched<'_, '_>, run: &mut Run, choice: &str) -> Outcome {
 
 /// The program exited: signed in when the status said so before, or it exited 0 and its status
 /// agrees; an exit other than 0 after a code is the agent refusing it.
-fn ended(w: &Watched<'_, '_>, run: &mut Run, signed_in: bool, code: i32) -> Outcome {
+fn ended(w: &Watched<'_, '_>, run: &mut Run, poll: &mut Poll, code: i32) -> Outcome {
     let until = Instant::now() + DRAIN;
     let mut seen = Vec::new();
     while let Some(wait) = until.checked_duration_since(Instant::now()) {
@@ -1563,8 +1591,15 @@ fn ended(w: &Watched<'_, '_>, run: &mut Run, signed_in: bool, code: i32) -> Outc
     if w.live.cancelled() {
         return Outcome::Failed(TEXT_CANCELLED.to_string());
     }
-    if signed_in || (code == 0 && w.status_now() == AccountState::SignedIn) {
+    if poll.signed_in.is_some() {
         return Outcome::Done;
+    }
+    if code == 0 {
+        match poll.answer(w) {
+            None => return Outcome::Failed(TEXT_CANCELLED.to_string()),
+            Some(AccountState::SignedIn) => return Outcome::Done,
+            Some(_) => {}
+        }
     }
     if code != 0 && wrote {
         w.refuse();
@@ -1584,6 +1619,7 @@ type TabClock = Arc<dyn Fn() -> Instant + Send + Sync>;
 pub struct SignInTabs {
     clock: TabClock,
     tabs: Mutex<HashMap<String, Arc<Tab>>>,
+    opening: Mutex<()>,
 }
 
 impl Default for SignInTabs {
@@ -1605,6 +1641,7 @@ impl SignInTabs {
         SignInTabs {
             clock: Arc::from(clock),
             tabs: Mutex::default(),
+            opening: Mutex::default(),
         }
     }
 
@@ -1633,6 +1670,20 @@ impl SignInTabs {
                 title: tab.title.clone(),
                 login: Some(tab.login),
             })
+    }
+
+    /// Whether the tab's unread chunks or its kept tail contain `needle`.
+    #[doc(hidden)]
+    pub fn holds(&self, pty_id: &str, needle: &str) -> bool {
+        let Some(tab) = self.get(pty_id) else {
+            return false;
+        };
+        let needle = needle.as_bytes();
+        if lock(&tab.tapped).holds(needle) {
+            return true;
+        }
+        let read = lock(&tab.read);
+        contains(&read.out.pending, needle) || contains(read.out.last.as_bytes(), needle)
     }
 
     /// Forgets the tabs whose end has gone unread for `ACCOUNT_TAB_KEEP_MS`.
@@ -1664,10 +1715,23 @@ struct Tapped {
     chunks: VecDeque<(Instant, Vec<u8>)>,
     len: usize,
     alive_at: Option<Instant>,
+    drop_line: bool,
 }
 
 impl Tapped {
+    /// While `drop_line` is set, every byte up to the next line end is dropped: the pty's echo
+    /// of a written code never enters the tail.
     fn take(&mut self, at: Instant, clock: Instant, bytes: &[u8]) {
+        self.alive_at = Some(clock);
+        let bytes = if self.drop_line {
+            let Some(end) = bytes.iter().position(|&b| b == b'\n') else {
+                return;
+            };
+            self.drop_line = false;
+            &bytes[end..]
+        } else {
+            bytes
+        };
         self.chunks.push_back((at, bytes.to_vec()));
         self.len += bytes.len();
         while self.len > ACCOUNT_OUTPUT_MAX {
@@ -1681,8 +1745,20 @@ impl Tapped {
                 self.chunks.pop_front();
             }
         }
-        self.alive_at = Some(clock);
     }
+
+    fn holds(&self, needle: &[u8]) -> bool {
+        let all: Vec<u8> = self
+            .chunks
+            .iter()
+            .flat_map(|(_, c)| c.iter().copied())
+            .collect();
+        contains(&all, needle)
+    }
+}
+
+fn contains(hay: &[u8], needle: &[u8]) -> bool {
+    needle.is_empty() || hay.windows(needle.len()).any(|w| w == needle)
 }
 
 struct Tab {
@@ -1704,6 +1780,7 @@ struct TabRead {
     could_not: bool,
     interrupted: bool,
     alive_at: Instant,
+    signed_in_at: Option<(Instant, u32)>,
 }
 
 impl Tab {
@@ -1808,6 +1885,7 @@ pub fn sign_in_terminal_with(
     offers_with(deps)?;
     tabs.sweep(hub);
     let key = connection_key(deps.env);
+    let _opening = lock(&tabs.opening);
     if let Some(open) = tabs.live(hub, &key) {
         return Ok(open);
     }
@@ -1841,6 +1919,7 @@ fn open_tab_with(
             could_not: false,
             interrupted: false,
             alive_at: (tabs.clock)(),
+            signed_in_at: None,
         }),
     };
     lock(&tabs.tabs).insert(pty_id.clone(), Arc::new(tab));
@@ -1859,6 +1938,7 @@ pub fn tab_code_with(
     pty_id: &str,
     code: &str,
 ) -> Result<(), String> {
+    tabs.sweep(hub);
     let refuse = || TEXT_PASTE_IN_TERMINAL.to_string();
     let tab = tabs.get(pty_id).filter(|t| t.login).ok_or_else(refuse)?;
     let mut read = tab.read();
@@ -1869,9 +1949,15 @@ pub fn tab_code_with(
     let mut line = Vec::with_capacity(code.len() + 1);
     line.extend_from_slice(code.as_bytes());
     line.push(b'\r');
-    let sent = hub.write(pty_id, &STANDARD.encode(&line));
+    let encoded = STANDARD.encode(&line);
     line.fill(0);
-    sent.map_err(|_| refuse())?;
+    lock(&tab.tapped).drop_line = true;
+    let sent = hub.write(pty_id, &encoded);
+    encoded.into_bytes().fill(0);
+    if sent.is_err() {
+        lock(&tab.tapped).drop_line = false;
+        return Err(refuse());
+    }
     read.out.wrote_code();
     read.refused = false;
     Ok(())
@@ -1884,6 +1970,7 @@ pub fn tab_state_with(
     tabs: &SignInTabs,
     pty_id: &str,
 ) -> Result<SignInTabState, String> {
+    tabs.sweep(hub);
     let tab = tabs.get(pty_id).ok_or_else(|| TEXT_NOT_A_TAB.to_string())?;
     let mut read = tab.read();
     let exit = tab_exit(hub, pty_id);
@@ -1904,7 +1991,8 @@ pub fn tab_state_with(
 }
 
 /// [`tab_state_with`], and while the tab waits at its paste prompt, the status: once it reads
-/// signed in, the core ends the tab's login with one Ctrl+C.
+/// signed in, the core ends the tab's login with one Ctrl+C on a call `ACCOUNT_DONE_DRAIN_MS`
+/// later, by the tabs' clock, if the tab still waits at the same appearance of its prompt.
 pub fn tab_state_during_with(
     deps: &AccountDeps<'_>,
     hub: &PtyHub,
@@ -1915,11 +2003,30 @@ pub fn tab_state_during_with(
     let waits = |read: &TabRead| {
         !read.interrupted && read.out.settled() == Some(true) && tab_exit(hub, pty_id).is_none()
     };
-    let waiting = waits(&tab.read());
-    if waiting && status_during_with(deps).state == AccountState::SignedIn {
-        let mut read = tab.read();
-        if waits(&read) && hub.write(pty_id, &STANDARD.encode(CTRL_C)).is_ok() {
-            read.interrupted = true;
+    let mut read = tab.read();
+    if !waits(&read) {
+        drop(read);
+    } else {
+        let signed_in_at = read.signed_in_at;
+        match signed_in_at {
+            Some((at, seen)) if seen == read.out.prompts => {
+                let drained = (tabs.clock)().saturating_duration_since(at)
+                    >= Duration::from_millis(ACCOUNT_DONE_DRAIN_MS);
+                if drained && hub.write(pty_id, &STANDARD.encode(CTRL_C)).is_ok() {
+                    read.interrupted = true;
+                }
+                drop(read);
+            }
+            _ => {
+                read.signed_in_at = None;
+                drop(read);
+                if status_during_with(deps).state == AccountState::SignedIn {
+                    let mut read = tab.read();
+                    if waits(&read) {
+                        read.signed_in_at = Some(((tabs.clock)(), read.out.prompts));
+                    }
+                }
+            }
         }
     }
     tab_state_with(hub, tabs, pty_id)

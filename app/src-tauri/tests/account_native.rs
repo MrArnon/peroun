@@ -734,11 +734,13 @@ fn unreadable_status_is_unknown() {
     assert_eq!(status["state"], "unknown");
 }
 
-// Moves the clock to `ms` and waits for the poll it allows to have answered.
+// Moves the clock to `ms` and waits for the poll it allows to have answered, and for the core
+// to have read that answer before the clock moves again.
 fn poll_at(lab: &Lab, parts: Parts, ms: u64) {
     let before = ended(lab, STATUS);
     parts.clock.set_ms(ms);
     wait_ended(lab, STATUS, before + 1);
+    std::thread::sleep(Duration::from_millis(500));
 }
 
 fn assert_stopped(lab: &Lab, login: &RunRecord, sleeper: Option<u32>) {
