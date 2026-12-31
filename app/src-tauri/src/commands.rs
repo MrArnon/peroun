@@ -180,7 +180,9 @@ pub fn check_dir(dir: &str) -> Result<PathBuf, String> {
 
 fn check_repo(repo: &str) -> Result<PathBuf, String> {
     let path = check_dir(repo)?;
-    let inside = Command::new("git")
+    let mut git = Command::new("git");
+    peroun_paths::shell::use_programs_path(&mut git, std::time::Duration::ZERO);
+    let inside = git
         .arg("-C")
         .arg(&path)
         .args(["rev-parse", "--is-inside-work-tree"])

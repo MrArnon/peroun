@@ -118,6 +118,20 @@ fn wait_flag(flag: &AtomicBool, limit: Duration) -> bool {
     true
 }
 
+// A login shell (its first argument `-l` or `--login`) reads the PATH itself; other programs get
+// the one read at launch, unless the spec names its own.
+fn login_path_for(spec: &PtySpec) -> Option<OsString> {
+    let login_shell = spec
+        .args
+        .first()
+        .is_some_and(|a| a == "-l" || a == "--login");
+    let named = spec.env.iter().any(|(k, _)| k.eq_ignore_ascii_case("PATH"));
+    if login_shell || named {
+        return None;
+    }
+    peroun_paths::shell::programs_path_now(Duration::ZERO)
+}
+
 impl Pty {
     pub fn spawn(
         spec: PtySpec,
@@ -135,6 +149,9 @@ impl Pty {
         cmd.env("COLORTERM", "truecolor");
         for (k, v) in &spec.env {
             cmd.env(k, v);
+        }
+        if let Some(path) = login_path_for(&spec) {
+            cmd.env("PATH", path);
         }
         let mut child = pair.slave.spawn_command(cmd).map_err(to_io)?;
         drop(pair.slave);

@@ -163,6 +163,13 @@ pub fn run_step(
     for var in REDIRECTING_VARS {
         cmd.env_remove(var);
     }
+    peroun_paths::shell::use_programs_path(&mut cmd, crate::run::LOGIN_PATH_WAIT);
+    if cancel.is_cancelled() {
+        return Ok(StepOutput {
+            cancelled: true,
+            ..StepOutput::default()
+        });
+    }
     if network {
         cmd.env("SSH_ASKPASS_REQUIRE", "never");
     }
