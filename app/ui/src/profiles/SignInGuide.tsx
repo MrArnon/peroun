@@ -277,9 +277,11 @@ function TabGuide({
         </li>
       </ol>
       {seen.refused && <p role="alert">{REFUSED}</p>}
-      {seen.failed && !seen.refused && (
-        <p role="status">The sign-in in the terminal ended without signing in.</p>
-      )}
+      <p role="status" className="sign-in-guide-ended">
+        {seen.failed && !seen.refused
+          ? "The sign-in in the terminal ended without signing in."
+          : ""}
+      </p>
       <div className="sign-in-guide-buttons">
         <button type="button" onClick={() => opener.focus(tab.ptyId)}>
           Show the terminal
