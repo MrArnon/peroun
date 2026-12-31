@@ -11,8 +11,8 @@ feat_commit: null
 # P11-T10: Account connections for other agents
 
 Placeholder for Plan 13, release 1.3.0: the owner named a later release on 2026-12-30 and moved it
-from 1.2.0 to 1.3.0 on 2026-12-31. It is detailed into a
-spec, a plan and tasks with the writing-plans skill after 1.2.0 ships.
+from 1.2.0 to 1.3.0 on 2026-12-31. It is detailed into a spec, a plan and tasks with the
+writing-plans skill after 1.2.0 ships.
 
 ## Scope
 

@@ -61,8 +61,11 @@ In `account_native.rs`:
   After `rig.code(tab, code)` and the
   echo, `tabs.holds(tab, "FAKE_CODE")` is false at every read; the state later reaches the new
   prompt (the `\n` was kept) and `holds(tab, "after the echo")` was true before the next read.
-- `a_failed_tab_write_keeps_the_next_line`: a code written to a tab whose pty has exited is
-  refused with "Paste it in the terminal", and a later line is not dropped (the flag was cleared).
+- `an_exited_tab_refuses_the_code_and_keeps_the_next_line` (was
+  `a_failed_tab_write_keeps_the_next_line`): a code written to a tab whose pty has exited is
+  refused with "Paste it in the terminal", and a later line is not dropped. The refusal comes
+  before the write, so the cleared flag after a failed write on a live tab is not covered (P12-T05
+  record).
 - `an_ended_tab_closed_unread_is_swept`: a tab ends, is not read; the tabs' manual clock moves
   60,001 ms; a `tab_state_with` for another tab forgets it (`holds` false; its state is
   an error).
