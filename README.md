@@ -250,19 +250,19 @@ Ubuntu 22.04 or later, or an equivalent distribution, x64 or arm64.
 Debian and Ubuntu:
 
 ```sh
-curl -LO https://github.com/MrArnon/peroun/releases/download/v1.1.1/Peroun_1.1.1_amd64.deb && sudo apt install ./Peroun_1.1.1_amd64.deb
+curl -LO https://github.com/MrArnon/peroun/releases/download/v1.2.0/Peroun_1.2.0_amd64.deb && sudo apt install ./Peroun_1.2.0_amd64.deb
 ```
 
 Fedora, RHEL and openSUSE:
 
 ```sh
-sudo dnf install https://github.com/MrArnon/peroun/releases/download/v1.1.1/Peroun-1.1.1-1.x86_64.rpm
+sudo dnf install https://github.com/MrArnon/peroun/releases/download/v1.2.0/Peroun-1.2.0-1.x86_64.rpm
 ```
 
 AppImage, for any distribution (it needs FUSE 2: the `libfuse2` package on Ubuntu):
 
 ```sh
-curl -LO https://github.com/MrArnon/peroun/releases/download/v1.1.1/Peroun_1.1.1_amd64.AppImage && chmod +x Peroun_1.1.1_amd64.AppImage && ./Peroun_1.1.1_amd64.AppImage
+curl -LO https://github.com/MrArnon/peroun/releases/download/v1.2.0/Peroun_1.2.0_amd64.AppImage && chmod +x Peroun_1.2.0_amd64.AppImage && ./Peroun_1.2.0_amd64.AppImage
 ```
 
 On arm64, use `Peroun_<version>_arm64.deb`, `Peroun-<version>-1.aarch64.rpm` or
