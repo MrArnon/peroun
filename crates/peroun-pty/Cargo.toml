@@ -24,7 +24,7 @@ terminal_size = { version = "0.4", optional = true }
 peroun-winproc = { path = "../peroun-winproc" }
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.30", default-features = false, features = ["signal"] }
+nix = { version = "0.32", default-features = false, features = ["signal"] }
 
 [dev-dependencies]
 tempfile = "3"
