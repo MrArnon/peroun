@@ -118,10 +118,13 @@ fn wait_flag(flag: &AtomicBool, limit: Duration) -> bool {
     true
 }
 
-// A login shell reads the PATH itself; other programs get the one read at launch, unless the
-// spec names its own.
+// A login shell (its first argument `-l` or `--login`) reads the PATH itself; other programs get
+// the one read at launch, unless the spec names its own.
 fn login_path_for(spec: &PtySpec) -> Option<OsString> {
-    let login_shell = spec.args.iter().any(|a| a == "-l" || a == "--login");
+    let login_shell = spec
+        .args
+        .first()
+        .is_some_and(|a| a == "-l" || a == "--login");
     let named = spec.env.iter().any(|(k, _)| k.eq_ignore_ascii_case("PATH"));
     if login_shell || named {
         return None;
