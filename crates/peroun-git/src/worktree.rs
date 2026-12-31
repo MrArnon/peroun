@@ -8,9 +8,10 @@ use crate::{Worktree, WorktreeRequest, WorktreeRule, branch_name, slugify};
 const WORKTREES_DIR: [&str; 2] = [".claude", "worktrees"];
 
 fn run(program: &str, args: &[String], dir: &Path) -> Result<String, String> {
-    let out = Command::new(program)
-        .args(args)
-        .current_dir(dir)
+    let mut command = Command::new(program);
+    command.args(args).current_dir(dir);
+    peroun_paths::shell::use_programs_path(&mut command, crate::run::LOGIN_PATH_WAIT);
+    let out = command
         .output()
         .map_err(|e| format!("`{program}` could not run: {e}"))?;
     if !out.status.success() {

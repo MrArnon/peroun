@@ -403,6 +403,85 @@ pub fn with_login_shell(mut env: Env, timeout: Duration) -> (Env, Vec<(String, S
     }
 }
 
+/// The PATH for the programs Peroun starts: the login shell's, then the inherited folders it
+/// lacks. `None` keeps the inherited PATH: on Windows, after a launch from a terminal, or when
+/// the login shell fails or runs past `timeout`.
+pub fn programs_path(env: &Env, timeout: Duration) -> Option<std::ffi::OsString> {
+    if env.os == Os::Windows || crate::launched_from_terminal(env) {
+        return None;
+    }
+    let login = read_login_shell(env, timeout)?;
+    std::env::join_paths(merge_paths(&login.path, &env.path)).ok()
+}
+
+enum Programs {
+    Unread,
+    Reading,
+    Read(Option<std::ffi::OsString>),
+}
+
+static PROGRAMS: std::sync::Mutex<Programs> = std::sync::Mutex::new(Programs::Unread);
+static PROGRAMS_READ: std::sync::Condvar = std::sync::Condvar::new();
+
+fn programs_state() -> std::sync::MutexGuard<'static, Programs> {
+    PROGRAMS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Reads [`programs_path`] once for this launch on its own thread; later calls do nothing.
+pub fn start_programs_path(env: Env, timeout: Duration) {
+    let mut state = programs_state();
+    if !matches!(*state, Programs::Unread) {
+        return;
+    }
+    if env.os == Os::Windows {
+        *state = Programs::Read(None);
+        return;
+    }
+    *state = Programs::Reading;
+    drop(state);
+    let read = move || {
+        let path = programs_path(&env, timeout);
+        *programs_state() = Programs::Read(path);
+        PROGRAMS_READ.notify_all();
+    };
+    if std::thread::Builder::new()
+        .name("peroun-login-path".into())
+        .spawn(read)
+        .is_err()
+    {
+        *programs_state() = Programs::Read(None);
+        PROGRAMS_READ.notify_all();
+    }
+}
+
+/// The PATH [`start_programs_path`] read, waiting for the read at most `wait`; `None` when it
+/// keeps the inherited PATH, was never started or is still running.
+pub fn programs_path_now(wait: Duration) -> Option<std::ffi::OsString> {
+    let state = programs_state();
+    let (state, _) = PROGRAMS_READ
+        .wait_timeout_while(state, wait, |s| matches!(s, Programs::Reading))
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match &*state {
+        Programs::Read(path) => path.clone(),
+        Programs::Unread | Programs::Reading => None,
+    }
+}
+
+/// Gives `command` the PATH of [`programs_path_now`] unless its caller set or removed one.
+pub fn use_programs_path(command: &mut std::process::Command, wait: Duration) {
+    let chosen = command
+        .get_envs()
+        .any(|(name, _)| name.eq_ignore_ascii_case("PATH"));
+    if chosen {
+        return;
+    }
+    if let Some(path) = programs_path_now(wait) {
+        command.env("PATH", path);
+    }
+}
+
 /// `node` on PATH, else in a version manager's or installer's usual folder.
 pub fn find_node(env: &Env) -> Option<PathBuf> {
     let name = if env.os == Os::Windows {

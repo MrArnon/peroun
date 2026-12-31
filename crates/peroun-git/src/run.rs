@@ -43,6 +43,9 @@ impl std::fmt::Display for GitError {
 impl std::error::Error for GitError {}
 
 const STDERR_KEPT: u64 = 64 * 1024;
+
+/// How long a step that may run hooks waits for the login shell's PATH read at launch.
+pub(crate) const LOGIN_PATH_WAIT: Duration = Duration::from_secs(10);
 const REASON_MAX_BYTES: usize = 200;
 
 enum Output {
@@ -214,6 +217,7 @@ fn run(
     for var in REDIRECTING_VARS {
         cmd.env_remove(var);
     }
+    peroun_paths::shell::use_programs_path(&mut cmd, Duration::ZERO);
     // Git ignores a ceiling equal to its working folder, so the parent is the ceiling.
     if ceiling {
         let top = dir.parent().unwrap_or(dir);

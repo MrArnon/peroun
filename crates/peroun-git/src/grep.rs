@@ -198,6 +198,7 @@ impl Search<'_> {
         for var in REDIRECTING_VARS {
             cmd.env_remove(var);
         }
+        peroun_paths::shell::use_programs_path(&mut cmd, Duration::ZERO);
         if !self.tree {
             let top = self.dir.parent().unwrap_or(self.dir);
             cmd.env("GIT_CEILING_DIRECTORIES", plain(top.to_path_buf()));

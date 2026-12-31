@@ -156,6 +156,11 @@ pub fn run() {
         })
         .setup(|app| {
             extensions::record_main_thread();
+            // Git, its hooks and other programs Peroun starts need what the login shell adds to PATH.
+            peroun_paths::shell::start_programs_path(
+                peroun_paths::Env::current(),
+                LOGIN_PATH_TIMEOUT,
+            );
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string());
             let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
             let profiles = ProfileStore::new(

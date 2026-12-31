@@ -215,6 +215,7 @@ fn git_command(git: &str, dir: &Path) -> Command {
     for var in REDIRECTING_VARS {
         cmd.env_remove(var);
     }
+    peroun_paths::shell::use_programs_path(&mut cmd, Duration::ZERO);
     cmd
 }
 
