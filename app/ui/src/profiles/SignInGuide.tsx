@@ -54,6 +54,13 @@ function CodeField({ send, busy }: { send: (code: string) => Promise<void>; busy
   const [note, setNote] = useState<string | null>(null);
   const [noClipboard, setNoClipboard] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // A refused send hands the focus back to the field once it enables again.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current || busy) return;
+    refocus.current = false;
+    input.current?.focus();
+  });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -62,7 +69,10 @@ function CodeField({ send, busy }: { send: (code: string) => Promise<void>; busy
     if (!isCode(code)) return setNote(NOT_A_CODE);
     setValue("");
     setNote(null);
-    send(code).catch((err) => setNote(text(err)));
+    send(code).catch((err) => {
+      refocus.current = true;
+      setNote(text(err));
+    });
   };
   const paste = () => {
     setNoClipboard(false);
@@ -107,19 +117,21 @@ function CodePart({
   printed: string | null;
   onChecking?: (on: boolean) => void;
 }) {
-  const [checking, setChecking] = useState(false);
+  const [checking, setState] = useState(false);
   const report = useRef(onChecking);
   report.current = onChecking;
-  useEffect(() => {
-    report.current?.(checking);
-    return () => report.current?.(false);
-  }, [checking]);
+  // The panel hears it in the same update, so its focus never lags the field's.
+  const setChecking = useRef((on: boolean) => {
+    setState(on);
+    report.current?.(on);
+  }).current;
+  useEffect(() => () => report.current?.(false), []);
   useEffect(
     () =>
       onAccountSignIn((e) => {
         if (e.loginId === loginId && e.phase !== "url") setChecking(false);
       }),
-    [loginId],
+    [loginId, setChecking],
   );
   const send = (code: string) => {
     setChecking(true);
@@ -159,7 +171,36 @@ const STEP_3_END =
   "Peroun types it at the terminal's “Paste code here if prompted >” line and presses Enter. You can also click the terminal, paste the code there and press Enter.";
 const PREFIX = "Sign in: ";
 
-type Seen = { address: string | null; refused: boolean; failed: boolean };
+type Seen = { address: string | null; refused: boolean; failed: boolean; signedIn?: boolean };
+
+// The core's tab keep: a tab handed over is asked at most this long, one call a poll.
+const TAB_KEEP_MS = 60_000;
+const TAB_KEEP_CALLS = TAB_KEEP_MS / ACCOUNT_STATUS_POLL_MS;
+const followed = new Set<string>();
+
+// Asks a signed-in tab's state until it ends, so the core can end a prompt that shows late.
+// It outlives the guide; a tab already followed is not taken twice.
+function followUp(ptyId: string, last: Promise<{ ended: boolean } | null>) {
+  if (followed.has(ptyId)) return;
+  followed.add(ptyId);
+  let left = TAB_KEEP_CALLS;
+  const until = Date.now() + TAB_KEEP_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let over = false;
+  const stop = () => {
+    over = true;
+    clearTimeout(timer);
+    followed.delete(ptyId);
+  };
+  const next = () => {
+    if (over) return;
+    if (left-- <= 0 || Date.now() + ACCOUNT_STATUS_POLL_MS > until) return stop();
+    timer = setTimeout(ask, ACCOUNT_STATUS_POLL_MS);
+  };
+  const ask = () => accountSignInTabState(ptyId).then((s) => (s?.ended ? stop() : next()), stop);
+  next();
+  void last.then((s) => s?.ended && stop());
+}
 
 // Asks the status and the tab's state every poll, never two at once, and at the tab's end.
 function useTabState(connection: string, ptyId: string, done: () => void): Seen {
@@ -190,8 +231,10 @@ function useTabState(connection: string, ptyId: string, done: () => void): Seen 
         const ended = !!state?.ended || exit !== null;
         if (status?.state === "signedIn") {
           live = false;
+          setSeen((s) => ({ ...s, signedIn: true }));
           // The core ends a tab's waiting login inside this call, by its own status.
           const last = ended ? null : accountSignInTabState(ptyId).catch(() => null);
+          if (last) followUp(ptyId, last);
           return void Promise.resolve(last).then(() => !gone && finished.current());
         }
         const code = state?.ended ? state.code : (exit?.code ?? null);
@@ -277,14 +320,16 @@ function TabGuide({
         </li>
       </ol>
       {seen.refused && <p role="alert">{REFUSED}</p>}
-      {seen.failed && !seen.refused && (
-        <p role="status">The sign-in in the terminal ended without signing in.</p>
-      )}
+      <p role="status" className="sign-in-guide-ended">
+        {seen.failed && !seen.refused
+          ? "The sign-in in the terminal ended without signing in."
+          : ""}
+      </p>
       <div className="sign-in-guide-buttons">
         <button type="button" onClick={() => opener.focus(tab.ptyId)}>
           Show the terminal
         </button>
-        <button type="button" onClick={() => end.current("again")}>
+        <button type="button" disabled={seen.signedIn} onClick={() => end.current("again")}>
           Start again
         </button>
         <button type="button" onClick={() => end.current("closed")}>

@@ -81,8 +81,11 @@ test("signed_in_while_the_tab_waits_asks_the_tab_state_once_more_first", async (
   const signedInAsk = account.accountAuthStatus.mock.invocationCallOrder[statusAt];
   expect(states[1]).toBeGreaterThan(signedInAsk);
   expect(states[1]).toBeLessThan(onSignedIn.mock.invocationCallOrder[0]);
+  // After the hand-over the tab is followed until it ends; it answers ended from here on.
+  account.accountSignInTabState.mockResolvedValue(tab({ ended: true, code: 0, atPrompt: false }));
   await poll();
-  expect(account.accountSignInTabState.mock.calls.length).toBe(statesAt + 2);
+  await poll();
+  expect(account.accountSignInTabState.mock.calls.length).toBe(statesAt + 3);
 });
 
 test("an_ended_tab_needs_no_last_tab_state", async () => {

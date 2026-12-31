@@ -154,7 +154,6 @@ export default function OtherFolders({
         Hide all
       </button>
     );
-  if (!hidden.length) return null;
   // As grouping.ts draws the group: a folder whose state is known gets a group of its own.
   // A pinned session returns to Pinned, as grouping.ts' first rule says.
   const kept = keptIds();
@@ -163,6 +162,9 @@ export default function OtherFolders({
       kept.has(s.id) ||
       (states && !sessionMarks(s.id)?.pinned && states.get(folderOf(s) ?? "") !== "known"),
   );
+  // A refusal goes with its line, so a later hide draws the line without it.
+  if (refused && !mine.length) setRefused(false);
+  if (!hidden.length) return null;
   return (
     <div className="hidden-sessions" ref={box}>
       {mine.length ? (

@@ -173,10 +173,12 @@ test("the_guide_asks_the_status_and_closes", async () => {
   await waitFor(() => expect(guide()).toBeNull());
   await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
   await waitText("Signed in (subscription)");
+  // After the hand-over the tab is followed until it ends; it answers ended from here on.
+  account.accountSignInTabState.mockResolvedValue(tab({ ended: true, code: 0, atPrompt: false }));
   const after = account.accountSignInTabState.mock.calls.length;
   await poll();
   await poll();
-  expect(account.accountSignInTabState.mock.calls.length).toBe(after);
+  expect(account.accountSignInTabState.mock.calls.length).toBe(after + 1);
   cleanup();
 
   account.accountAuthStatus.mockResolvedValue(status("signedOut"));

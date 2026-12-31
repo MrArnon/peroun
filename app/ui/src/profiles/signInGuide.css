@@ -59,6 +59,11 @@
   margin: 0;
 }
 
+/* Kept mounted for screen readers; its empty box must not add a second gap. */
+.sign-in-guide .sign-in-guide-ended:empty {
+  margin-top: calc(-1 * var(--space-3));
+}
+
 .sign-in-guide-buttons {
   display: flex;
   flex-wrap: wrap;
