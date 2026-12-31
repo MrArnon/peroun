@@ -17,7 +17,7 @@ serde_json = "1"
 nix = { version = "0.32", default-features = false, features = ["resource"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nix = { version = "0.30", default-features = false, features = ["resource", "process"] }
+nix = { version = "0.32", default-features = false, features = ["resource", "process"] }
 
 [target.'cfg(windows)'.dependencies]
 peroun-winproc = { path = "../peroun-winproc" }
