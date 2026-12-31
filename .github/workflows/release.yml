@@ -212,16 +212,29 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $stage = "target/portable"
-          New-Item -ItemType Directory -Force $stage | Out-Null
-          Copy-Item "target/$env:TARGETS/release/peroun.exe" $stage
-          Copy-Item "target/bundle-prep/peroun-key-$env:TARGETS.exe" "$stage/peroun-key.exe"
-          Copy-Item "target/bundle-prep/peroun-mcp-env-$env:TARGETS.exe" "$stage/peroun-mcp-env.exe"
-          Copy-Item "target/bundle-prep/peroun-notify-$env:TARGETS.exe" "$stage/peroun-notify.exe"
-          Copy-Item "target/bundle-prep/peroun-reader-$env:TARGETS.exe" "$stage/peroun-reader.exe"
-          Copy-Item -Recurse "target/bundle-prep/sidecar" "$stage/sidecar"
-          Copy-Item THIRD_PARTY_NOTICES.md, LICENSE, NOTICE $stage
-          Compress-Archive -Path "$stage/*" -DestinationPath "dist/Peroun_$($env:VERSION)_x64-portable.zip"
+          $zip = "dist/Peroun_$($env:VERSION)_x64-portable.zip"
+          for ($try = 1; $try -le 3; $try++) {
+            try {
+              Remove-Item -Recurse -Force $stage, $zip -ErrorAction SilentlyContinue
+              New-Item -ItemType Directory -Force $stage | Out-Null
+              Copy-Item "target/$env:TARGETS/release/peroun.exe" $stage
+              Copy-Item "target/bundle-prep/peroun-key-$env:TARGETS.exe" "$stage/peroun-key.exe"
+              Copy-Item "target/bundle-prep/peroun-mcp-env-$env:TARGETS.exe" "$stage/peroun-mcp-env.exe"
+              Copy-Item "target/bundle-prep/peroun-notify-$env:TARGETS.exe" "$stage/peroun-notify.exe"
+              Copy-Item "target/bundle-prep/peroun-reader-$env:TARGETS.exe" "$stage/peroun-reader.exe"
+              Copy-Item -Recurse "target/bundle-prep/sidecar" "$stage/sidecar"
+              Copy-Item THIRD_PARTY_NOTICES.md, LICENSE, NOTICE $stage
+              Compress-Archive -Path "$stage/*" -DestinationPath $zip
+              break
+            } catch {
+              $message = ($_ | Out-String) -replace "`r?`n", " "
+              Write-Output "::warning title=portable archive, try $try::$message"
+              if ($try -eq 3) { Write-Output "::error title=portable archive::$message"; exit 1 }
+              Start-Sleep -Seconds 10
+            }
+          }
 
       - name: Check the release files
         shell: bash
