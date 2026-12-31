@@ -812,6 +812,14 @@ On every system:
 - [ ] A sign-in from Settings → Connections left waiting while Connections is folded and unfolded:
   the panel still waits, and finishing it signs in.
 
+On macOS and Linux:
+
+- [ ] Peroun opened from the Dock (macOS) or a desktop launcher (Linux), never from a terminal: in
+  a repository whose pre-commit hook calls a tool installed only in a folder the login shell adds
+  to PATH (a package manager's bin folder), a commit from Source Control runs the hook and
+  succeeds; a terminal tab started from Peroun finds the same tool. Opened from a terminal, the
+  terminal's PATH is kept.
+
 Last, once:
 
 - [ ] About Peroun shows 1.2.0, and the release badge reads 1.2.0 once merged.
