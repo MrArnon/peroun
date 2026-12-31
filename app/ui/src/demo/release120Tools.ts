@@ -43,9 +43,18 @@ const ROWS = history(
     ],
   },
   ...["tr-1", "tr-2", "tr-3", "tr-4", "tr-5", "tr-6"].map(done),
+  {
+    kind: "assistantMessage",
+    messageId: "tr2",
+    blocks: [
+      tool("tr-7", "Read", { file_path: EDITED }),
+      tool("tr-8", "Read", { file_path: READ }),
+    ],
+  },
+  ...["tr-7", "tr-8"].map(done),
 );
 
-/** One session whose tool rows carry file links, counts and long names. */
+/** One session whose tool rows carry file links, counts, long names and a group of reads. */
 export function toolRowsScene(chat: DemoScene): DemoScene {
   return {
     ...chat,

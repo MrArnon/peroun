@@ -78,7 +78,7 @@
   }
 }
 
-.tool-group .tool-toggle > .tool-name {
+.tool-group > .tool-row > .tool-toggle > .tool-name {
   font-weight: inherit;
 }
 

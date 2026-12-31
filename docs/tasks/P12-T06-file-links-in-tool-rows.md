@@ -36,7 +36,7 @@ to O4. One agent writes the failing tests first and then the fix; an independent
 - **O3.** The chat header keeps its two labels: the session's name and the folder's path. They
   match for a session that was never renamed; this is recorded, not changed.
 - **O4.** The demo scene `p12-tool-rows` shows Read, Write and Edit rows with links, a plain Bash
-  row and two long tool names, one with a link.
+  row, two long tool names (one with a link) and a group of two reads.
 
 ## Tests
 

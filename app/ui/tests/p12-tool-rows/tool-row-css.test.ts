@@ -88,3 +88,12 @@ test("a_narrow_pane_drops_the_counts", () => {
     );
   expect(Number(narrow?.[1] ?? 0)).toBeGreaterThanOrEqual(240);
 });
+
+test("only_a_group_label_drops_the_bold", () => {
+  const unbold = blocks().filter(
+    (b) => b.decls["font-weight"] && b.selectors.some((s) => s.includes(".tool-group")),
+  );
+  expect(unbold.flatMap((b) => b.selectors)).toEqual([
+    ".tool-group > .tool-row > .tool-toggle > .tool-name",
+  ]);
+});
