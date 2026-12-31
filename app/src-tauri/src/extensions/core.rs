@@ -246,6 +246,7 @@ pub struct ExtensionsCore {
     pick_program: PickProgram,
     sessions: OpenSessions,
     login_help: Mutex<Option<LoginHelp>>,
+    logins: Mutex<HashMap<(String, Option<PathBuf>), mcp::LoginOpened>>,
 }
 
 /// What the agent's `mcp --help` said, for the program as it was then.
@@ -328,6 +329,7 @@ impl ExtensionsCore {
             pick_program,
             sessions,
             login_help: Mutex::new(None),
+            logins: Mutex::default(),
         }
     }
 
@@ -610,6 +612,39 @@ impl ExtensionsCore {
             hint: Some(mcp::agent_hint(&name)),
             via: mcp::LoginVia::Agent,
         })
+    }
+
+    /// Opens the server's sign-in tab, or answers its live one again: one per server name and
+    /// folder, while `live` says its program runs.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_login(
+        &self,
+        name: &str,
+        folder: Option<&str>,
+        cols: u16,
+        rows: u16,
+        agent: bool,
+        open: &dyn Fn(PtySpec, String) -> Result<String, JobError>,
+        live: &dyn Fn(&str) -> bool,
+    ) -> Result<mcp::LoginOpened, JobError> {
+        let key = (
+            Name::parse(name)?.as_str().to_string(),
+            self.ctx.resolve(folder, None).ok(),
+        );
+        let mut logins = lock(&self.logins);
+        if let Some(opened) = logins.get(&key)
+            && live(&opened.pty_id)
+        {
+            return Ok(opened.clone());
+        }
+        let login = self.login_spec(name, folder, cols, rows, agent)?;
+        let opened = mcp::LoginOpened {
+            pty_id: open(login.spec, login.title)?,
+            hint: login.hint,
+            via: login.via,
+        };
+        logins.insert(key, opened.clone());
+        Ok(opened)
     }
 
     /// Asked once per program and modification time; a help that fails is not kept.

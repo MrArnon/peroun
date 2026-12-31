@@ -363,14 +363,18 @@ pub async fn ext_mcp_login(
     agent: Option<bool>,
 ) -> Result<LoginOpened, JobError> {
     with_core(app, move |app, core| {
-        let login =
-            core.login_spec(&name, folder.as_deref(), cols, rows, agent.unwrap_or(false))?;
-        let pty_id = open_terminal(app, (login.spec, login.title))?;
-        Ok(LoginOpened {
-            pty_id,
-            hint: login.hint,
-            via: login.via,
-        })
+        let open = |spec, title| open_terminal(app, (spec, title));
+        let live = |pty_id: &str| {
+            app.try_state::<AppState>().is_some_and(|state| {
+                state
+                    .ptys()
+                    .list()
+                    .into_iter()
+                    .any(|info| info.id == pty_id && info.exited.is_none())
+            })
+        };
+        let agent = agent.unwrap_or(false);
+        core.open_login(&name, folder.as_deref(), cols, rows, agent, &open, &live)
     })
     .await
 }
