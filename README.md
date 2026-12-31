@@ -153,8 +153,12 @@ fast and stays light. Everything stays on your machine.
   when a change made outside Peroun needs a restart.
 - **Your activity bar.** Right-click the activity bar, or press Shift+F10 on one of its buttons,
   and tick the buttons you want; the others hide, and their views stay reachable by keys and
-  menus. Everything shows at first, then the bar keeps your last choice in every window. Settings
-  always stays, and Plugins and MCP comes back while it has a problem.
+  menus. A tick marks each button that shows. Everything shows at first, then the bar keeps your
+  last choice in every window. Settings always stays, and Plugins and MCP comes back while it has
+  a problem.
+- **Settings in categories.** Settings is grouped into categories, Appearance to Agents, that fold
+  and unfold like the session list's groups; "Fold all" folds them in one step, and every window
+  remembers which are folded. A sign-in or a half-filled form in a folded category keeps going.
 - **Local only.** Peroun makes no network calls of its own and collects no telemetry. It never
   downloads or updates a language server.
 - Light and dark themes, keyboard shortcuts, macOS, Windows and Linux.
@@ -169,6 +173,9 @@ Paste and the printed address with Copy address, light theme](docs/images/sign-i
 
 ![The MCP tab's problems in open sessions: Sign in on a server that needs a sign-in, Reconnect on
 one that failed, light theme](docs/images/mcp-sign-in-light.png)
+
+![Settings in folded categories, Chat and Notifications folded, Fold all on top, light
+theme](docs/images/settings-folds-light.png)
 
 ![A table in the file viewer, filtered by two columns, light theme](docs/images/viewer-light.png)
 

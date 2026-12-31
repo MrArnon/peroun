@@ -2271,6 +2271,15 @@ button {
   content: "▸ ";
 }
 
+/* Empty alternative text keeps the chevron out of the heading's name. */
+.settings-fold-toggle::before {
+  content: "▾ " / "";
+}
+
+.settings-fold-toggle[aria-expanded="false"]::before {
+  content: "▸ " / "";
+}
+
 .group-menu {
   position: relative;
 }
