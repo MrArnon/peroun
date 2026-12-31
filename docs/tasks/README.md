@@ -70,6 +70,7 @@ files, not the table.
 | [P12-T03](P12-T03-the-sign-in-page.md) | The sign-in page | plan-12-release-1-2-0 | todo | — |
 | [P12-T04](P12-T04-ticks-and-settings-categories.md) | Ticks and Settings categories | plan-12-release-1-2-0 | todo | — |
 | [P12-T05](P12-T05-verification-and-1-2-0.md) | Verification and 1.2.0 | plan-12-release-1-2-0 | todo | P12-T02, P12-T03, P12-T04 |
+| [P12-T06](P12-T06-file-links-in-tool-rows.md) | File links in the tool rows | plan-12-release-1-2-0 | todo | — |
 | [P11-T10](P11-T10-account-connections-for-other-agents.md) | Account connections for other agents | plan-13-account-connections | planned | P11-T09 |
 | [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | done | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
@@ -306,5 +307,5 @@ files, not the table.
 - Plan 9: 17/18 done
 - Plan 10: 29/30 done
 - Plan 11: 10/11 done
-- Plan 12: 0/5 done
+- Plan 12: 0/6 done
 <!-- progress:end -->
