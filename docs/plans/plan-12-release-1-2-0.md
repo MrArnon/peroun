@@ -73,7 +73,7 @@ the controller.
 
 | Lane | Task | Files (implementation) | Tests |
 | --- | --- | --- | --- |
-| A | P12-T02 | `app/src-tauri/src/agents/account.rs`; `app/src-tauri/src/extensions/core.rs` (`open_login` only); `app/src-tauri/src/extensions/commands.rs` (`ext_mcp_login` only); `app/src-tauri/src/extensions/mcp.rs` (`LoginOpened` derives only) | `app/src-tauri/tests/account_native.rs` (new tests beside its `Rig`; one named test changed); `app/src-tauri/tests/mcp_sign_in.rs` (harness and new tests); `app/src-tauri/tests/helpers/account_harness.rs` (additions) |
+| A | P12-T02 | `app/src-tauri/src/agents/account.rs`; `app/src-tauri/src/extensions/core.rs` (`open_login`, the `logins` field and its constructor line); `app/src-tauri/src/extensions/commands.rs` (`ext_mcp_login` only); `app/src-tauri/src/extensions/mcp.rs` (`LoginOpened` derives only) | `app/src-tauri/tests/account_native.rs` (new tests beside its `Rig`; one named test changed); `app/src-tauri/tests/mcp_sign_in.rs` (harness and new tests); `app/src-tauri/tests/helpers/account_harness.rs` (additions) |
 | B | P12-T03 | `app/ui/src/profiles/SignInGuide.tsx`, `app/ui/src/profiles/AccountSignIn.tsx`, `app/ui/src/workspace/otherFolders.tsx`, `app/ui/src/profiles/signInGuide.css` | new `app/ui/tests/p12-sign-in/**` |
 | C | P12-T04 | `app/ui/src/explorer/ContextMenu.tsx`, `app/ui/src/explorer/explorer.css`, `app/ui/src/workspace/activityMenu.tsx`, `app/ui/src/workspace/SettingsView.tsx`, new `app/ui/src/workspace/settingsFolds.tsx`, `app/ui/src/editor/lsp/LanguageSettings.tsx` and `app/ui/src/agents/AgentSettings.tsx` (outer wrapper only), `app/ui/src/App.css` (the fold rules), `app/ui/src/demo/**`, `app/ui/lazy-chunks.d/SettingsView.json` | new `app/ui/tests/p12-settings/**`, `app/ui/tests/p12-activity/**`, `app/ui/tests/demo/**` (the two scenes) |
 | — | P12-T05 | after the merges: version files, `CHANGELOG.md`, `README.md`, `docs/images/**`, `docs/verification/plan-12.md`, `docs/tasks/P2-T16-*.md`, task front matter | new `app/ui/tests/p12-release/**` |
@@ -83,7 +83,12 @@ the controller.
 `changelog.d/activity-bar-ticks.added.md` and `changelog.d/settings-folds.added.md` (C).
 `app/ui/src/api.ts` and the IPC signatures do not change (B4 calls the existing
 `accountSignInTabState`); `lib.rs` and crate roots do not change. Lanes merge into `lane/p12-int`
-in the order A, B, C; each merge is followed by the controller's full gate.
+in the order A, B, C; each merge is followed by the controller's full gate. Lane A's branch runs
+on the hosted runners (`ci/p12-a`, Windows among them) before its merge.
+
+Lane C's test author changes two 1.1.1 tests whose item text the tick changes (spec D1):
+`app/ui/tests/p11-activity/checklist.test.tsx` and `app/ui/tests/demo/release111-scenes.test.tsx`;
+both are named in P12-T04 and owned by lane C for this plan.
 
 No probe and no interfaces task: every item lives in code read for this design, and no lane calls
 an entry point another lane adds (B4 relies on A2 only in behaviour; each lane's tests stand alone).
@@ -122,5 +127,6 @@ gates 30 min; P12-T05 (final review, one fix wave, dry run, pre-release) 120 min
 ## Deferred
 
 - UI M5 (spec, Not in this plan).
-- Account connections for other agents: [P11-T10](../tasks/P11-T10-account-connections-for-other-agents.md),
+- Account connections for other agents:
+  [P11-T10](../tasks/P11-T10-account-connections-for-other-agents.md),
   Plan 13, 1.3.0.

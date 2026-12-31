@@ -16,9 +16,11 @@ Lane A, branch `lane/p12-a` from `lane/p12-int`. Spec: Goal 1; Design A1 to A7; 
 ## Files
 
 - Modify: `app/src-tauri/src/agents/account.rs`; `app/src-tauri/src/extensions/core.rs`
-  (`open_login` only); `app/src-tauri/src/extensions/commands.rs` (`ext_mcp_login` only);
+  (`open_login`, the new `logins` field and its constructor line only);
+  `app/src-tauri/src/extensions/commands.rs` (`ext_mcp_login` only);
   `app/src-tauri/src/extensions/mcp.rs` (derives on `LoginOpened` only)
-- Tests: `app/src-tauri/tests/account_native.rs` (new tests; `signed_in_elsewhere_ends_the_waiting_tab`
+- Tests: `app/src-tauri/tests/account_native.rs` (new tests;
+  `signed_in_elsewhere_ends_the_waiting_tab`
   changed by the test author), `app/src-tauri/tests/mcp_sign_in.rs` (harness and new tests),
   `app/src-tauri/tests/helpers/account_harness.rs` (additions only)
 - Changelog: `changelog.d/sign-in-core-hardening.fixed.md`
@@ -33,11 +35,13 @@ As the spec's A1 to A7 say, word for word. In short:
   `#[doc(hidden)] pub fn SignInTabs::holds(&self, pty_id: &str, needle: &str) -> bool`.
 - A2: the first `signedIn` answer while the tab waits records `(tabs' clock, prompt appearance)`;
   a later `tab_state_during_with` at least 2,000 ms after, by the tabs' clock, writes one Ctrl+C
-  if the tab still waits at the same appearance; no status asked for it; a new appearance drops
-  the record.
+  if the tab still waits at the same appearance; no status asked for it; the call that sees a new
+  appearance drops the record and, the tab still waiting, asks the status itself.
 - A3: `SignInTabs::opening: Mutex<()>` held across `live`, `cancel_waiting`, `open_tab_with`.
   `ExtensionsCore::open_login(name, folder, cols, rows, agent, open, live)` answers the live login
-  of (name, resolved folder) again under one lock; `ext_mcp_login` calls it.
+  of (name, folder as `login_spec` resolves it) again, holding a new
+  `logins: Mutex<HashMap<(String, Option<PathBuf>), LoginOpened>>` across the check, `login_spec`
+  and `open` (never `login_help`'s lock: `login_spec` takes it); `ext_mcp_login` calls it.
 - A4: `ended` waits for an in-flight poll status and uses its answer; a cancel in the wait ends
   the run cancelled.
 - A5: `answered` and `signed_in` stamped at the answer.
@@ -52,8 +56,9 @@ Rust, with the fake agent and clocks of `tests/helpers/account_harness.rs` (`Lab
 
 In `account_native.rs`:
 
-- `a_tab_code_echo_never_reaches_the_buffer`: a tab at its prompt whose script echoes the read
-  line, then prints `after the echo` and the prompt again. After `rig.code(tab, code)` and the
+- `a_tab_code_echo_never_reaches_the_buffer`: the pty's own echo only: steps `prompt`, `read`,
+  `print after the echo`, `prompt` (no `echo` step; a `noecho`+`echo` variant would be Unix-only).
+  After `rig.code(tab, code)` and the
   echo, `tabs.holds(tab, "FAKE_CODE")` is false at every read; the state later reaches the new
   prompt (the `\n` was kept) and `holds(tab, "after the echo")` was true before the next read.
 - `a_failed_tab_write_keeps_the_next_line`: a code written to a tab whose pty has exited is
@@ -80,6 +85,9 @@ In `account_native.rs`:
 - `the_next_status_comes_after_the_answer`: as above signed out; no new status at 11,400; one at
   11,600.
 
+Also: grep `account_native.rs` for clock moves during a poll status (A5 stamps at the answer) and
+name any test whose expectation shifts; change it only as A5 requires, or report it.
+
 Changed: `signed_in_elsewhere_ends_the_waiting_tab` calls `during` every 700 ms (up to `WAIT`)
 instead of waiting once, so the drained Ctrl+C lands; its other assertions stay.
 
@@ -96,5 +104,9 @@ In `mcp_sign_in.rs` (the `HelpRunner` gains a one-shot failure: a runner error, 
 ## Gate
 
 `cargo xtask check --fast`; `cargo clippy --workspace --all-targets -- -D warnings`;
-`cargo test -p peroun --test account_native --test mcp_sign_in`; `cargo xtask windows-check`. The
-hosted runners run the account tests on all three systems at P12-T05.
+`cargo test -p peroun --test account_native --test mcp_sign_in`; `cargo xtask windows-check`. Before
+the merge into `lane/p12-int`, the controller pushes `ci/p12-a` and the hosted runners (Windows
+among them) run the account and MCP tests; again at P12-T05.
+
+Known limits for the report: the hub's queued write copy, its `backlog` until the tab view
+attaches (`pty.rs:144,371-372`), and a Windows console repaint re-sending the echoed line.

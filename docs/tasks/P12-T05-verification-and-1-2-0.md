@@ -27,7 +27,8 @@ all on `release/1.2.0`.
 - Create: `docs/verification/plan-12.md`, `app/ui/tests/p12-release/**`
 - Modify: `app/ui/src/demo/**` and `app/ui/tests/demo/**` (fixes only), `README.md` (a feature
   line for the Settings folds and the shot; not the download links or install versions),
-  `docs/images/settings-folds-light.png` (new), `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`,
+  `docs/images/settings-folds-light.png` (new),
+  `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`,
   `CONTEXT.md` (Settings categories), `CHANGELOG.md`, `changelog.d/**` (fragments removed),
   `docs/tasks/*.md` front matter
 - Version 1.2.0 in the files 1.1.1 changed (the Rust manifests, `tauri.conf.json` and the page
@@ -80,7 +81,8 @@ One wave of fixes; a re-review of what changed.
 - Product-name sweep over every line added since `8af320bc`.
 - `docs/verification/plan-12.md` in `plan-11.md`'s shape: features, tasks, gates, bundle and
   binary, browser checks, cross-lane tests, manual checks, known limits (at least: UI M5; folds
-  start unfolded; the hub's queued code copy), "Final review", "Rulings", "Release", and **the
+  start unfolded; the hub's queued code copy, its backlog until the tab view attaches, and a
+  Windows console repaint of the echoed line), "Final review", "Rulings", "Release", and **the
   owner's steps after the check**: merge `release/1.2.0` into `main` by a fast-forward or a merge
   commit, never a squash or rebase; `mark-latest` then marks v1.2.0; on the owner's word the
   controller applies the ready commit on `post/1.2.0` (tap, bucket, README links at 1.2.0).

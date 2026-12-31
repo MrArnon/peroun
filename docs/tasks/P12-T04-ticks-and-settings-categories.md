@@ -20,14 +20,18 @@ session list's groups.
 - Modify: `app/ui/src/explorer/ContextMenu.tsx`, `app/ui/src/explorer/explorer.css`,
   `app/ui/src/workspace/activityMenu.tsx` (only if needed), `app/ui/src/workspace/SettingsView.tsx`,
   `app/ui/src/editor/lsp/LanguageSettings.tsx` and `app/ui/src/agents/AgentSettings.tsx` (their
-  outer `<section>` and `<h3>` only), `app/ui/src/App.css` (the fold rules beside
+  outer `<section>` and `<h3>` only; `AgentSettings` keeps a `<div className="agent-settings">`
+  wrapper), `app/ui/src/App.css` (the fold rules beside
   `.group-toggle`), `app/ui/src/demo/scenes.ts`, `app/ui/src/demo/steps.ts`,
   `app/ui/lazy-chunks.d/SettingsView.json` (5 → 6)
 - Create: `app/ui/src/workspace/settingsFolds.tsx` (the fold component and its stored list),
   `app/ui/src/demo/release120.ts`
 - Tests: new `app/ui/tests/p12-activity/**`, `app/ui/tests/p12-settings/**`,
-  `app/ui/tests/demo/release120-scenes.test.tsx`; earlier Settings, agent-settings and
-  language-settings tests changed only where a heading's markup moves (named in the report)
+  `app/ui/tests/demo/release120-scenes.test.tsx`; changed by the test author: the item-text checks
+  of `app/ui/tests/p11-activity/checklist.test.tsx` (`expectChecklist`) and
+  `app/ui/tests/demo/release111-scenes.test.tsx:123-130`, to read an item's text without
+  `.explorer-menu-mark`; earlier Settings, agent-settings and language-settings tests changed only
+  where a heading's markup moves (named in the report)
 - Changelog: `changelog.d/activity-bar-ticks.added.md`, `changelog.d/settings-folds.added.md`
 
 ## Behaviour
@@ -38,18 +42,21 @@ session list's groups.
 - **C2. The categories**, in this order, with these headings and ids: Appearance (`appearance`),
   Sessions (`sessions`), Chat (`chat`), Notifications (`notifications`), Connections
   (`connections`), Viewers (`viewers`), Language servers (`languages`), Agents (`agents`). Each is
-  `<section className="settings-section" aria-labelledby>` with
-  `<h3><button className="settings-fold-toggle" aria-expanded aria-controls>`; the chevrons
+  `<section role="group" className="settings-section" aria-labelledby>` with
+  `<h3><button className="settings-fold-toggle" aria-expanded aria-controls>` and an always
+  rendered body `<div id hidden={folded}>`; the chevrons
   "▾ " and "▸ " as `.group-toggle`'s. All start unfolded.
 - **Storage.** `peroun.settingsFolded`: a JSON list of folded ids; absent, invalid JSON or not a
   list: none folded; unknown ids and repeats dropped. `storage` events from other windows apply.
-  A throwing write changes the fold in this window only, without a message.
+  A throwing write changes the fold in this window only (an in-memory overlay), without a
+  message; the next `storage` event replaces the overlay with the stored list.
 - **"Fold all" / "Unfold all"**: one button above the first category; "Fold all" while any is
-  open, "Unfold all" when all are folded; one write of the whole list.
-- **Mounting.** A body never opened since Settings mounted is not rendered; once opened it stays
-  mounted, `hidden` while folded.
+  open, "Unfold all" when all are folded; one write of the whole list, ids in category order.
+- **Mounting.** The content of a body never opened since Settings mounted is not rendered (the
+  body `div` is); once opened the content stays mounted, the body `hidden` while folded.
 - **C3.** Demo states `p12-settings-folds` (Chat and Notifications folded) and
-  `p12-activity-ticks` (the checklist open, Search and Agent configuration hidden, Settings ticked and
+  `p12-activity-ticks` (the checklist open, Search and Agent configuration hidden, Settings ticked
+  and
   disabled), described in `release120.ts` like `release111.ts`'s. The report notes the README
   shot P12-T05 takes: `docs/images/settings-folds-light.png` from `p12-settings-folds`.
 
@@ -80,8 +87,12 @@ UI tests, elements by role and accessible name; Settings through `app/ui/tests/t
 - `bad_storage_folds_nothing`: invalid JSON, a non-list, unknown ids, repeats: read as the rule
   says.
 - `other_windows_follow`: a `storage` event with `["sessions"]` folds Sessions.
-- `a_refused_write_folds_here_only`: `setItem` throws; the click still folds; no alert.
-- `fold_all_and_unfold_all`: "Fold all" folds eight and reads "Unfold all"; pressing it unfolds
+- `a_refused_write_folds_here_only`: `setItem` throws; the click still folds; no alert; a later
+  `storage` event with `[]` unfolds it.
+- `the_categories_are_groups`: each category has `role="group"` named by its heading; no new
+  `region` landmarks.
+- `fold_all_and_unfold_all`: "Fold all" folds eight, stores the ids in category order and reads
+  "Unfold all"; pressing it unfolds
   all and reads "Fold all"; one `setItem` per press.
 - `an_unopened_body_is_not_rendered`: stored all folded, mount Settings: the agent and language
   slots' lazy modules are not requested (the mocked slot records no render).

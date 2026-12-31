@@ -33,7 +33,9 @@ Decision 6. Re-review UI M1 to M3, platform 1 and spec N1 of the 1.1.1 fix wave.
   and the error shows as its alert. A send that succeeds keeps the focus on the status line.
 - **B4.** On the guide's signed-in read, a module-level follow-up takes the tab: it calls
   `accountSignInTabState(ptyId)` every 5,000 ms until an answer has `ended: true`, a call rejects,
-  or 60,000 ms have passed since the hand-over (at most 12 calls), then stops its timer. It
+  or 60,000 ms have passed since the hand-over (at most 12 calls after the hand-over, the first at
+  +5,000 ms; the guide's own two signed-in calls, the `Promise.all` and `last`, are not counted and
+  `last` stays), then stops its timer. It
   outlives the guide's unmount; a second hand-over of the same tab is ignored. From that read on,
   "Start again" is disabled.
 - **B5.** After a refused code, the refused alert and its "Start again" show, not the run's
@@ -45,8 +47,9 @@ UI tests under `app/ui/tests/p12-sign-in/`, mocking `../../src/api` as the 1.1.1
 them do (`app/ui/tests/p11-sign-in/` or the nearest sign-in tests); fake timers for B4; elements
 by role and accessible name; fake values only.
 
-- `the_ended_line_region_is_mounted_empty`: render the tab guide; a `status` element with no text
-  is present before the tab ends.
+- `the_ended_line_region_is_mounted_empty`: render the tab guide; inside the region "Finish
+  signing in", a `status` element (`.sign-in-guide-ended`) with no text is present before the tab
+  ends.
 - `the_ended_line_fills_the_same_region`: the tab state answers `ended: true, code: 1`; the same
   element (identity kept from the first query) now reads the ended line.
 - `a_refused_tab_code_shows_only_the_refused_alert` (B5): the tab answers `refused: true` and
@@ -62,8 +65,9 @@ by role and accessible name; fake values only.
 - `the_follow_up_asks_until_the_tab_ends`: status signed in at once, tab state not ended: the
   guide closes; at 5,000 ms steps the follow-up calls `accountSignInTabState` again; once an
   answer has `ended: true` no further call comes in 20 s.
-- `the_follow_up_stops_after_a_minute`: the tab never ends: at most 12 calls in all within
-  65,000 ms, none after.
+- `the_follow_up_stops_after_a_minute`: the tab never ends: after the hand-over, at most 12 calls
+  (the first at +5,000 ms; the guide's two signed-in calls not counted) within 65,000 ms, none
+  after.
 - `the_follow_up_stops_on_a_rejection`: a call rejects: no further call.
 - `the_follow_up_outlives_the_guide`: the guide unmounts after the hand-over; the calls go on.
 - `one_follow_up_per_tab`: two hand-overs of one `ptyId` give one call per step.
