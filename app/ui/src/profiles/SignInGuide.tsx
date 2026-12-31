@@ -171,7 +171,34 @@ const STEP_3_END =
   "Peroun types it at the terminal's “Paste code here if prompted >” line and presses Enter. You can also click the terminal, paste the code there and press Enter.";
 const PREFIX = "Sign in: ";
 
-type Seen = { address: string | null; refused: boolean; failed: boolean };
+type Seen = { address: string | null; refused: boolean; failed: boolean; signedIn?: boolean };
+
+// The core's tab keep: a tab handed over is asked at most this long, one call a poll.
+const TAB_KEEP_CALLS = 60_000 / ACCOUNT_STATUS_POLL_MS;
+const followed = new Set<string>();
+
+// Asks a signed-in tab's state until it ends, so the core can end a prompt that shows late.
+// It outlives the guide; a tab already followed is not taken twice.
+function followUp(ptyId: string, last: Promise<{ ended: boolean } | null>) {
+  if (followed.has(ptyId)) return;
+  followed.add(ptyId);
+  let left = TAB_KEEP_CALLS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let over = false;
+  const stop = () => {
+    over = true;
+    clearTimeout(timer);
+    followed.delete(ptyId);
+  };
+  const next = () => {
+    if (over) return;
+    if (left-- <= 0) return stop();
+    timer = setTimeout(ask, ACCOUNT_STATUS_POLL_MS);
+  };
+  const ask = () => accountSignInTabState(ptyId).then((s) => (s?.ended ? stop() : next()), stop);
+  next();
+  void last.then((s) => s?.ended && stop());
+}
 
 // Asks the status and the tab's state every poll, never two at once, and at the tab's end.
 function useTabState(connection: string, ptyId: string, done: () => void): Seen {
@@ -202,8 +229,10 @@ function useTabState(connection: string, ptyId: string, done: () => void): Seen 
         const ended = !!state?.ended || exit !== null;
         if (status?.state === "signedIn") {
           live = false;
+          setSeen((s) => ({ ...s, signedIn: true }));
           // The core ends a tab's waiting login inside this call, by its own status.
           const last = ended ? null : accountSignInTabState(ptyId).catch(() => null);
+          if (last) followUp(ptyId, last);
           return void Promise.resolve(last).then(() => !gone && finished.current());
         }
         const code = state?.ended ? state.code : (exit?.code ?? null);
@@ -298,7 +327,7 @@ function TabGuide({
         <button type="button" onClick={() => opener.focus(tab.ptyId)}>
           Show the terminal
         </button>
-        <button type="button" onClick={() => end.current("again")}>
+        <button type="button" disabled={seen.signedIn} onClick={() => end.current("again")}>
           Start again
         </button>
         <button type="button" onClick={() => end.current("closed")}>
