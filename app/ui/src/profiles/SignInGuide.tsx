@@ -54,6 +54,13 @@ function CodeField({ send, busy }: { send: (code: string) => Promise<void>; busy
   const [note, setNote] = useState<string | null>(null);
   const [noClipboard, setNoClipboard] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // A refused send hands the focus back to the field once it enables again.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current || busy) return;
+    refocus.current = false;
+    input.current?.focus();
+  });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -62,7 +69,10 @@ function CodeField({ send, busy }: { send: (code: string) => Promise<void>; busy
     if (!isCode(code)) return setNote(NOT_A_CODE);
     setValue("");
     setNote(null);
-    send(code).catch((err) => setNote(text(err)));
+    send(code).catch((err) => {
+      refocus.current = true;
+      setNote(text(err));
+    });
   };
   const paste = () => {
     setNoClipboard(false);
@@ -107,19 +117,21 @@ function CodePart({
   printed: string | null;
   onChecking?: (on: boolean) => void;
 }) {
-  const [checking, setChecking] = useState(false);
+  const [checking, setState] = useState(false);
   const report = useRef(onChecking);
   report.current = onChecking;
-  useEffect(() => {
-    report.current?.(checking);
-    return () => report.current?.(false);
-  }, [checking]);
+  // The panel hears it in the same update, so its focus never lags the field's.
+  const setChecking = useRef((on: boolean) => {
+    setState(on);
+    report.current?.(on);
+  }).current;
+  useEffect(() => () => report.current?.(false), []);
   useEffect(
     () =>
       onAccountSignIn((e) => {
         if (e.loginId === loginId && e.phase !== "url") setChecking(false);
       }),
-    [loginId],
+    [loginId, setChecking],
   );
   const send = (code: string) => {
     setChecking(true);
