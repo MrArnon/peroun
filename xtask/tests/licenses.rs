@@ -10,7 +10,7 @@ use xtask::{
 const SDK: &str = "@anthropic-ai/claude-agent-sdk";
 const SDK_LICENSE: &str = "SEE LICENSE IN README.md";
 
-const EXPECTED: [&str; 14] = [
+const EXPECTED: [&str; 15] = [
     "MIT",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
@@ -24,6 +24,7 @@ const EXPECTED: [&str; 14] = [
     "CC0-1.0",
     "Unlicense",
     "BlueOak-1.0.0",
+    "BSL-1.0",
     "MPL-2.0",
 ];
 
@@ -68,7 +69,7 @@ fn deny_toml_parse() {
 
 #[test]
 fn contributing_parse() {
-    let text = "# Guide\n\n## Dependencies and licenses\n\nThis project is Apache-2.0. A dependency must use one of these\nlicenses: MIT, Apache-2.0 (with or without LLVM exception), BSD-2-Clause, BSD-3-Clause, ISC, 0BSD,\nZlib, Unicode-3.0, Unicode-DFS-2016, CC0-1.0, Unlicense, BlueOak-1.0.0, or MPL-2.0 (as an\nunmodified dependency only). Everything else, including GPL, is not accepted.\n\n## Next section\n\nMIT-licensed text here is ignored.\n";
+    let text = "# Guide\n\n## Dependencies and licenses\n\nThis project is Apache-2.0. A dependency must use one of these\nlicenses: MIT, Apache-2.0 (with or without LLVM exception), BSD-2-Clause, BSD-3-Clause, ISC, 0BSD,\nZlib, Unicode-3.0, Unicode-DFS-2016, CC0-1.0, Unlicense, BlueOak-1.0.0, BSL-1.0, or MPL-2.0 (as\nan unmodified dependency only). Everything else, including GPL, is not accepted.\n\n## Next section\n\nMIT-licensed text here is ignored.\n";
     let parsed = contributing_allowlist(text).unwrap();
     assert_eq!(set(&parsed), expected());
 

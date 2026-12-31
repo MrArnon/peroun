@@ -21,6 +21,7 @@ const ALLOWED: &[&str] = &[
     "CC0-1.0",
     "Unlicense",
     "BlueOak-1.0.0",
+    "BSL-1.0",
     "MPL-2.0",
 ];
 

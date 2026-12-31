@@ -15,7 +15,7 @@ license.
   the Developer Certificate of Origin; there is no CLA.
 - Dependencies and copied code must use an allowlisted license: MIT, Apache-2.0 (with or without
   LLVM exception), BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, Zlib, Unicode-3.0, Unicode-DFS-2016,
-  CC0-1.0, Unlicense, BlueOak-1.0.0, MPL-2.0 (unmodified dependency only).
+  CC0-1.0, Unlicense, BlueOak-1.0.0, BSL-1.0, MPL-2.0 (unmodified dependency only).
 - `cargo deny` and an npm license check enforce the list in the quality gate.
 - Copyleft projects (for example opcode, AGPL-3.0; Zed, GPL-3.0) are not read or copied from.
 - Named exception: `@anthropic-ai/claude-agent-sdk`, distributed under Anthropic's terms, used as
