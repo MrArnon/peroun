@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, waitFor, within } from "@testing-library/react";
 import { expect, type Mock, vi } from "vitest";
 import type { AgentDescription } from "../../src/agent-types";
 import type { AgentInfo, AgentList, HistoryReport } from "../../src/api";
@@ -123,7 +123,7 @@ export function deferred<T>() {
 export async function renderSettings(ready: string | null = ROW_A.name) {
   const AgentSettings = (await import("../../src/agents/AgentSettings")).default;
   const result = render(<AgentSettings />);
-  await screen.findByRole("heading", { name: "Agents" });
+  await waitFor(() => expect(document.querySelector(".agent-settings")).not.toBeNull());
   await waitFor(() => innermost("Runs through its own backend, with connection profiles."));
   await waitFor(() => expect(api.agentsList).toHaveBeenCalled());
   if (ready !== null) await waitShown(ready);

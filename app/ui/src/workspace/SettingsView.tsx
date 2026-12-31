@@ -31,6 +31,7 @@ import {
   setNotificationsEnabled,
   setNotifyInFront,
 } from "./attention";
+import { type FoldId, SettingsFold, useSettingsFolds } from "./settingsFolds";
 import { initGit, LIVE_REMOVAL_CHOICES, liveRemoval, setInitGit, setLiveRemoval } from "./store";
 
 // In the attention listener's chunk, which loads after the first paint anyway.
@@ -194,17 +195,20 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
       () => setRefused(true),
     );
   };
+  const folds = useSettingsFolds();
+  const fold = (id: FoldId) => ({ folded: folds.isFolded(id), onToggle: () => folds.toggle(id) });
   return (
     <div className="settings">
-      <section className="settings-section">
-        <h3>Appearance</h3>
+      <button type="button" className="settings-fold-all" onClick={folds.foldAll}>
+        {folds.all ? "Unfold all" : "Fold all"}
+      </button>
+      <SettingsFold title="Appearance" {...fold("appearance")}>
         <div className="settings-row">
           <label htmlFor={themeId}>Theme</label>
           <ThemeSelect id={themeId} />
         </div>
-      </section>
-      <section className="settings-section">
-        <h3>Sessions</h3>
+      </SettingsFold>
+      <SettingsFold title="Sessions" {...fold("sessions")}>
         <div className="settings-row">
           <label htmlFor={modeId}>Default mode for new sessions</label>
           <select
@@ -331,9 +335,8 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
             {refused ? <p role="alert">Peroun could not save this change.</p> : null}
           </div>
         )}
-      </section>
-      <section className="settings-section">
-        <h3>Chat</h3>
+      </SettingsFold>
+      <SettingsFold title="Chat" {...fold("chat")}>
         <label className="settings-check">
           <input
             type="checkbox"
@@ -345,9 +348,8 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
           />
           Show tool details unfolded
         </label>
-      </section>
-      <section className="settings-section">
-        <h3>Notifications</h3>
+      </SettingsFold>
+      <SettingsFold title="Notifications" {...fold("notifications")}>
         <label className="settings-check">
           <input
             type="checkbox"
@@ -385,17 +387,19 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
         <Suspense>
           <TerminalNotifySettings />
         </Suspense>
-      </section>
-      <section className="settings-section">
-        <h3>Connections</h3>
+      </SettingsFold>
+      <SettingsFold title="Connections" {...fold("connections")}>
         <ProfilesPanel onChanged={onProfilesChanged} />
-      </section>
-      <section className="settings-section">
-        <h3>Viewers</h3>
+      </SettingsFold>
+      <SettingsFold title="Viewers" {...fold("viewers")}>
         <QueryToolSetting />
-      </section>
-      <LanguageSettingsSlot />
-      <AgentSettingsSlot />
+      </SettingsFold>
+      <SettingsFold title="Language servers" {...fold("languages")}>
+        <LanguageSettingsSlot />
+      </SettingsFold>
+      <SettingsFold title="Agents" {...fold("agents")}>
+        <AgentSettingsSlot />
+      </SettingsFold>
     </div>
   );
 }

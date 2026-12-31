@@ -186,6 +186,8 @@ export const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
   ...RELEASE11_STEPS,
   ...P11_STEPS,
   settings: async () => (await until(() => button("Settings"))).click(),
+  "p12-settings-folds": async () => (await until(() => button("Settings"))).click(),
+  "p12-activity-ticks": P11_STEPS["p11-activity-menu"],
   "new-session": async () => (await until(() => button("New session"))).click(),
   "mode-menu": async () => {
     await click("Mode: Auto");

@@ -121,7 +121,12 @@ const STATES: Record<P11State, () => void> = {
   "p11-activity-menu": () => {
     const menu = screen.getByRole("menu", { name: "Activity bar buttons" });
     const items = within(menu).getAllByRole("menuitemcheckbox");
-    expect(items.map((i) => i.textContent)).toEqual([
+    const labelOf = (el: HTMLElement) => {
+      const copy = el.cloneNode(true) as HTMLElement;
+      for (const mark of copy.querySelectorAll(".explorer-menu-mark")) mark.remove();
+      return copy.textContent;
+    };
+    expect(items.map(labelOf)).toEqual([
       "Sessions",
       "Files",
       "Search",

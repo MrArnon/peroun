@@ -25,6 +25,7 @@ import {
   release11Scene,
 } from "./release11";
 import { P11_STATES, P11_TITLES, type P11State, p11Scene } from "./release111";
+import { isP12State, P12_STATES, P12_TITLES, type P12State, p12Scene } from "./release120";
 import { VIEWER_STATES, VIEWER_TITLES, type ViewerState, viewerScene } from "./viewers";
 
 export type DemoState =
@@ -51,7 +52,8 @@ export type DemoState =
   | ConfigState
   | ReleaseState
   | Release11State
-  | P11State;
+  | P11State
+  | P12State;
 
 /** Scenes of the Plugins and MCP manager. */
 export const MANAGER_STATES = [
@@ -86,6 +88,7 @@ export { FOLLOW_UP_STATES, type FollowUpState } from "./followUp";
 export { RELEASE_STATES, type ReleaseState } from "./release";
 export { RELEASE11_STATES, type Release11State } from "./release11";
 export { P11_STATES, type P11State } from "./release111";
+export { P12_STATES, type P12State } from "./release120";
 export { VIEWER_STATES, type ViewerState } from "./viewers";
 
 export const DEMO_STATES: { id: DemoState; title: string }[] = [
@@ -133,6 +136,7 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   ...RELEASE_STATES.map((id) => ({ id, title: RELEASE_TITLES[id] })),
   ...RELEASE11_STATES.map((id) => ({ id, title: RELEASE11_TITLES[id] })),
   ...P11_STATES.map((id) => ({ id, title: P11_TITLES[id] })),
+  ...P12_STATES.map((id) => ({ id, title: P12_TITLES[id] })),
 ];
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -507,6 +511,7 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
   if (isReleaseState(state)) return releaseScene(state, base, chat);
   if (isRelease11State(state)) return release11Scene(state, base, now);
   if (isP11State(state)) return p11Scene(state, base, now);
+  if (isP12State(state)) return p12Scene(state, chat);
   switch (state) {
     case "empty":
     case "new-session":

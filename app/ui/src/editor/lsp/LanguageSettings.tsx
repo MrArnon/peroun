@@ -32,8 +32,7 @@ export function LanguageSettings() {
   const then = (work: Promise<unknown>) => run(work.then(load));
 
   return (
-    <section className="settings-section">
-      <h3>Language servers</h3>
+    <>
       {error ? <p role="alert">{error}</p> : null}
       {languages === null ? (
         <p className="settings-hint">Loading…</p>
@@ -87,7 +86,7 @@ export function LanguageSettings() {
           ))}
         </ul>
       )}
-    </section>
+    </>
   );
 }
 

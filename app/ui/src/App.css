@@ -2247,11 +2247,27 @@ button {
   cursor: pointer;
 }
 
-.group-toggle::before {
+.settings-fold-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.settings-fold-all {
+  align-self: flex-start;
+}
+
+.group-toggle::before,
+.settings-fold-toggle::before {
   content: "▾ ";
 }
 
-.group-toggle[aria-expanded="false"]::before {
+.group-toggle[aria-expanded="false"]::before,
+.settings-fold-toggle[aria-expanded="false"]::before {
   content: "▸ ";
 }
 

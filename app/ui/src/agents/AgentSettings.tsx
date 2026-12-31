@@ -624,8 +624,7 @@ export default function AgentSettings() {
 
   const customs = agents?.filter((a) => a.custom) ?? [];
   return (
-    <section className="settings-section agent-settings" aria-labelledby={`${uid}h`}>
-      <h3 id={`${uid}h`}>Agents</h3>
+    <div className="agent-settings">
       {notice && <p className="settings-hint">{withMarks(notice)}</p>}
       {failure && (
         <p role="alert" className="field-error">
@@ -653,6 +652,6 @@ export default function AgentSettings() {
       {editing && (
         <CustomForm agent={editing.agent} onClose={() => setEditing(null)} onSaved={saved} />
       )}
-    </section>
+    </div>
   );
 }

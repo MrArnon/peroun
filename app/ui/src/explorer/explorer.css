@@ -170,6 +170,12 @@
   color: var(--muted-fg);
 }
 
+.explorer-menu-mark {
+  display: inline-block;
+  inline-size: 1.2em;
+  color: currentColor;
+}
+
 .explorer-menu button[aria-disabled="true"] {
   color: var(--muted-fg);
   cursor: default;
