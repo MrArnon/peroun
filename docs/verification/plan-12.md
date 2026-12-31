@@ -147,11 +147,12 @@ policy as a response header: `p12-settings-folds` and `p12-activity-ticks` in li
   request left the app's origin.
 - F1, fixed in one wave and checked again (`f06b861a`): in the browser the generated chevron
   joined each toggle's accessible name, so the headings read "▾ Appearance" and the like, against
-  the spec's "the headings keep their names" (lane C's review Minor 2; jsdom does not compute
-  generated content, so no unit test saw it). The fold toggles' chevrons now carry empty
-  alternative text (`content: "▾ " / ""`), and the plain rule stays first for an engine without
-  it; `tests/p12-release/fold-chevron-name.test.ts` pins both. The session list's group toggles
-  share the plain rule and still read their chevron (left, in [Known limits](#known-limits)).
+  the spec's "the headings keep their names" (lane C's review Minor 2; the unit tests' document
+  model computes no generated content, so no unit test saw it). The fold toggles' chevrons now
+  carry empty alternative text (`content: "▾ " / ""`), and the plain rule stays first for an
+  engine without it; `tests/p12-release/fold-chevron-name.test.ts` pins both. The session
+  list's group toggles share the plain rule and still read their chevron (left, in
+  [Known limits](#known-limits)).
 - The README's new shot: `settings-folds-light.png`, `p12-settings-folds` in light at 1280×800,
   214,251 B, under 300 KB. Review shots of both scenes in both themes, folded and unfolded, stay
   outside the repository (`/tmp/peroun-1-2-0-shots/`).
