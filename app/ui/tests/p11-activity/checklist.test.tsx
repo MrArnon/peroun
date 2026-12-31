@@ -44,12 +44,19 @@ afterEach(() => {
   window.dispatchEvent(new StorageEvent("storage", { key: "peroun.activityHidden" }));
 });
 
+// An item's text without its tick mark.
+const labelOf = (el: HTMLElement) => {
+  const copy = el.cloneNode(true) as HTMLElement;
+  for (const mark of copy.querySelectorAll(".explorer-menu-mark")) mark.remove();
+  return copy.textContent ?? "";
+};
+
 const expectChecklist = (menu: HTMLElement, unchecked: string[] = []) => {
   const all = items(menu);
   expect(all).toHaveLength(VIEWS.length);
   all.forEach((el, i) => {
     const name = ALL[i];
-    expect(el.textContent?.startsWith(name), `item ${i} is ${name}`).toBe(true);
+    expect(labelOf(el).startsWith(name), `item ${i} is ${name}`).toBe(true);
     expect(el).toHaveAttribute("aria-checked", unchecked.includes(name) ? "false" : "true");
   });
 };

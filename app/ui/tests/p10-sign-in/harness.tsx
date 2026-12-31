@@ -196,7 +196,7 @@ export async function renderAgents(open: Mock = vi.fn(), rows: AgentInfo[] = [RO
       <AgentSettings />
     </TerminalOpener.Provider>,
   );
-  await screen.findByRole("heading", { name: "Agents" });
+  await waitFor(() => expect(document.querySelector(".agent-settings")).not.toBeNull());
   await waitFor(() => expect(api.agentsList).toHaveBeenCalled());
   for (const row of rows) await waitFor(() => innermost(row.name));
   return result;

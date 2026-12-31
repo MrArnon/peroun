@@ -26,8 +26,9 @@ test("language_settings_list_programs_and_folders", async () => {
   const LanguageSettings = (await import("../../src/editor/lsp/LanguageSettings")).default;
   render(<LanguageSettings />);
 
-  expect(await screen.findByRole("heading", { name: "Language servers" })).toBeInTheDocument();
   expect((await screen.findAllByText(/Python/)).length).toBeGreaterThan(0);
+  // The Settings fold gives the heading now.
+  expect(screen.queryByRole("heading", { name: "Language servers" })).toBeNull();
   expect(screen.getAllByText(new RegExp(PROGRAM)).length).toBeGreaterThan(0);
   expect(screen.getAllByText(/Fakelang/).length).toBeGreaterThan(0);
   expect(screen.getByText(/Not found/)).toBeInTheDocument();
