@@ -2285,3 +2285,157 @@ fn the_tab_ctrl_c_needs_the_same_prompt() {
     assert_eq!(wait_ctrl_cs(&rig.lab, 1), 1, "the drain after that answer");
     assert_eq!(started(&rig.lab, STATUS), before + 2);
 }
+
+#[test]
+fn two_terminal_sign_ins_at_once_open_one_tab() {
+    let lab = Lab::new();
+    lab.script(&waiting(&["wait"]));
+    let rig = Rig::new(lab, Clock::real());
+    let sub = choice(rig.parts, LABELS[0]);
+    let gate = Barrier::new(2);
+    let (gate, rig, sub) = (&gate, &rig, &sub);
+    let ids: Vec<String> = std::thread::scope(|s| {
+        let calls: Vec<_> = (0..2)
+            .map(|_| {
+                s.spawn(move || {
+                    gate.wait();
+                    let opened = sign_in_terminal_with(
+                        &rig.parts.deps(),
+                        rig.hub,
+                        rig.tabs,
+                        Some(&rig.lab.home),
+                        Some(sub),
+                    )
+                    .expect("the sign-in tab opens");
+                    let opened = serde_json::to_value(opened).unwrap();
+                    id_of(&opened).to_string()
+                })
+            })
+            .collect();
+        calls.into_iter().map(|c| c.join().unwrap()).collect()
+    });
+    assert_eq!(ids[0], ids[1], "both callers get the one tab");
+    assert_eq!(rig.hub.list().len(), 1, "one tab");
+    assert!(rig.lab.wait_mark("prompted", WAIT));
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(logins(&rig.lab).len(), 1, "one login run");
+}
+
+// Each status run starts after the one before it ended.
+fn one_status_at_a_time(lab: &Lab) {
+    let runs = lab.runs_of(STATUS);
+    for pair in runs.windows(2) {
+        let end = pair[0].end.expect("each status run ended");
+        assert!(pair[1].at > end, "two status runs at once: {runs:?}");
+    }
+}
+
+// A run at its prompt whose poll status, slowed by `sleep` ms, has started at 5,000 ms.
+fn polling(
+    lab: &Lab,
+    script: &[String],
+    sleep: u64,
+    signed_in: bool,
+) -> (SignInRun, String, Parts) {
+    lab.script(script);
+    let parts = owner(lab, Clock::manual());
+    let (run, id) = start(lab, parts, LABELS[0]);
+    if signed_in {
+        lab.sign_in(&lab.owner_config());
+    }
+    lab.status_sleep(sleep);
+    let before = started(lab, STATUS);
+    parts.clock.set_ms(ACCOUNT_STATUS_POLL_MS);
+    wait_started(lab, STATUS, before + 1);
+    (run, id, parts)
+}
+
+#[test]
+fn an_exit_during_a_status_runs_no_second_status() {
+    let lab = Lab::new();
+    let script = waiting(&["await go", "credentials", "exit 0"]);
+    let (run, id, _) = polling(&lab, &script, 1_000, false);
+    lab.mark("go");
+    let (events, result) = run.finish(WAIT);
+    assert_eq!(result.as_deref(), Ok(id.as_str()));
+    assert_eq!(events.last().map(phase), Some("done"), "{events:?}");
+    one_status_at_a_time(&lab);
+}
+
+#[test]
+fn a_cancel_while_waiting_for_the_status_is_cancelled() {
+    let lab = Lab::new();
+    let (run, id, _) = polling(&lab, &waiting(&["await go", "exit 0"]), 120_000, false);
+    std::thread::sleep(Duration::from_millis(300));
+    let status = lab.runs_of(STATUS).pop().unwrap();
+    assert!(status.end.is_none() && alive(status.pid), "the status runs");
+    let login = logins(&lab).pop().unwrap();
+    lab.mark("go");
+    assert!(gone_within(login.pid, GONE), "the login exited");
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(run.nothing_for(Duration::from_millis(500)), "it waits");
+
+    sign_in_cancel(&id);
+    let (events, result) = run.finish(WAIT);
+    assert_eq!(result.as_deref(), Ok(id.as_str()));
+    let end = events.last().expect("an outcome");
+    assert_eq!(phase(end), "failed", "{events:?}");
+    assert_eq!(field(end, "message"), Some("Cancelled"));
+    let wait = Duration::from_millis(ACCOUNT_CANCEL_MS + 2_000);
+    assert!(gone_within(status.pid, wait), "the status run was stopped");
+    assert_eq!(lab.runs_of(STATUS).last().unwrap().pid, status.pid);
+    assert!(
+        lab.runs_of(STATUS)
+            .iter()
+            .rev()
+            .skip(1)
+            .all(|r| r.end.is_some())
+    );
+}
+
+// The poll status starts at 5,000 ms and answers at 6,500 ms by the run's clock.
+fn answered_at_6_500(lab: &Lab, script: &[String], signed_in: bool) -> (SignInRun, String, Parts) {
+    let (run, id, parts) = polling(lab, script, 1_000, signed_in);
+    let done = ended(lab, STATUS);
+    parts.clock.set_ms(6_500);
+    wait_ended(lab, STATUS, done + 1);
+    std::thread::sleep(Duration::from_millis(500));
+    (run, id, parts)
+}
+
+#[test]
+fn the_drain_counts_from_the_answer() {
+    let lab = Lab::new();
+    let (run, id, parts) = answered_at_6_500(&lab, &waiting(&["wait"]), true);
+    let login = logins(&lab).pop().unwrap();
+    let sleeper = lab.sleeper_pid();
+    parts.clock.set_ms(6_500 + ACCOUNT_DONE_DRAIN_MS - 100);
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(
+        alive(login.pid),
+        "the drain counts from the answer at 6,500 ms"
+    );
+    parts.clock.set_ms(6_500 + ACCOUNT_DONE_DRAIN_MS + 100);
+    let (events, result) = run.finish(WAIT);
+    assert_eq!(result.as_deref(), Ok(id.as_str()));
+    assert_eq!(phases(&events), ["done"], "{events:?}");
+    assert_stopped(&lab, &login, sleeper);
+}
+
+#[test]
+fn the_next_status_comes_after_the_answer() {
+    let lab = Lab::new();
+    let (run, id, parts) = answered_at_6_500(&lab, &waiting(&["wait"]), false);
+    let _ = fs::remove_file(lab.ctl.join("status.sleep"));
+    let n = started(&lab, STATUS);
+    parts.clock.set_ms(6_500 + ACCOUNT_STATUS_POLL_MS - 100);
+    assert!(run.nothing_for(Duration::from_millis(1_500)));
+    assert_eq!(
+        started(&lab, STATUS),
+        n,
+        "no status before {ACCOUNT_STATUS_POLL_MS} ms after the answer"
+    );
+    parts.clock.set_ms(6_500 + ACCOUNT_STATUS_POLL_MS + 100);
+    wait_started(&lab, STATUS, n + 1);
+    cancel(&run, &id);
+}
