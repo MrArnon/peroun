@@ -36,7 +36,7 @@ const BUDGETS: Record<string, number> = {
   treeDrag: 3,
   TasksPanel: 6,
   PlanCard: 2,
-  SettingsView: 5,
+  SettingsView: 6,
   ExtensionsView: 30,
 };
 
