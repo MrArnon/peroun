@@ -63,6 +63,11 @@ export function ContextMenu({ label, at, choices, onClose }: Props) {
         };
         const inside = (
           <>
+            {c.kind === "checkbox" && c.checked !== undefined && (
+              <span className="explorer-menu-mark" aria-hidden="true">
+                {c.checked ? "✓" : ""}
+              </span>
+            )}
             {c.label}
             {c.hint && <span className="explorer-menu-hint">{c.hint}</span>}
           </>

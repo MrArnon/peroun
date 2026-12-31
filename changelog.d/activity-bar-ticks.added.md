@@ -1,0 +1,1 @@
+- The activity bar's right-click menu shows a tick beside each shown button.

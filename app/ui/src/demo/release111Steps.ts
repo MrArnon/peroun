@@ -21,9 +21,16 @@ const rowOf = (name: string) =>
     r.querySelector(".profile-item")?.textContent?.startsWith(name),
   ) ?? null;
 
+const textOf = (b: HTMLElement) =>
+  [...b.childNodes]
+    .filter((n) => !(n instanceof HTMLElement && n.classList.contains("explorer-menu-mark")))
+    .map((n) => n.textContent ?? "")
+    .join("")
+    .trim();
+
 const buttonIn = (root: Element | null | undefined, name: string) =>
   [...(root?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-    (b) => b.getAttribute("aria-label") === name || b.textContent?.trim() === name,
+    (b) => b.getAttribute("aria-label") === name || textOf(b) === name,
   ) ?? null;
 
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
