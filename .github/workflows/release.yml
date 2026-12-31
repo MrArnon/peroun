@@ -230,7 +230,7 @@ jobs:
               break
             } catch {
               $message = ($_ | Out-String) -replace "`r?`n", " "
-              Write-Output "::warning title=portable archive, try $try::$message"
+              Write-Output "::warning title=portable archive try $try::$message"
               if ($try -eq 3) { Write-Output "::error title=portable archive::$message"; exit 1 }
               Start-Sleep -Seconds 10
             }
