@@ -39,6 +39,11 @@
   flex: none;
 }
 
+/* A link keeps room for its ellipsis and reveal button; the name gives way instead. */
+.tool-row > .tool-summary:not(.tool-counts) {
+  min-width: min(8ch, 30%);
+}
+
 .tool-status {
   display: inline-grid;
   flex: none;
@@ -64,6 +69,17 @@
   margin: var(--space-1) 0 2px;
   color: var(--muted-fg);
   font-size: var(--text-small);
+}
+
+/* Narrow panes drop the counts first; the button's tooltip keeps them. */
+@container (max-width: 320px) {
+  .tool-counts {
+    display: none;
+  }
+}
+
+.tool-group .tool-toggle > .tool-name {
+  font-weight: inherit;
 }
 
 .tool-group-items {

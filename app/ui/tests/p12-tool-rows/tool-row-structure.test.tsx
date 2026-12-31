@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import * as api from "../../src/api";
 import { LinkRoot } from "../../src/chat/FileLink";
 import { ToolCard } from "../../src/chat/ToolCard";
+import { ToolGroup } from "../../src/chat/ToolGroup";
 
 vi.mock("../../src/api", () => ({
   resolvePath: vi.fn(),
@@ -67,4 +68,24 @@ test("counts_follow_the_link", async () => {
     "tool-summary tool-counts",
     "tool-status tool-done",
   ]);
+});
+
+test("a_name_has_its_full_text_as_its_tooltip", () => {
+  const long = "fake_server_with_a_long_name__fetch_every_record";
+  const box = show(tool("n1", long, { query: "fake" }));
+  expect(box.querySelector(".tool-name")).toHaveAttribute("title", long);
+});
+
+test("a_group_label_truncates_as_a_name", () => {
+  const box = render(
+    <ToolGroup
+      items={[
+        tool("g1", "Read", { file_path: "/fake/one.ts" }),
+        tool("g2", "Read", { file_path: "/fake/two.ts" }),
+      ]}
+    />,
+  ).container;
+  expect(box.querySelector(".tool-row > .tool-toggle > .tool-name")?.textContent).toBe(
+    "Read 2 files",
+  );
 });

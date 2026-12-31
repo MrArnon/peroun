@@ -37,8 +37,10 @@ test("the_tool_name_truncates_inside_its_button", () => {
     "text-overflow": "ellipsis",
     "white-space": "nowrap",
   });
-  expect(rule(".tool-name").flex ?? "").not.toBe("none");
-  expect(rule(".tool-name")["flex-shrink"] ?? "").not.toBe("0");
+  const name = rule(".tool-name");
+  const flex = name.flex === "none" ? "0 0 auto" : (name.flex ?? "");
+  const shrink = name["flex-shrink"] ?? /^[\d.]+\s+([\d.]+)/.exec(flex)?.[1] ?? "1";
+  expect(Number(shrink)).toBeGreaterThan(0);
 });
 
 test("the_button_never_draws_past_its_own_box", () => {
@@ -72,4 +74,17 @@ test("no_tool_row_part_is_positioned", () => {
     if (!b.selectors.some((s) => parts.test(s))) continue;
     expect(b.decls.position ?? "static", b.selectors.join(", ")).toBe("static");
   }
+});
+
+test("a_summary_beside_the_button_keeps_a_floor", () => {
+  const floor = rule(".tool-row > .tool-summary:not(.tool-counts)")["min-width"] ?? "0";
+  expect(floor).toMatch(/\dch/);
+});
+
+test("a_narrow_pane_drops_the_counts", () => {
+  const narrow =
+    /@container\s*\(max-width:\s*(\d+)px\)\s*\{\s*\.tool-counts\s*\{\s*display:\s*none;?\s*\}/.exec(
+      css,
+    );
+  expect(Number(narrow?.[1] ?? 0)).toBeGreaterThanOrEqual(240);
 });
