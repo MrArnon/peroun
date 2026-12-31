@@ -193,7 +193,9 @@ export function ToolCard({ item }: { item: ToolItem }) {
         >
           <Icon name={open ? "chevron-down" : "chevron-right"} />
           <Icon name={Object.hasOwn(TOOL_ICONS, item.name) ? TOOL_ICONS[item.name] : "dot"} />
-          <span className="tool-name">{item.name}</span>
+          <span className="tool-name" title={item.name}>
+            {item.name}
+          </span>
           {!linked && <span className="tool-summary">{visibleText(summary)}</span>}
         </button>
         {linked && (

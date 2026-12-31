@@ -1,6 +1,7 @@
 .tool-toggle {
   flex: 0 1 auto;
   max-width: 100%;
+  overflow: hidden;
 }
 
 .tool-card {
@@ -21,14 +22,26 @@
   color: var(--muted-fg);
 }
 
+/* A zero basis that grows up to its text: summaries give way before the name does. */
 .tool-summary {
+  flex: 1 1 0;
   min-width: 0;
+  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted-fg);
   font-family: var(--font-mono);
   font-size: var(--text-small);
+}
+
+.tool-counts {
+  flex: none;
+}
+
+/* A link keeps room for its ellipsis and reveal button; the name gives way instead. */
+.tool-row > .tool-summary:not(.tool-counts) {
+  min-width: min(8ch, 30%);
 }
 
 .tool-status {
@@ -56,6 +69,17 @@
   margin: var(--space-1) 0 2px;
   color: var(--muted-fg);
   font-size: var(--text-small);
+}
+
+/* Narrow panes drop the counts first; the button's tooltip keeps them. */
+@container (max-width: 320px) {
+  .tool-counts {
+    display: none;
+  }
+}
+
+.tool-group > .tool-row > .tool-toggle > .tool-name {
+  font-weight: inherit;
 }
 
 .tool-group-items {

@@ -23,7 +23,7 @@ export const ToolGroup = memo(function ToolGroup({ items }: { items: ToolItem[] 
         <button type="button" className="tool-toggle" aria-expanded={open} onClick={toggle}>
           <Icon name={open ? "chevron-down" : "chevron-right"} />
           <Icon name="search" />
-          {groupLabel(items)}
+          <span className="tool-name">{groupLabel(items)}</span>
         </button>
         <StatusIcon status={groupStatus(items)} />
       </div>
