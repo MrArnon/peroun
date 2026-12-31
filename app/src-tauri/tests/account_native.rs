@@ -3,6 +3,7 @@ mod harness;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Barrier;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
@@ -733,11 +734,13 @@ fn unreadable_status_is_unknown() {
     assert_eq!(status["state"], "unknown");
 }
 
-// Moves the clock to `ms` and waits for the poll it allows to have answered.
+// Moves the clock to `ms` and waits for the poll it allows to have answered, and for the core
+// to have read that answer before the clock moves again.
 fn poll_at(lab: &Lab, parts: Parts, ms: u64) {
     let before = ended(lab, STATUS);
     parts.clock.set_ms(ms);
     wait_ended(lab, STATUS, before + 1);
+    std::thread::sleep(Duration::from_millis(500));
 }
 
 fn assert_stopped(lab: &Lab, login: &RunRecord, sleeper: Option<u32>) {
@@ -1729,9 +1732,14 @@ fn ctrl_cs(lab: &Lab) -> usize {
 
 #[cfg(unix)]
 fn counted_tab(script: &[String]) -> (Rig, String) {
+    counted_tab_on(script, Clock::real())
+}
+
+#[cfg(unix)]
+fn counted_tab_on(script: &[String], clock: Clock) -> (Rig, String) {
     let lab = Lab::new();
     lab.script(script);
-    let mut parts = owner(&lab, Clock::real());
+    let mut parts = owner(&lab, clock);
     parts.program = ctrl_c_counter(&lab);
     let rig = Rig::with(lab, parts);
     let tab = id_of(&rig.open(Some(&choice(rig.parts, LABELS[0])))).to_string();
@@ -1750,10 +1758,10 @@ fn signed_in_elsewhere_ends_the_waiting_tab() {
     assert_eq!(ctrl_cs(&rig.lab), 0, "signed out: nothing written");
 
     rig.lab.sign_in(&rig.lab.owner_config());
-    rig.during(&tab).unwrap();
     let until = Instant::now() + WAIT;
     while ctrl_cs(&rig.lab) == 0 && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(100));
+        rig.during(&tab).unwrap();
+        std::thread::sleep(Duration::from_millis(700));
     }
     assert_eq!(
         ctrl_cs(&rig.lab),
@@ -2096,4 +2104,340 @@ fn a_cancelled_run_still_ending_is_named() {
     let (again, second) = start(&lab, parts, LABELS[0]);
     assert_ne!(second, id);
     cancel(&again, &second);
+}
+
+fn wait_holds(rig: &Rig, tab: &str, needle: &str) -> bool {
+    let until = Instant::now() + WAIT;
+    while !rig.tabs.holds(tab, needle) {
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    true
+}
+
+// The pty's own echo of the written line is the only copy: the script never prints the code.
+#[test]
+fn a_tab_code_echo_never_reaches_the_buffer() {
+    let mut script = steps(&["print If the browser didn't open, visit:"]);
+    script.push(format!("print {ADDRESS}"));
+    script.push(format!("prompt {PROMPT}"));
+    script.extend(steps(&["mark prompted", "read", "print after the echo"]));
+    script.push(format!("prompt {PROMPT}"));
+    script.extend(steps(&["mark again", "wait"]));
+    let (rig, tab) = tab_at_prompt(&script, Clock::real());
+    assert!(!rig.tabs.holds(&tab, "FAKE_CODE"));
+    rig.code(&tab, CODE).expect("at its prompt");
+    assert!(rig.lab.wait_mark("again", WAIT), "the fake read the code");
+    assert!(
+        wait_holds(&rig, &tab, "after the echo"),
+        "the line after the echo is held before the next read"
+    );
+    assert!(
+        !rig.tabs.holds(&tab, "FAKE_CODE"),
+        "the echo never entered the buffer"
+    );
+    let until = Instant::now() + WAIT;
+    loop {
+        let state = rig.state(&tab).expect("a sign-in tab");
+        assert!(!rig.tabs.holds(&tab, "FAKE_CODE"), "after a read: {state}");
+        assert!(!state.to_string().contains("FAKE_CODE"), "{state}");
+        if state["refused"] == json!(true) {
+            break;
+        }
+        assert!(Instant::now() < until, "the new prompt: {state}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(rig.lab.input().trim_end(), CODE);
+}
+
+#[test]
+fn a_failed_tab_write_keeps_the_next_line() {
+    let (rig, tab) = tab_at_prompt(
+        &waiting(&["await end", "print FAKE_LATER_LINE_0000", "exit 0"]),
+        Clock::real(),
+    );
+    rig.lab.mark("end");
+    assert_eq!(rig.exited(&tab), Some(0));
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        rig.code(&tab, CODE),
+        Err(PASTE_THERE.to_string()),
+        "a tab whose pty has exited"
+    );
+    assert_eq!(rig.lab.input(), "");
+    assert!(
+        wait_holds(&rig, &tab, "FAKE_LATER_LINE"),
+        "the line after the refused write is kept"
+    );
+    assert!(!rig.tabs.holds(&tab, "FAKE_CODE"));
+    let state = rig.state(&tab).expect("the end is read once");
+    assert_eq!(state["ended"], json!(true), "{state}");
+    assert_eq!(state["code"], json!(0));
+}
+
+#[test]
+fn an_ended_tab_closed_unread_is_swept() {
+    let (rig, gone) = tab_at_prompt(
+        &waiting(&["await end", "print FAKE_FINAL_LINE_0000", "exit 0"]),
+        Clock::manual(),
+    );
+    rig.lab.mark("end");
+    assert_eq!(rig.exited(&gone), Some(0));
+    assert!(
+        wait_holds(&rig, &gone, "FAKE_FINAL_LINE"),
+        "an end nobody read is kept"
+    );
+
+    rig.lab.script(&waiting(&["wait"]));
+    let other = id_of(&rig.open(Some(&choice(rig.parts, LABELS[0])))).to_string();
+    assert_ne!(other, gone, "an ended tab is no live tab");
+    rig.wait_state(&other, "the other prompt", at_prompt);
+
+    rig.parts.clock.set_ms(ACCOUNT_TAB_KEEP_MS + 1);
+    rig.state(&other).expect("the live tab stays");
+    assert!(
+        !rig.tabs.holds(&gone, "FAKE_FINAL_LINE"),
+        "swept by a call for another tab"
+    );
+    assert_eq!(rig.state(&gone), Err(NOT_A_TAB.to_string()));
+}
+
+#[cfg(unix)]
+fn wait_ctrl_cs(lab: &Lab, n: usize) -> usize {
+    let until = Instant::now() + WAIT;
+    while ctrl_cs(lab) < n && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    ctrl_cs(lab)
+}
+
+#[cfg(unix)]
+fn during_at(rig: &Rig, tab: &str, ms: u64) -> Value {
+    rig.parts.clock.set_ms(ms);
+    rig.during(tab).expect("a sign-in tab")
+}
+
+#[cfg(unix)]
+#[test]
+fn the_tab_ctrl_c_waits_for_the_drain() {
+    let (rig, tab) = counted_tab_on(&waiting(&["wait"]), Clock::manual());
+    rig.wait_state(&tab, "the prompt", at_prompt);
+    let t = 3_000;
+    rig.lab.sign_in(&rig.lab.owner_config());
+    let before = started(&rig.lab, STATUS);
+    let state = during_at(&rig, &tab, t);
+    assert!(at_prompt(&state), "{state}");
+    assert_eq!(
+        started(&rig.lab, STATUS),
+        before + 1,
+        "the signed-in answer"
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(ctrl_cs(&rig.lab), 0, "at the answer");
+
+    during_at(&rig, &tab, t + ACCOUNT_DONE_DRAIN_MS - 1);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(ctrl_cs(&rig.lab), 0, "before the drain");
+
+    during_at(&rig, &tab, t + ACCOUNT_DONE_DRAIN_MS);
+    assert_eq!(wait_ctrl_cs(&rig.lab, 1), 1, "once the drain has passed");
+    for ms in [2_500, 5_000, 10_000] {
+        let _ = during_at(&rig, &tab, t + ms);
+        std::thread::sleep(Duration::from_millis(700));
+    }
+    assert_eq!(ctrl_cs(&rig.lab), 1, "and only once");
+    assert_eq!(started(&rig.lab, STATUS), before + 1, "the status ran once");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_tab_ctrl_c_needs_the_same_prompt() {
+    let mut script = waiting(&["await again", "print"]);
+    script.push(format!("prompt {PROMPT}"));
+    script.extend(steps(&["mark reprompted", "wait"]));
+    let (rig, tab) = counted_tab_on(&script, Clock::manual());
+    rig.wait_state(&tab, "the prompt", at_prompt);
+    let t = 3_000;
+    rig.lab.sign_in(&rig.lab.owner_config());
+    let before = started(&rig.lab, STATUS);
+    during_at(&rig, &tab, t);
+    assert_eq!(started(&rig.lab, STATUS), before + 1);
+
+    rig.lab.mark("again");
+    assert!(rig.lab.wait_mark("reprompted", WAIT));
+    std::thread::sleep(Duration::from_secs(1));
+    rig.wait_state(&tab, "the prompt again", at_prompt);
+    let state = during_at(&rig, &tab, t + ACCOUNT_DONE_DRAIN_MS);
+    assert!(at_prompt(&state), "{state}");
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(ctrl_cs(&rig.lab), 0, "a new prompt: nothing written");
+    assert_eq!(
+        started(&rig.lab, STATUS),
+        before + 2,
+        "the status is asked again"
+    );
+
+    let answer = t + ACCOUNT_DONE_DRAIN_MS;
+    during_at(&rig, &tab, answer + ACCOUNT_DONE_DRAIN_MS - 1);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(ctrl_cs(&rig.lab), 0, "before the new drain");
+    during_at(&rig, &tab, answer + ACCOUNT_DONE_DRAIN_MS);
+    assert_eq!(wait_ctrl_cs(&rig.lab, 1), 1, "the drain after that answer");
+    assert_eq!(started(&rig.lab, STATUS), before + 2);
+}
+
+#[test]
+fn two_terminal_sign_ins_at_once_open_one_tab() {
+    let lab = Lab::new();
+    lab.script(&waiting(&["wait"]));
+    let rig = Rig::new(lab, Clock::real());
+    let sub = choice(rig.parts, LABELS[0]);
+    let gate = Barrier::new(2);
+    let (gate, rig, sub) = (&gate, &rig, &sub);
+    let ids: Vec<String> = std::thread::scope(|s| {
+        let calls: Vec<_> = (0..2)
+            .map(|_| {
+                s.spawn(move || {
+                    gate.wait();
+                    let opened = sign_in_terminal_with(
+                        &rig.parts.deps(),
+                        rig.hub,
+                        rig.tabs,
+                        Some(&rig.lab.home),
+                        Some(sub),
+                    )
+                    .expect("the sign-in tab opens");
+                    let opened = serde_json::to_value(opened).unwrap();
+                    id_of(&opened).to_string()
+                })
+            })
+            .collect();
+        calls.into_iter().map(|c| c.join().unwrap()).collect()
+    });
+    assert_eq!(ids[0], ids[1], "both callers get the one tab");
+    assert_eq!(rig.hub.list().len(), 1, "one tab");
+    assert!(rig.lab.wait_mark("prompted", WAIT));
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(logins(&rig.lab).len(), 1, "one login run");
+}
+
+// Each status run starts after the one before it ended.
+fn one_status_at_a_time(lab: &Lab) {
+    let runs = lab.runs_of(STATUS);
+    for pair in runs.windows(2) {
+        let end = pair[0].end.expect("each status run ended");
+        assert!(pair[1].at > end, "two status runs at once: {runs:?}");
+    }
+}
+
+// A run at its prompt whose poll status, slowed by `sleep` ms, has started at 5,000 ms.
+fn polling(
+    lab: &Lab,
+    script: &[String],
+    sleep: u64,
+    signed_in: bool,
+) -> (SignInRun, String, Parts) {
+    lab.script(script);
+    let parts = owner(lab, Clock::manual());
+    let (run, id) = start(lab, parts, LABELS[0]);
+    if signed_in {
+        lab.sign_in(&lab.owner_config());
+    }
+    lab.status_sleep(sleep);
+    let before = started(lab, STATUS);
+    parts.clock.set_ms(ACCOUNT_STATUS_POLL_MS);
+    wait_started(lab, STATUS, before + 1);
+    (run, id, parts)
+}
+
+#[test]
+fn an_exit_during_a_status_runs_no_second_status() {
+    let lab = Lab::new();
+    let script = waiting(&["await go", "credentials", "exit 0"]);
+    let (run, id, _) = polling(&lab, &script, 1_000, false);
+    lab.mark("go");
+    let (events, result) = run.finish(WAIT);
+    assert_eq!(result.as_deref(), Ok(id.as_str()));
+    assert_eq!(events.last().map(phase), Some("done"), "{events:?}");
+    one_status_at_a_time(&lab);
+}
+
+#[test]
+fn a_cancel_while_waiting_for_the_status_is_cancelled() {
+    let lab = Lab::new();
+    let (run, id, _) = polling(&lab, &waiting(&["await go", "exit 0"]), 120_000, false);
+    std::thread::sleep(Duration::from_millis(300));
+    let status = lab.runs_of(STATUS).pop().unwrap();
+    assert!(status.end.is_none() && alive(status.pid), "the status runs");
+    let login = logins(&lab).pop().unwrap();
+    lab.mark("go");
+    assert!(gone_within(login.pid, GONE), "the login exited");
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(run.nothing_for(Duration::from_millis(500)), "it waits");
+
+    sign_in_cancel(&id);
+    let (events, result) = run.finish(WAIT);
+    assert_eq!(result.as_deref(), Ok(id.as_str()));
+    let end = events.last().expect("an outcome");
+    assert_eq!(phase(end), "failed", "{events:?}");
+    assert_eq!(field(end, "message"), Some("Cancelled"));
+    let wait = Duration::from_millis(ACCOUNT_CANCEL_MS + 2_000);
+    assert!(gone_within(status.pid, wait), "the status run was stopped");
+    assert_eq!(lab.runs_of(STATUS).last().unwrap().pid, status.pid);
+    assert!(
+        lab.runs_of(STATUS)
+            .iter()
+            .rev()
+            .skip(1)
+            .all(|r| r.end.is_some())
+    );
+}
+
+// The poll status starts at 5,000 ms and answers at 6,500 ms by the run's clock.
+fn answered_at_6_500(lab: &Lab, script: &[String], signed_in: bool) -> (SignInRun, String, Parts) {
+    let (run, id, parts) = polling(lab, script, 1_000, signed_in);
+    let done = ended(lab, STATUS);
+    parts.clock.set_ms(6_500);
+    wait_ended(lab, STATUS, done + 1);
+    std::thread::sleep(Duration::from_millis(500));
+    (run, id, parts)
+}
+
+#[test]
+fn the_drain_counts_from_the_answer() {
+    let lab = Lab::new();
+    let (run, id, parts) = answered_at_6_500(&lab, &waiting(&["wait"]), true);
+    let login = logins(&lab).pop().unwrap();
+    let sleeper = lab.sleeper_pid();
+    parts.clock.set_ms(6_500 + ACCOUNT_DONE_DRAIN_MS - 100);
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(
+        alive(login.pid),
+        "the drain counts from the answer at 6,500 ms"
+    );
+    parts.clock.set_ms(6_500 + ACCOUNT_DONE_DRAIN_MS + 100);
+    let (events, result) = run.finish(WAIT);
+    assert_eq!(result.as_deref(), Ok(id.as_str()));
+    assert_eq!(phases(&events), ["done"], "{events:?}");
+    assert_stopped(&lab, &login, sleeper);
+}
+
+#[test]
+fn the_next_status_comes_after_the_answer() {
+    let lab = Lab::new();
+    let (run, id, parts) = answered_at_6_500(&lab, &waiting(&["wait"]), false);
+    let _ = fs::remove_file(lab.ctl.join("status.sleep"));
+    let n = started(&lab, STATUS);
+    parts.clock.set_ms(6_500 + ACCOUNT_STATUS_POLL_MS - 100);
+    assert!(run.nothing_for(Duration::from_millis(1_500)));
+    assert_eq!(
+        started(&lab, STATUS),
+        n,
+        "no status before {ACCOUNT_STATUS_POLL_MS} ms after the answer"
+    );
+    parts.clock.set_ms(6_500 + ACCOUNT_STATUS_POLL_MS + 100);
+    wait_started(&lab, STATUS, n + 1);
+    cancel(&run, &id);
 }

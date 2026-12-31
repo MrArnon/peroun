@@ -1,15 +1,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 use std::time::{Duration, SystemTime};
 
 use peroun_cli::run::{Output, RunError, RunSpec};
 use peroun_lib::{
-    Consent, ConsentRequest, CoreConfig, ErrorCode, ExtEvent, ExtensionsCore, LoginOpened,
-    LoginVia, Runner,
+    Consent, ConsentRequest, CoreConfig, ErrorCode, ExtEvent, ExtensionsCore, JobError,
+    LoginOpened, LoginVia, PtySpec, Runner,
 };
 use peroun_secrets::SecretStore;
-use serde_json::json;
+use serde_json::{Value, json};
 
 const PLUGIN_SERVER: &str = "plugin:sample-plugin:remote";
 
@@ -47,9 +47,16 @@ fn help_without_login() -> String {
     out
 }
 
+#[derive(Debug, Clone, Copy)]
+enum HelpFailure {
+    RunnerError,
+    ExitOne,
+}
+
 struct HelpRunner {
     help: Mutex<String>,
     runs: Mutex<Vec<RunSpec>>,
+    fail_once: Mutex<Option<HelpFailure>>,
 }
 
 impl HelpRunner {
@@ -62,6 +69,18 @@ impl Runner for HelpRunner {
     fn run(&self, spec: &RunSpec) -> Result<Output, RunError> {
         self.runs.lock().unwrap().push(spec.clone());
         assert_eq!(spec.args, ["mcp", "--help"], "only the help runs");
+        match self.fail_once.lock().unwrap().take() {
+            Some(HelpFailure::RunnerError) => return Err(RunError::Spawn),
+            Some(HelpFailure::ExitOne) => {
+                return Ok(Output {
+                    code: Some(1),
+                    stdout: Vec::new(),
+                    stderr: "fake-help-failure".into(),
+                    stderr_truncated: false,
+                });
+            }
+            None => {}
+        }
         Ok(Output {
             code: Some(0),
             stdout: self.help.lock().unwrap().as_bytes().to_vec(),
@@ -124,6 +143,7 @@ fn harness_with(help: String) -> Harness {
     let runner = Arc::new(HelpRunner {
         help: Mutex::new(help),
         runs: Mutex::new(Vec::new()),
+        fail_once: Mutex::new(None),
     });
     let events = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&events);
@@ -453,4 +473,123 @@ fn the_help_is_asked_once() {
         assert_eq!(run.program, h.agent);
         assert_eq!(run.timeout, Duration::from_secs(5));
     }
+}
+
+#[test]
+fn a_failed_help_is_asked_again() {
+    for failure in [HelpFailure::RunnerError, HelpFailure::ExitOne] {
+        let h = harness();
+        *h.runner.fail_once.lock().unwrap() = Some(failure);
+        let first = sign_in!(&h, "demo-oauth", false);
+        assert!(
+            matches!(first.via, LoginVia::Agent),
+            "{failure:?}: a failed help never offers the login"
+        );
+        assert!(
+            first.spec.args.is_empty(),
+            "{failure:?}: {:?}",
+            first.spec.args
+        );
+        let second = sign_in!(&h, "demo-oauth", false);
+        assert_login!(&h, &second, "demo-oauth");
+        assert_eq!(h.runner.help_runs(), 2, "{failure:?}: asked again");
+    }
+}
+
+// The terminal opener: records each spec's arguments and title, answers a fake pty id.
+struct Opener {
+    delay: Duration,
+    calls: Mutex<Vec<(Vec<String>, String)>>,
+}
+
+impl Opener {
+    fn new(delay: Duration) -> Opener {
+        Opener {
+            delay,
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn open(&self, spec: PtySpec, title: String) -> Result<String, JobError> {
+        std::thread::sleep(self.delay);
+        let mut calls = self.calls.lock().unwrap();
+        calls.push((spec.args.clone(), title));
+        Ok(format!("pty-fake-mcp-{}", calls.len()))
+    }
+
+    fn calls(&self) -> Vec<(Vec<String>, String)> {
+        self.calls.lock().unwrap().clone()
+    }
+}
+
+fn open_login(h: &Harness, name: &str, at: &Path, opener: &Opener, live: bool) -> Value {
+    let at = folder(at);
+    let open = |spec: PtySpec, title: String| opener.open(spec, title);
+    let live = move |_: &str| live;
+    let opened = h
+        .core
+        .open_login(name, Some(at.as_str()), 100, 30, false, &open, &live)
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    serde_json::to_value(opened).unwrap()
+}
+
+#[test]
+fn a_second_server_sign_in_gets_the_live_tab() {
+    let h = harness();
+    let opener = Opener::new(Duration::ZERO);
+    let first = open_login(&h, "demo-oauth", &h.work, &opener, true);
+    assert_eq!(first["via"], json!("login"), "{first}");
+    let again = open_login(&h, "demo-oauth", &h.work, &opener, true);
+    assert_eq!(again, first, "the live login's answer");
+    let calls = opener.calls();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls[0].0, ["mcp", "login", "demo-oauth"]);
+    assert_eq!(calls[0].1, "Sign in: demo-oauth");
+
+    let fresh = open_login(&h, "demo-oauth", &h.work, &opener, false);
+    assert_eq!(opener.calls().len(), 2, "a login that ended opens again");
+    assert_ne!(fresh["ptyId"], first["ptyId"]);
+}
+
+#[test]
+fn two_server_sign_ins_at_once_open_one_tab() {
+    let h = harness();
+    let opener = Opener::new(Duration::from_millis(500));
+    let gate = Barrier::new(2);
+    let (h, opener, gate) = (&h, &opener, &gate);
+    let ids: Vec<Value> = std::thread::scope(|s| {
+        let calls: Vec<_> = (0..2)
+            .map(|_| {
+                s.spawn(move || {
+                    gate.wait();
+                    open_login(h, "demo-oauth", &h.work, opener, true)["ptyId"].clone()
+                })
+            })
+            .collect();
+        calls.into_iter().map(|c| c.join().unwrap()).collect()
+    });
+    assert_eq!(opener.calls().len(), 1, "one call to open");
+    assert_eq!(ids[0], ids[1], "one ptyId");
+}
+
+#[test]
+fn server_tabs_are_per_name_and_folder() {
+    let h = harness();
+    let opener = Opener::new(Duration::ZERO);
+    let a = open_login(&h, "demo-oauth", &h.work, &opener, true);
+    let b = open_login(&h, "fakehttp", &h.work, &opener, true);
+    let c = open_login(&h, "demo-oauth", &h.second, &opener, true);
+    assert_eq!(
+        opener.calls().len(),
+        3,
+        "each name and folder opens its own"
+    );
+    assert_ne!(a["ptyId"], b["ptyId"]);
+    assert_ne!(a["ptyId"], c["ptyId"]);
+    assert_ne!(b["ptyId"], c["ptyId"]);
+
+    assert_eq!(open_login(&h, "demo-oauth", &h.work, &opener, true), a);
+    assert_eq!(open_login(&h, "fakehttp", &h.work, &opener, true), b);
+    assert_eq!(open_login(&h, "demo-oauth", &h.second, &opener, true), c);
+    assert_eq!(opener.calls().len(), 3);
 }
