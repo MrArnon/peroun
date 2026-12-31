@@ -1,7 +1,7 @@
 ---
 id: P11-T10
 title: "Account connections for other agents"
-plan: plan-12-account-connections
+plan: plan-13-account-connections
 status: planned
 depends_on: [P11-T09]
 test_commit: null
@@ -10,8 +10,9 @@ feat_commit: null
 
 # P11-T10: Account connections for other agents
 
-Placeholder for the later release the owner named on 2026-12-30 (1.2.0). It is detailed into a
-spec, a plan and tasks with the writing-plans skill after 1.1.1 ships.
+Placeholder for Plan 13, release 1.3.0: the owner named a later release on 2026-12-30 and moved it
+from 1.2.0 to 1.3.0 on 2026-12-31. It is detailed into a
+spec, a plan and tasks with the writing-plans skill after 1.2.0 ships.
 
 ## Scope
 
@@ -29,4 +30,4 @@ place and has its own idea of a configuration folder, so:
   the native sign-in of Plan 11 with its guide where a code is needed);
 - the connection form choosing the agent first, then its kinds.
 
-Brought back after 1.1.1 ships, or sooner on the owner's word.
+Brought back after 1.2.0 ships, or sooner on the owner's word.
