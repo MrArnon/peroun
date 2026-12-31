@@ -50,7 +50,9 @@ export const mountRow = (View: AccountSignInView, connection: string = fresh()) 
 export const openGuide = async (View: AccountSignInView, ptyId: string = freshPty()) => {
   account.accountSignInChoices.mockResolvedValue([]);
   account.accountSignInTerminal.mockResolvedValue({ ptyId, title: TAB_TITLE, login: true });
-  mocks.ptyList = vi.fn().mockResolvedValue([{ id: ptyId, sessionId: "", exited: null, title: TAB_TITLE }]);
+  mocks.ptyList = vi
+    .fn()
+    .mockResolvedValue([{ id: ptyId, sessionId: "", exited: null, title: TAB_TITLE }]);
   const mounted = mountRow(View);
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);

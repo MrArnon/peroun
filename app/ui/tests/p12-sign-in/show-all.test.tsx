@@ -65,9 +65,7 @@ const shownElsewhere = () =>
   act(() => {
     localStorage.setItem(KEPT_KEY, "[]");
     localStorage.setItem(HIDDEN_SESSIONS_KEY, "[]");
-    window.dispatchEvent(
-      new StorageEvent("storage", { key: HIDDEN_SESSIONS_KEY, newValue: "[]" }),
-    );
+    window.dispatchEvent(new StorageEvent("storage", { key: HIDDEN_SESSIONS_KEY, newValue: "[]" }));
   });
 
 const refusedAlerts = () =>
