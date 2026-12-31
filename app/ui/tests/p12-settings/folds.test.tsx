@@ -186,8 +186,7 @@ test("the_categories_are_groups", async () => {
   }
   for (const region of within(container).queryAllByRole("region"))
     expect(region.classList.contains("settings-section")).toBe(false);
-  for (const name of NAMES)
-    expect(within(container).queryByRole("region", { name })).toBeNull();
+  for (const name of NAMES) expect(within(container).queryByRole("region", { name })).toBeNull();
 });
 
 test("fold_all_and_unfold_all", async () => {
@@ -198,9 +197,9 @@ test("fold_all_and_unfold_all", async () => {
     button.compareDocumentPosition(heading("Appearance")) & Node.DOCUMENT_POSITION_FOLLOWING,
     "above the first category",
   ).toBeTruthy();
-  expect(within(container).getAllByRole("button", { name: /^(Fold all|Unfold all)$/ })).toHaveLength(
-    1,
-  );
+  expect(
+    within(container).getAllByRole("button", { name: /^(Fold all|Unfold all)$/ }),
+  ).toHaveLength(1);
 
   click(toggle("Chat"));
   expect(foldAll()).toHaveAccessibleName("Fold all");
