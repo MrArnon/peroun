@@ -2,11 +2,11 @@
 
 The browser checks, the cross-lane tests and the lanes' reviews were filled in from
 `lane/p12-t05` (made from `lane/p12-int` at `39da5882`); lanes D and E, the final review, its
-fix wave and their re-reviews from `lane/p12-int` at `d0d59339`. The rows marked "to be filled
-at release" come from the release gates, the hosted runners, the dry run, the tag and the
-release workflow.
+fix wave and their re-reviews from `lane/p12-int` at `d0d59339`. The release rows come from the
+release gates, the hosted runners, the dry runs, the tag and the release workflow, and the
+published files read back after release.
 
-- Date: 2026-12-31, and the release
+- Date: 2026-12-31, the release published the same day
 - Machine: a macOS arm64 machine; Linux in the `cargo xtask linux` container and on the hosted
   runner; the Windows build through `cargo xtask windows-check`, and the Windows-only tests on the
   hosted runners; the demo build in the test browser driver's headless engine, served with the
@@ -18,7 +18,10 @@ release workflow.
   `6cca6c6c`, P12-T05's part A on `lane/p12-t05` (merged
   `75ba718c0231eae99ee155006c7a508d2994649d` and `00652dc3`), the final review's fix wave on
   `lane/p12-fx` (merged `0dee2a99`), lane D (merged `07efe76a`), lane E (merged `d0d59339`),
-  this record, and the release commit (to be filled at release), which the tag `v1.2.0` names
+  this record (`0157ec9d`), the release commit `2d3ca55f`, the bot's three pull requests merged
+  with their commits (`14f9b1e5`), the adaptation to them (`629be42b`, reverted by `a4a95359`;
+  `85607663`, `259f3f40`, `2b4002a5`, `68a0bb71`, `6e9f8c89`) and the portable Windows archive's
+  retry (`8f9bfb13`, `a6b7ea74`), which the tag `v1.2.0` names
 - Plan: [plan-12-release-1-2-0.md](../plans/plan-12-release-1-2-0.md); spec:
   [release 1.2.0](../specs/2026-12-31-release-1-2-0.md); tasks P12-T02 to P12-T07 under the
   umbrella P12-T01
@@ -63,7 +66,7 @@ the order made.
 | P12-T02 The sign-in in the core | A | `db3fa8a8`, `73ed6e9b`, `c578b072`, `1c022143` (merged `da8e3be8`) | `df3169d5`, `c8d60310` | — (clean first review) |
 | P12-T03 The sign-in page | B | `078a3d5e`, `2cd1efdc`, `9d6696dc` (merged `9420a16f`) | `63b3bb69`, `27aa2f6b`, `262af10d`, `48eb8bbc` | `c86c4c83` (Minor 1), `c2744f02` (Minor 3), `02e288d6`, `996d67f5` (R3) |
 | P12-T04 Ticks and Settings categories | C | `fc66d31a`, `5f284494`, `b5b22809` (merged `96c005f6`) | `6171bf90`, `a9ed29f1`, `b1686968` | — (clean first review) |
-| P12-T05 Verification and 1.2.0 | — | — | `97407c33` (the lazy budget list follows `SettingsView`'s 6 KiB); `6cca6c6c` (the three UI slot pins follow it, R6); `54fa72f3` (cross-lane tests); `f06b861a` (F1, below); `c3ded8e4aee5fd0c28ce472e44185d2811147350`, `44a36c41` (the record's draft, the README, P2-T16); this record; the release commit (to be filled at release) | The final review's wave on `lane/p12-fx`: `6028fc57` (core I1, the spec's amendment F1), `0f97ce1c` (the core's Minors), `aa0b1397` (the page's and the folds' Minors), `df930abe` (the spec's Minors); merged `0dee2a99` |
+| P12-T05 Verification and 1.2.0 | — | — | `97407c33` (the lazy budget list follows `SettingsView`'s 6 KiB); `6cca6c6c` (the three UI slot pins follow it, R6); `54fa72f3` (cross-lane tests); `f06b861a` (F1, below); `c3ded8e4aee5fd0c28ce472e44185d2811147350`, `44a36c41` (the record's draft, the README, P2-T16); this record `0157ec9d`; the release commit `2d3ca55f`; the bot's updates merged `14f9b1e5`, adapted in `85607663`, `259f3f40` (R9), `2b4002a5` (R10), `68a0bb71` (R11, after `629be42b` and its revert `a4a95359`) and `6e9f8c89`; the portable archive's retry `8f9bfb13`, `a6b7ea74` | The final review's wave on `lane/p12-fx`: `6028fc57` (core I1, the spec's amendment F1), `0f97ce1c` (the core's Minors), `aa0b1397` (the page's and the folds' Minors), `df930abe` (the spec's Minors); merged `0dee2a99` |
 | P12-T06 File links in the tool rows | D | `44937adc` (by the fixing agent, R4) | `2824323c`; `cd6de725` (spec O1 to O4, task file, changelog) | `ff3a4ad4` (I1; M1, M4, M5; M2 in part), `1cc55dfc` (I2); `lane/p12-int` merged in at `a32e8605`; merged `07efe76a` |
 | P12-T07 The login PATH for every program | E | `a25126ed` (by the fixing agent, R8) | `679a5dc7`; `e2769754` (spec L1 to L4, task file, P2-T16, changelog) | `3d1839d5` (I1, M1 to M6); `lane/p12-int` merged in at `edb794be`; merged `d0d59339` |
 
@@ -131,10 +134,18 @@ run, and re-reviewed over what its fixes changed until approved.
 
 ## Gates
 
-To be filled at release: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`
-on `lane/p12-int`, each with its result and duration; `cargo xtask check --fast` on every commit;
-the hosted runners' results for lane A's account and MCP tests on Linux, Windows and macOS; the
-product-name sweep of every line added since `8af320bc`.
+The tag's commit `a6b7ea74` differs from `6e9f8c89` only in `release.yml`, and from `68a0bb71`
+only in `release.yml` and the notices.
+
+| Check | Commit | Result |
+| --- | --- | --- |
+| `cargo xtask check` (macOS) | `6e9f8c89` | Pass in 742.7 s: nextest 2,501 passed, 54 skipped, then 166 passed (136 in the coverage pass), then the page policy run's 3; Vitest 743 files, 2,566 tests; sidecar 83 files (1 skipped), 522 passed, 6 skipped; bundle budget ok (the first chunk 165.7 KB); `references`, `notices`, `license lists` and `agent tests` ok; coverage floors met (`app/src-tauri` 81.6 %, `peroun-git` 92.7 %, `peroun-notify` 95.3 %, `peroun-edit` 86.3 %, `peroun-paths` 96.7 %, `peroun-pty` 96.5 %, `app/ui` 95.7 % lines, sidecar 97.7 % lines). The earlier full checks failed only on load flakes (below) or on what the later commits fixed |
+| `cargo xtask linux` | `6e9f8c89` | Pass in 1,451.8 s on the second run (the first stopped only when the container's disk filled; the Windows check's cache volume was removed): nextest 2,497 passed, 54 skipped, then 167 passed, then the page policy run's 3; Vitest 743 files, 2,566 tests; sidecar 522 passed, 6 skipped; every coverage floor met (`app/src-tauri` 81.6 %, `peroun-notify` 95.6 %, `peroun-edit` 87.9 %, `peroun-paths` 97.1 %) |
+| `cargo xtask windows-check` | `68a0bb71` | Pass, the build finished in 19.3 s; also passed in each Rust lane and on each step of the dependency adaptation |
+| `cargo xtask check --fast` | every commit | The commit hook passed on each lane's, P12-T05's and the adaptation's commits |
+| Hosted CI, Linux, Windows and macOS, lane A's account and MCP tests and the Windows-only tests | lane runs 52947228976 (lane A), 52958349622 (lane E), 52955808759 (`07efe76a`); 52973825715 on `6e9f8c89` | Lane A's run: Windows failed one 1.1.0 UI focus test, a flake that passed in every later run; lane E's run and the run on `07efe76a` all green; run 52973825715 on `6e9f8c89`: Linux, Windows and macOS all green |
+| Private-word `references` | `6e9f8c89`; the run with the private list is the maintainer's | The full check passed `references` without the private list |
+| Product-name sweep of every line added since `8af320bc` | `a6b7ea74` | Pass for app and demo text, the changelog and the README. The four model and agent names, as P3-T18 searches them, in any case, hit 3 of the 5,529 lines `git diff 8af320bc..a6b7ea74` adds (the lock files and the notices left out, as the references step leaves them): the brand guards of `tests/demo/release120-scenes.test.tsx` and `tests/p12-tool-rows/scene.test.tsx`, and the agent SDK's package name in `sidecar/package.json`, whose version the bot's npm group moved. `CHANGELOG.md` and the README have none. A wider pass for vendor, model, cloud and agent names adds only the stylesheet property `cursor` in `app/ui/src/App.css`; nothing was changed |
 
 Found on the way: the full check on `39da5882` failed one xtask test,
 `lazy_budgets_dir::repository_declares_extensions_view`, which listed `SettingsView` at 5 KiB
@@ -154,12 +165,26 @@ gates run with no agent active.
 | `07efe76a`, the full check's coverage run, while lane E built (its first nextest run passed 2,484 of 2,484) | `a_step_past_its_time_ends_its_process_group`, `peroun-notify::helper the_helper_exits_zero_without_peroun`, `peroun-paths shell::tests::login_path_is_parsed_and_merged`, `shell::tests::real_probe_reads_agent_vars_and_path` | 2 of 2 each |
 | `679a5dc7` and `3d1839d5`, lane E's review and fix round, load average about 7 to 8 | `a_step_past_its_time_ends_its_process_group` (the launch read is never started there) | 3 of 3 |
 
+## Dependency updates
+
+The bot's three open pull requests joined 1.2.0 (R9): #10 (a CI action), #11 (the npm group)
+and #12 (the Rust group), merged with their commits into `lane/p12-int` at `14f9b1e5`, so each
+closes when `main` contains its commits. Adapted: nix 0.32 also on Linux, where the bot left the
+reader's Linux-only line at 0.30 (`85607663`); BSL-1.0 allowed for notify 9's `xxhash-rust` in
+`deny.toml`, the licence lists, `CONTRIBUTING.md` and ADR 0004, the notices regenerated
+(`259f3f40`, R9); jsdom 26 and TypeScript 6 kept, every other npm update shipped (`2b4002a5`,
+R10); parquet 57.3.3 and the zstd it needs kept, after the adaptation to 60.3.0 (`629be42b`) was
+reverted (`a4a95359`), every other Rust update shipped (`68a0bb71`, R11); the notices follow
+(`6e9f8c89`). No code change was needed for notify 9, sha2, base64, quick-xml or the Windows
+crates. jsdom 31, TypeScript 7 and parquet 60.3.0 wait for 1.3.0 ([Open](#open-maintainer)).
+
 ## Bundle and binary
 
-To be filled at release, from the gate's build of the release commit and the published
-installers (file sizes only, nothing run). The lanes measured: the first chunk byte-identical in
-lane B and +18 B in lane C, by content-hash churn alone; `SettingsView` 5,101 B of its new 6 KiB,
-`ContextMenu` 785 B of 2 KiB, `App.css` +373 B (lane C); `SignInGuide` 2,421 B of 3 KiB,
+From the gate's build of the tag's commit, rebuilt on `a6b7ea74` with the same chunk names as the
+full check's, and the published installers (file sizes only, nothing run). The lanes measured:
+the first chunk byte-identical in lane B and +18 B in lane C, by content-hash churn alone;
+`SettingsView` 5,101 B of its new 6 KiB, `ContextMenu` 785 B of 2 KiB, `App.css` +373 B (lane C);
+`SignInGuide` 2,421 B of 3 KiB,
 `AccountSignIn` 3,573 B of 4 KiB, `otherFolders` 1,457 B of 3 KiB (lane B). F1 adds two CSS rules
 to `App.css`. The final review's UI lens: the first chunk 541,746 B raw, as 1.1.1, and 169,794 B
 by `gzip -9`. The fix wave adds 11 B raw to the first chunk (`ACCOUNT_TAB_KEEP_MS` exported from
@@ -170,11 +195,11 @@ changes no page code.
 
 | Part | Budget | 1.1.1 | 1.2.0 |
 | --- | --- | --- | --- |
-| Initial JavaScript, gate's encoder | 173,610 B, +0 B over 1.1.1 or the measured delta named | 170,007 B | To be filled at release |
-| Initial CSS, `gzip -9` | 20 KiB | 10,559 B | To be filled at release |
-| Grown lazy chunks | `SettingsView` 6 KiB (was 5), `ContextMenu` 2, `SignInGuide` 3, `AccountSignIn` 4, `otherFolders` 3 KiB | `SettingsView` 4,452 B (spec) | To be filled at release |
-| Lazy chunks without a budget | none | none | To be filled at release |
-| The installers, per target, file sizes only | none | the published v1.1.1 files ([plan-11.md](plan-11.md#bundle-and-binary)) | To be filled at release |
+| Initial JavaScript, gate's encoder | 173,610 B, +0 B over 1.1.1 or the measured delta named | 170,007 B | The first chunk (`index-6z9ujpIe.js`, 540,817 B raw) at 169,727 B (165.7 KB in the gate's line), 280 B under 1.1.1 and 3,883 B under the cap, its raw bytes 929 B fewer than 1.1.1's 541,746; `gzip -9` gives 169,502 B |
+| Initial CSS, `gzip -9` | 20 KiB | 10,559 B | 10,644 B (+85 B; 10.4 KB in the gate's line) |
+| Grown lazy chunks | `SettingsView` 6 KiB (was 5), `ContextMenu` 2, `SignInGuide` 3, `AccountSignIn` 4, `otherFolders` 3 KiB | `SettingsView` 4,452 B (spec) | `gzip -9`: `SettingsView` 5,050, `ContextMenu` 786, `SignInGuide` 2,532 (its CSS 491), `AccountSignIn` 3,562 (its CSS 364), `otherFolders` 1,454 B; the gate's lines 4.9, 0.8, 2.5, 3.5 and 1.4 KB |
+| Lazy chunks without a budget | none | none | none (`bundle budget` passed on `6e9f8c89`) |
+| The installers, per target, file sizes only | none | the published v1.1.1 files ([plan-11.md](plan-11.md#bundle-and-binary)) | The published v1.2.0 files, bytes: `aarch64.dmg` 13,696,914; `x64.dmg` 14,682,874; `amd64.deb` 17,311,636; `arm64.deb` 16,746,650; `x86_64.rpm` 17,314,900; `aarch64.rpm` 16,761,775; `amd64.AppImage` 94,501,368; `aarch64.AppImage` 91,957,768; `x64-setup.exe` 11,199,057; `x64_en-US.msi` 15,852,283; `x64-portable.zip` 16,043,076 (in it `peroun-notify.exe` 205,312 and `peroun-reader.exe` 3,270,144). In `amd64.deb` `usr/bin/peroun-notify` 370,840 and `usr/bin/peroun-reader` 3,346,824; in `arm64.deb` 349,008 and 2,962,520 |
 
 ## Browser checks
 
@@ -244,8 +269,9 @@ code restored.
   again brings the button back, the stored list empty. Breaking the tick to show on every item
   fails it.
 
-Lane A's account and MCP tests run on the hosted runners of all three systems: to be filled at
-release.
+Lane A's account and MCP tests ran on the hosted runners of all three systems: Linux, Windows
+and macOS all green in run 52973825715 (`6e9f8c89`); lane A's own run 52947228976 failed only a
+1.1.0 UI focus test on Windows, a flake that passed in every later run.
 
 ## Final review
 
@@ -334,6 +360,13 @@ Made by the controller while the design and the lanes ran, under the owner's del
   `lane/p12-e` from `lane/p12-int`, by R4's process. Every program Peroun starts that may run the
   user's tools gets the login shell's PATH, as agent runs already did. The repository describes
   the bug generically: no names of people, projects or files from the owner's machine.
+- R9 (the owner): every open bot pull request is included in each release; for 1.2.0 #10, #11
+  and #12, merged with their commits. BSL-1.0 joins the licence allowlist for notify 9's
+  `xxhash-rust`.
+- R10 (the owner): jsdom 31 and TypeScript 7 wait for 1.3.0; 1.2.0 keeps jsdom 26 and TypeScript
+  6, every other npm update ships.
+- R11 (the owner): parquet stays at 57.3.3 for 1.2.0, with the zstd it needs, since the Parquet
+  guard mirrors 57.3.3 and 60.3.0 opens at least one confirmed gap; every other Rust update ships.
 
 ## Manual checks added
 
@@ -388,15 +421,16 @@ tool rows have no row of their own: its headless layout check measures them in t
 
 | Step | Result |
 | --- | --- |
-| Gates on `lane/p12-int`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`, the hosted runners' results | To be filled at release |
-| Bundle and binary tables, the product-name sweep | To be filled at release |
+| Gates on `lane/p12-int`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`, the hosted runners' results | Pass (see [Gates](#gates)): `cargo xtask check` on `6e9f8c89` (742.7 s); `cargo xtask linux` on `6e9f8c89` (1,451.8 s); `cargo xtask windows-check` on `68a0bb71`; the hosted run 52973825715 on `6e9f8c89`, green on Linux, Windows and macOS |
+| Bundle and binary tables, the product-name sweep | Filled from the tag's commit `a6b7ea74` and the published files (see [Bundle and binary](#bundle-and-binary) and the sweep's row): the gate's encoder 169,727 B |
+| The bot's pull requests, their adaptation | #10, #11 and #12 merged at `14f9b1e5`; adapted up to `6e9f8c89`, with jsdom 31, TypeScript 7 and parquet 60.3.0 held back (see [Dependency updates](#dependency-updates)) |
 | Final review (UI, core, spec), one wave of fixes, re-review | Done: core Changes needed (1 Important), UI and spec Approved; the wave on `lane/p12-fx`, merged `0dee2a99`; all three Approved on the re-review ([Final review](#final-review)) |
-| `cargo xtask changelog 1.2.0`, the fragments deleted, version 1.2.0, task statuses | To be filled at release |
-| Dry run on `release-dry/1.2.0`, then the branch and the finished `ci/p12-*` branches deleted | To be filled at release |
-| `release/1.2.0` pushed, `v1.2.0` tagged on it | To be filled at release |
-| Release workflow publishes "Peroun 1.2.0" | To be filled at release |
-| The release is a pre-release and not the latest; `releases/latest` still answers v1.1.1 | To be filled at release |
-| The remote `main`, the tap, the bucket and the README's download links | Stay on 1.1.1 until the owner checks and merges; to be filled at release |
+| `cargo xtask changelog 1.2.0`, the fragments deleted, version 1.2.0, task statuses | `2d3ca55f` (`chore(P12-T05): release 1.2.0`): `CHANGELOG.md`'s 1.2.0 section (Added 2, Fixed 12) from 6 fragments, which it deleted; version 1.2.0 in the 18 Rust manifests, both `tauri.conf.json` files, the UI's and the sidecar's `package.json`, with both lock files; P12-T01 to P12-T07 set `done` with their test and feature commits (the full check's `tasks` step ok); P11-T10 stays planned |
+| Dry run on `release-dry/1.2.0`, then the branch and the finished `ci/p12-*` branches deleted | Run 52972475425 on `68a0bb71`: all four builds green. Runs 52973832284 and 52979982643 on `6e9f8c89` failed only the portable Windows archive step, twice, its log not readable without signing in; `8f9bfb13` and `a6b7ea74` make that step report its error and try again. Run 52983609055 on `a6b7ea74`: macOS, Linux x64, Linux arm64 and Windows built, publishing skipped. Then `release-dry/1.2.0` and the eight `ci/p12-*` branches were deleted by their full refs |
+| `release/1.2.0` pushed, `v1.2.0` tagged on it | `release/1.2.0` at `a6b7ea74`, pushed once before the tag, never forced; the annotated tag `v1.2.0` ("Peroun 1.2.0", tag object `4bc11b96`) on the same commit |
+| Release workflow publishes "Peroun 1.2.0" | Run 52983731120: Linux and Windows built (the portable archive with no retry), the macOS job got no runner and was cancelled, publishing skipped, and `SHA256SUMS` answered 404; the tag was deleted and pushed again on the same commit. Run 52986807319: all four builds and the publish job passed (published 15:39 UTC). Read back: `SHA256SUMS` lists 11 files and checks the `aarch64.dmg`, both `.deb` files and the portable zip; the disk image's app reports 1.2.0 in both version keys and holds `peroun`, `peroun-key`, `peroun-mcp-env`, `peroun-notify` and `peroun-reader`, all arm64 and ad-hoc signed (the app was never run); both `.deb` files hold `usr/bin/peroun-notify` and `usr/bin/peroun-reader`; the portable zip holds `peroun-notify.exe` and `peroun-reader.exe` (sizes in [Bundle and binary](#bundle-and-binary)). The `aarch64.dmg`'s digest has one build provenance attestation from `release.yml` at `refs/tags/v1.2.0`, run 52986807319, covering the 12 release files |
+| The release is a pre-release and not the latest; `releases/latest` still answers v1.1.1 | Pre-release, not a draft; `releases/latest` answers v1.1.1. Pushing `release/1.2.0` ran `latest.yml` (run 52983719040, success), which marks the newest published pre-release that is an ancestor of `main`: none is newer than v1.1.1, so v1.1.1 stays the latest until the owner merges |
+| The remote `main`, the tap, the bucket and the README's download links | Left on 1.1.1 until the owner checks and merges: the remote `main` at `8af320bc`, the README's links at v1.1.1 |
 
 ## The owner's steps after the check
 
@@ -416,5 +450,11 @@ tool rows have no row of their own: its headless layout check measures them in t
 - The fix wave's re-review Minors (above), in the docs and the first chunk's 11 B.
 - Lane D's follow-ups: a tooltip on the chat header's session name, and the path's last segment
   dropped when it equals the name.
+- Held back to 1.3.0 (R10, R11): jsdom 31 (the accessible names of inline children, CSS
+  serialisation, and the PDF view's 20 px overshoot it exposed), TypeScript 7 (the sidecar's typed
+  events test rewritten for a compiler with no JavaScript API), and parquet 60.3.0 (the guard
+  rebuilt for 60.x, with a hostile-file test per difference).
+- The bot's pull requests #10, #11 and #12 close when `main` contains their commits, after the
+  owner's merge.
 - Account connections for other agents: 1.3.0
   ([P11-T10](../tasks/P11-T10-account-connections-for-other-agents.md), re-pointed to Plan 13).
