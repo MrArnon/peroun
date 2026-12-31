@@ -174,7 +174,8 @@ const PREFIX = "Sign in: ";
 type Seen = { address: string | null; refused: boolean; failed: boolean; signedIn?: boolean };
 
 // The core's tab keep: a tab handed over is asked at most this long, one call a poll.
-const TAB_KEEP_CALLS = 60_000 / ACCOUNT_STATUS_POLL_MS;
+const TAB_KEEP_MS = 60_000;
+const TAB_KEEP_CALLS = TAB_KEEP_MS / ACCOUNT_STATUS_POLL_MS;
 const followed = new Set<string>();
 
 // Asks a signed-in tab's state until it ends, so the core can end a prompt that shows late.
@@ -183,6 +184,7 @@ function followUp(ptyId: string, last: Promise<{ ended: boolean } | null>) {
   if (followed.has(ptyId)) return;
   followed.add(ptyId);
   let left = TAB_KEEP_CALLS;
+  const until = Date.now() + TAB_KEEP_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let over = false;
   const stop = () => {
@@ -192,7 +194,7 @@ function followUp(ptyId: string, last: Promise<{ ended: boolean } | null>) {
   };
   const next = () => {
     if (over) return;
-    if (left-- <= 0) return stop();
+    if (left-- <= 0 || Date.now() + ACCOUNT_STATUS_POLL_MS > until) return stop();
     timer = setTimeout(ask, ACCOUNT_STATUS_POLL_MS);
   };
   const ask = () => accountSignInTabState(ptyId).then((s) => (s?.ended ? stop() : next()), stop);
