@@ -6,15 +6,17 @@ import { beforeEach } from "vitest";
 configure({ asyncUtilTimeout: 5000 });
 
 const COLLAPSE_DEFAULT_KEY = "peroun.collapseGroupsByDefault";
+const SETTINGS_FOLDED_KEY = "peroun.settingsFolded";
 
-// Suites written for open repository groups keep them open; they clear storage in their own
-// beforeEach, which runs after this one, so clearing keeps the setting too.
+// Suites written for open repository groups and open Settings categories keep them open; they
+// clear storage in their own beforeEach, which runs after this one, so clearing keeps both.
 if (typeof window !== "undefined" && typeof Storage !== "undefined") {
   const clear = Storage.prototype.clear;
   const setItem = Storage.prototype.setItem;
   const openGroups = (storage: Storage) => {
     try {
       setItem.call(storage, COLLAPSE_DEFAULT_KEY, "false");
+      setItem.call(storage, SETTINGS_FOLDED_KEY, "[]");
     } catch {
       // A suite that makes storage throw tests that path on purpose.
     }
