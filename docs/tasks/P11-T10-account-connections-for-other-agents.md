@@ -21,6 +21,28 @@ the design-review rules recorded in the 1.3.0 spec's amendments (DR-S-C1 to C3 a
 five rules, `clear_env`, `fixed_env`, `systems`, one `connection_env` for every call, delete
 keeping today's flow with the disposal per row).
 
+## Findings kept from P13-S1 (documentation only, not verified at run time)
+
+From the probe's report (spike S16, spec 1.3.0 amendment PR1). No row passed A1 in 1.3.0.
+
+| Row | Folder variable | Credential with the store available | Forcing variable |
+| --- | --- | --- | --- |
+| `codex-acp` | `CODEX_HOME` | `cli_auth_credentials_store` in its config: file, keyring or auto | none; a config key |
+| `gemini` | `GEMINI_CLI_HOME` | the OS keychain | `GEMINI_FORCE_FILE_STORAGE=true` (source only) |
+| `copilot` | `COPILOT_HOME` or `--config-dir` | the OS keychain, not keyed by folder | none; a config key |
+| `opencode` | none (XDG folders; `OPENCODE_DB` moves the database only) | a file | not needed |
+| `qwen` | `QWEN_HOME` | a file in the folder | `QWEN_CODE_FORCE_FILE_STORAGE=true` for MCP tokens |
+| `vibe-acp` | `VIBE_HOME` | the OS keychain, else `.env` in the folder | none documented |
+| `kimi` | `KIMI_CODE_HOME` | files in `credentials/` (0700, files 0600) | not needed |
+
+- Order of fit: `kimi`, `qwen`, then `gemini` and `codex-acp` (each needs its forcing confirmed
+  at run time), then `copilot` and `vibe-acp`; `opencode` needs a second variable.
+- The `clear_env` candidates, the sign-in, status and sign-out commands per row: the report's
+  tables, to be copied into that plan's spec.
+- Row corrections for `rows.rs` (that plan's): `codex-acp`'s repository moved to a new home
+  (Apache-2.0) with a new npm package name; `kimi`'s row matches its successor command-line tool
+  (npm, MIT); `copilot` has no public source.
+
 ## Scope (as first written)
 
 From Plan 11's spec ([Not in this plan](../specs/2027-01-12-release-1-1-1.md#not-in-this-plan)):

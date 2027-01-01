@@ -60,6 +60,9 @@ on the hosted runners (`ci/p13-f`) before its merge.
   `canResume` false, or a `profileId` no longer listed, both resume buttons are
   `aria-disabled="true"` with the reason linked by `aria-describedby` ("This agent cannot resume
   a session", "This connection was deleted"); they never fall back to another connection.
+- **PR5.** A logout or shutdown ends the process without `RunEvent::Exit` (macOS
+  `terminate:`, Windows `WM_ENDSESSION`), so its records read "Interrupted: Peroun stopped
+  unexpectedly"; no code tries to tell them apart.
 - **Dismiss** calls `interruptedDismiss(agentId, folder, agentSessionId)`.
 - **Mark.** `InterruptedMark({ agentId, folder, agentSessionId, id })` shows "Interrupted" on the
   history row; its element id is in the

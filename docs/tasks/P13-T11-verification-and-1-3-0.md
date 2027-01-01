@@ -105,9 +105,12 @@ keep-awake child on Linux). One wave of fixes; a re-review of what changed.
   grown chunk against its budget; no lazy chunk without one. Binary table from the published
   installers (file sizes only; nothing run).
 - Product-name sweep over every line added since `ce96ff92`.
+- `brew style` on the rendered cask on a machine with Homebrew's gems (PR10).
 - `docs/verification/plan-13.md` in `plan-12.md`'s shape, with "Dependency updates" (the bot's
   pull requests, jsdom 31, TypeScript 7, parquet 60.3.0), "Known limits" (at least K3's sleep
-  cases, a hung window keeping a terminal session's hold, drafts per window, the offline table's
+  cases, a hung window keeping a terminal session's hold, interrupted records after a logout or
+  shutdown reading "stopped unexpectedly" (PR5), Linux desktops that ignore the sound hint (PR6),
+  drafts per window, the offline table's
   dates, agents the probe failed), "Rulings", "Release" and the owner's steps after the check.
 - `cargo xtask changelog 1.3.0`; fragments deleted; version 1.3.0; `cargo xtask tasks`; P13-S1 to
   P13-T11 and P13-T01 done; P11-T10 planned.

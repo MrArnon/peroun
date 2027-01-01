@@ -44,18 +44,25 @@ the hosted runners (`ci/p13-a`) before its merge.
   released; `IOPMAssertionRelease` on release. `extern "C"`, `#[cfg(target_os = "macos")]`.
 - **Windows backend**: a thread `peroun-keep-awake` started on `hold`, calling
   `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED [| ES_DISPLAY_REQUIRED])`, parked
-  until `release`, then `SetThreadExecutionState(ES_CONTINUOUS)`; the thread ends.
+  until `release`, then `SetThreadExecutionState(ES_CONTINUOUS)`; the thread ends. Constants (PR4):
+  `ES_CONTINUOUS = 0x8000_0000`, `ES_SYSTEM_REQUIRED = 1`, `ES_DISPLAY_REQUIRED = 2`; a return of
+  0 is a failure, its text the note.
   `keep_awake_thread_alive()` reports it.
 - **Linux backend**: `systemd-inhibit` looked for in `/usr/bin`, `/bin`, then absolute PATH
-  folders only; `hold` spawns `systemd-inhibit --no-ask-password --what=idle --who=Peroun
-  --why="AI sessions are working" --mode=block cat` with stdin a pipe Peroun holds, stdout and
+  folders only; `hold` spawns `systemd-inhibit [--no-ask-password] --what=idle --who=Peroun
+  --why="AI sessions are working" --mode=block cat` (the flag only when `systemd-inhibit --help`,
+  read once, lists it: systemd 257 and later, PR3) with stdin a pipe Peroun holds, stdout and
   stderr null, in its own process group. `release` and `Drop` close the pipe and reap it; if
   Peroun dies, the closed pipe ends `cat` and the inhibitor. Not found: `note()` gives K4's
-  text. A refusal is the note, never a prompt.
-- **Node.** `node_dirs(env)` lists the spec's N1 folders per `env.os`, each only when its base
+  text. A refusal is the note, never a prompt; a child that exits within the 2,000 ms settle (no logind
+  or bus: "Failed to connect to bus", exit 1) is no hold, its first stderr line the note.
+- **Node.** `node_dirs(env)` lists the spec's N1 folders (as amended by PR7 and PR8) per `env.os`:
+  each manager's variable first, then its documented default; mise by its newest
+  `installs/node/*/bin`, never its shims; each only when its base
   variable or home is set and the result is absolute; `discover(env)` walks PATH's absolute
   entries, then those folders (relative, empty and `.` entries skipped); `parse_version`
-  accepts `v22.12.0\n` and `22.12.0`, refuses anything else; `end_of_life` is N3's table;
+  accepts `v22.12.0\n`, `22.12.0`, and a `-nightly…` or `-rc.N` suffix after the patch (PR9),
+  refuses anything else; `end_of_life` is N3's table;
   `grade(version, found, today)` per N2 (`found` with no version is `Unreadable`).
   `status_of(path, timeout, today)` runs `<path> --version` with the timeout, the programs PATH,
   a fresh empty temporary folder as its current folder and the sidecar's loader variables
@@ -95,7 +102,11 @@ the hosted runners (`ci/p13-a`) before its merge.
 `app/src-tauri/tests/power_linux.rs` (`#![cfg(target_os = "linux")]`; a fake `systemd-inhibit`
 script first on a temporary PATH that writes its pid and arguments, then reads stdin to end):
 
-- `hold_passes_the_arguments`: the recorded arguments are K2's, `--no-ask-password` first.
+- `hold_passes_the_arguments`: with a fake whose `--help` lists `--no-ask-password`, the
+  recorded arguments are K2's with it first; with a fake whose `--help` does not, the same
+  without it.
+- `an_early_exit_is_no_hold`: a fake that prints "Failed to connect to bus" to stderr and exits 1:
+  `view().held` false after the settle, the note that line.
 - `release_ends_it`: no live pid within 5 s.
 - `the_hold_ends_when_peroun_dies`: a helper process (the test binary re-run in a helper mode)
   holds, is killed with SIGKILL; the fake's pid is gone within 5 s.
@@ -106,14 +117,19 @@ hold then release, twice: no error, and `keep_awake_thread_alive()` false within
 release.
 
 `crates/peroun-paths/tests/node_discovery.rs`: `node_on_path_first`;
-`nvm_newest_version_wins` (v20.1.0, v22.12.0, v9.0.0); `each_manager_folder_is_looked_in`
-(volta, mise, asdf, nodenv, fnm, n: one fixture home each); `windows_folders_are_looked_in`
-(`ProgramFiles`, `NVM_SYMLINK`, `LOCALAPPDATA` Volta, scoop shims, as `Os::Windows` with fixture
-paths); `a_relative_path_entry_is_skipped` (a `node` in the test's current folder; PATH holds `.`
+`nvm_newest_version_wins` (v20.1.0, v22.12.0, v9.0.0); `nvm_dir_and_xdg_config_are_read`
+(`NVM_DIR`; then `XDG_CONFIG_HOME/nvm`); `each_manager_folder_is_looked_in` (volta, asdf, nodenv,
+fnm under `FNM_DIR`, `XDG_DATA_HOME/fnm` and the default root, n under `N_PREFIX` and `~/n`: one
+fixture home each); `mise_is_read_behind_its_shims` (a `node` in `shims/` and in
+`installs/node/22.12.0/bin`: the second is found, the shim never); `linux_usr_local_bin`; `windows_folders_are_looked_in`
+(`ProgramFiles`, `NVM_SYMLINK`, `LOCALAPPDATA` Volta, Scoop's `apps\nodejs-lts\current` under
+`SCOOP` and the default, as `Os::Windows` with fixture paths; a `node.exe` in `scoop\shims` is not
+looked for); `a_relative_path_entry_is_skipped` (a `node` in the test's current folder; PATH holds `.`
 and an empty entry: not found); `a_relative_variable_is_skipped` (`N_PREFIX=rel`);
 `nothing_found_lists_the_folders`.
 
 `crates/peroun-paths/tests/node_grade.rs`: `parse_version_accepts_v_and_plain`;
+`parse_version_accepts_suffixes` (`v27.0.0-nightly20270101abc`, `v26.0.0-rc.1`);
 `parse_version_refuses_noise` ("", "node", "v22", "v22.1.x"); `end_of_life_table` (each N3 row;
 27 → `None`); `grade_cases`: 20.11.1 on 2027-01-01 `TooOld`; 22.12.0 on 2027-01-01
 `EndingSoon`; 22.12.0 on 2027-05-01 `PastEndOfLife`; 24.1.0 `Ok`; not found `Missing`; found
@@ -134,7 +150,8 @@ shell sleeping 30 s); a step cancelled 200 ms after it starts returns `cancelled
 3 s.
 
 `xtask/tests/packaging_templates.rs` (reads the templates and `tauri.conf.json` as text): the
-cask holds `depends_on macos: :sonoma` and `depends_on formula: "node"`, and no `">= :sonoma"`;
+cask holds `depends_on formula: "node"` on the line before `depends_on macos: :sonoma`, and no
+`">= :sonoma"`;
 Scoop's `depends` is `main/nodejs-lts`, no `suggest`; winget lists `OpenJS.NodeJS.LTS` after the
 WebView2 runtime; deb and rpm recommend `nodejs (>= 22)` and `nodejs >= 22`.
 

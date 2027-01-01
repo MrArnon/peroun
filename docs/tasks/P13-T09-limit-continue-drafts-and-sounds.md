@@ -58,13 +58,16 @@ ruling.
   it", all disabled while notifications are off. The window computes `sound` for each
   notification from its kind's tick and passes it to `notifySend`; the test kind plays when any
   tick is on. `notify_with_sound` shows the notification with the system's default sound when
-  `sound`, silent otherwise, per the probe's per-system findings. In front (the in-window
+  `sound` (PR6: `.sound("NSUserNotificationDefaultSoundName")` on macOS, `.sound("Default")` on
+  Windows, case-sensitive, `.sound("message-new-instant")` on Linux, which the server may
+  ignore), and makes no `.sound` call otherwise (silent; never `"default"`). In front (the in-window
   notice), no sound: Peroun opens no audio stream.
 
 ## Tests
 
 `app/src-tauri/tests/notify_sound.rs` (a recording `Notifier` implementing `show_with`):
-`sound_true_plays`, `sound_false_is_silent`, `the_body_still_carries_no_text`,
+`sound_true_plays`, `sound_false_is_silent`, `the_sound_name_per_system` (the pure
+`sound_name(os) -> &str` gives the three PR6 names; `default` never), `the_body_still_carries_no_text`,
 `a_timeout_still_answers` (as `notify_with`).
 
 `app/ui/tests/p13-continue/` (fake timers; `registerSender` captured; `setContinues` spied):
