@@ -2,7 +2,7 @@
 import { lazy, Suspense, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { AccountChoice, AccountSignInEvent, AccountStatus } from "../agent-types";
-import { onPtyExit, type PtyExit, ptyClose, ptyList } from "../api";
+import { accountSignInUrl, onPtyExit, type PtyExit, ptyClose, ptyList } from "../api";
 import { TerminalOpener } from "../workspace/terminalOpener";
 import { useModal } from "../workspace/useModal";
 import {
@@ -209,6 +209,23 @@ function Flow({
   useEffect(() => {
     if (phase.at === "refused") startAgain.current?.focus();
   }, [phase.at]);
+
+  // A run joined after its address went out asks the core for it once; a live event wins.
+  const asked = useRef<string | null>(null);
+  const lateId = phase.at === "waiting" && phase.url === null ? phase.id : null;
+  useEffect(() => {
+    if (lateId === null || asked.current === lateId) return;
+    asked.current = lateId;
+    accountSignInUrl(lateId).then(
+      (url) => {
+        if (!url || !alive.current) return;
+        setPhase((p) =>
+          p.at === "waiting" && p.id === lateId && p.url === null ? { ...p, url } : p,
+        );
+      },
+      () => {},
+    );
+  }, [lateId]);
 
   const loading = phase.at === "choices" && phase.list === null;
   const pick = useRef((_: string) => {});
