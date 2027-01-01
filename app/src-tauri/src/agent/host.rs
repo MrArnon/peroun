@@ -159,6 +159,35 @@ pub struct AgentPid {
     pub start_ms: u64,
 }
 
+/// One session's state change, told to the observers once the host's lock is released.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnChange {
+    pub key: String,
+    /// `None` for the default agent.
+    pub agent_id: Option<String>,
+    pub agent_session_id: Option<String>,
+    pub cwd: String,
+    pub profile_id: Option<String>,
+    pub from: String,
+    pub to: String,
+}
+
+impl TurnChange {
+    fn of(live: &LiveSession, from: &str) -> Option<TurnChange> {
+        (live.state != from).then(|| TurnChange {
+            key: live.key.clone(),
+            agent_id: live.agent_id.clone(),
+            agent_session_id: live.agent_session_id.clone(),
+            cwd: live.cwd.clone(),
+            profile_id: live.profile_id.clone(),
+            from: from.to_string(),
+            to: live.state.clone(),
+        })
+    }
+}
+
+type Observer = Arc<dyn Fn(&TurnChange) + Send + Sync>;
+
 type Pending = Mutex<Option<HashMap<u64, Sender<Result<Value, String>>>>>;
 
 struct Sidecar {
@@ -378,6 +407,9 @@ struct Shared {
     spawn: Mutex<()>,
     stopping: AtomicBool,
     descriptions: Mutex<Vec<(Launch, Value)>>,
+    // Read by `ensure_sidecar`; `spec.node` is only its first value.
+    node: Mutex<Option<PathBuf>>,
+    observers: Mutex<Vec<Observer>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -390,6 +422,7 @@ pub struct AgentHost {
 
 impl AgentHost {
     pub fn new(spec: SidecarSpec, emit: impl Fn(&str, Value) + Send + Sync + 'static) -> AgentHost {
+        let node = Mutex::new(spec.node.clone());
         AgentHost {
             shared: Arc::new(Shared {
                 spec,
@@ -401,8 +434,36 @@ impl AgentHost {
                 spawn: Mutex::new(()),
                 stopping: AtomicBool::new(false),
                 descriptions: Mutex::default(),
+                node,
+                observers: Mutex::default(),
             }),
         }
+    }
+
+    /// Called after every session state change, never while the host's lock is held.
+    pub fn observe(&self, observer: Box<dyn Fn(&TurnChange) + Send + Sync>) {
+        lock(&self.shared.observers).push(Arc::from(observer));
+    }
+
+    /// Sessions whose turn runs now; a session waiting on the user is not counted.
+    pub fn running_count(&self) -> u32 {
+        let inner = lock(&self.shared.inner);
+        let running = inner
+            .sessions
+            .iter()
+            .filter(|s| s.live.state == "running")
+            .count();
+        u32::try_from(running).unwrap_or(u32::MAX)
+    }
+
+    /// The Node program the next sidecar starts with; refused while a sidecar runs.
+    pub fn set_node(&self, path: &Path) -> bool {
+        let _guard = lock(&self.shared.spawn);
+        if lock(&self.shared.inner).sidecar.is_some() {
+            return false;
+        }
+        *lock(&self.shared.node) = Some(path.to_path_buf());
+        true
     }
 
     #[must_use]
@@ -1157,7 +1218,8 @@ impl AgentHost {
             return Ok(existing);
         }
         let spec = &self.shared.spec;
-        let node = spec.node.as_ref().ok_or_else(|| {
+        let node = lock(&self.shared.node).clone();
+        let node = node.ok_or_else(|| {
             let looked = spec
                 .searched
                 .iter()
@@ -1169,7 +1231,7 @@ impl AgentHost {
         if !spec.script.is_file() {
             return Err(SIDECAR_NOT_BUILT.to_string());
         }
-        let sidecar = self.shared.spawn_sidecar(node)?;
+        let sidecar = self.shared.spawn_sidecar(&node)?;
         let init = self.shared.request(&sidecar, "initialize", json!({}));
         if let Err(e) = init {
             {
@@ -1299,8 +1361,11 @@ impl Shared {
                 }
             }
             Incoming::Event { key, event } => {
-                if let Some((seq, event)) = self.apply_event(sidecar.generation, &key, event) {
+                if let Some((seq, event, change)) =
+                    self.apply_event(sidecar.generation, &key, event)
+                {
                     self.emit_event(&key, event, seq);
+                    self.tell(change);
                 }
             }
             Incoming::Process {
@@ -1348,7 +1413,12 @@ impl Shared {
     // Returns None for a session this sidecar does not own, so nothing crosses sessions;
     // otherwise records the event and returns it with its sequence number. The default agent's
     // mode list applies to its own sessions only.
-    fn apply_event(&self, generation: u64, key: &str, mut event: Value) -> Option<(u64, Value)> {
+    fn apply_event(
+        &self,
+        generation: u64,
+        key: &str,
+        mut event: Value,
+    ) -> Option<(u64, Value, Option<TurnChange>)> {
         let mut inner = lock(&self.inner);
         let session = inner
             .sessions
@@ -1358,6 +1428,7 @@ impl Shared {
             drop_disallowed_mode_updates(&mut event);
         }
         let live = &mut session.live;
+        let from = live.state.clone();
         match event["kind"].as_str() {
             // A ready event while idle starts a turn the agent began by itself.
             Some("ready") => {
@@ -1385,8 +1456,22 @@ impl Shared {
             Some("closed") => live.state = "closed".to_string(),
             _ => {}
         }
+        let change = TurnChange::of(live, &from);
         let seq = inner.record(key, event.clone())?;
-        Some((seq, event))
+        Some((seq, event, change))
+    }
+
+    fn tell(&self, changes: impl IntoIterator<Item = TurnChange>) {
+        let mut changes = changes.into_iter().peekable();
+        if changes.peek().is_none() {
+            return;
+        }
+        let observers = lock(&self.observers).clone();
+        for change in changes {
+            for observer in &observers {
+                observer(&change);
+            }
+        }
     }
 
     fn on_exit(&self, sidecar: &Arc<Sidecar>) {
@@ -1400,7 +1485,7 @@ impl Shared {
         }
         // Dropping the senders wakes every waiting request.
         lock(&sidecar.pending).take();
-        let (closed, agents) = {
+        let (closed, agents, changes) = {
             let mut inner = lock(&self.inner);
             if inner
                 .sidecar
@@ -1413,12 +1498,14 @@ impl Shared {
                 .into_iter()
                 .partition(|(g, _)| *g == sidecar.generation);
             inner.agent_pids = kept;
+            let mut changes = Vec::new();
             let keys: Vec<String> = inner
                 .sessions
                 .iter_mut()
                 .filter(|s| s.generation == sidecar.generation && s.live.state != "closed")
                 .map(|s| {
-                    s.live.state = "closed".to_string();
+                    let from = std::mem::replace(&mut s.live.state, "closed".to_string());
+                    changes.extend(TurnChange::of(&s.live, &from));
                     s.live.key.clone()
                 })
                 .collect();
@@ -1429,7 +1516,7 @@ impl Shared {
                     Some((key, seq))
                 })
                 .collect();
-            (closed, ended)
+            (closed, ended, changes)
         };
         end_agents(agents);
         sidecar.end_job();
@@ -1437,6 +1524,7 @@ impl Shared {
         for (key, seq) in closed {
             self.emit_event(&key, exit_event(), seq);
         }
+        self.tell(changes);
     }
 
     // Each entry is taken out of the list before its tree is ended, so none is ended twice.
@@ -1504,7 +1592,14 @@ impl Shared {
         key: &str,
         next: impl FnOnce(&str) -> Option<&'static str>,
     ) -> Result<(Arc<Sidecar>, String), String> {
-        transition_in(&mut lock(&self.inner), key, next)
+        let (begun, change) = {
+            let mut inner = lock(&self.inner);
+            let begun = transition_in(&mut inner, key, next)?;
+            let change = changed(&inner, key, &begun.1);
+            (begun, change)
+        };
+        self.tell(change);
+        Ok(begun)
     }
 
     // The id check, its record and the state change share one lock, so no two prompts share an id.
@@ -1535,6 +1630,9 @@ impl Shared {
         {
             session.used_ids.insert(id);
         }
+        let change = changed(&inner, key, &begun.1);
+        drop(inner);
+        self.tell(change);
         Ok(begun)
     }
 
@@ -1554,13 +1652,24 @@ impl Shared {
     }
 
     fn revert(&self, key: &str, expected: &str, previous: &str) {
-        let mut inner = lock(&self.inner);
-        if let Some(session) = inner.sessions.iter_mut().find(|s| s.live.key == key)
-            && session.live.state == expected
-        {
-            session.live.state = previous.to_string();
-        }
+        let change = {
+            let mut inner = lock(&self.inner);
+            inner
+                .sessions
+                .iter_mut()
+                .find(|s| s.live.key == key && s.live.state == expected)
+                .and_then(|session| {
+                    session.live.state = previous.to_string();
+                    TurnChange::of(&session.live, expected)
+                })
+        };
+        self.tell(change);
     }
+}
+
+fn changed(inner: &Inner, key: &str, from: &str) -> Option<TurnChange> {
+    let session = inner.sessions.iter().find(|s| s.live.key == key)?;
+    TurnChange::of(&session.live, from)
 }
 
 fn transition_in(

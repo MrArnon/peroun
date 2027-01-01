@@ -1,5 +1,5 @@
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 /// One app action as the native menu shows it; `id` is the action name the UI handles.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +28,7 @@ impl Section {
     }
 }
 
-const ACTIONS: [(&str, &str, Option<&str>, Section); 21] = [
+const ACTIONS: [(&str, &str, Option<&str>, Section); 23] = [
     (
         "newSession",
         "New Session",
@@ -98,6 +98,18 @@ const ACTIONS: [(&str, &str, Option<&str>, Section); 21] = [
         "previousSession",
         "Previous Session",
         Some("Ctrl+Shift+Tab"),
+        Section::View,
+    ),
+    (
+        "nextNeedsYou",
+        "Next Session That Needs You",
+        Some("CmdOrCtrl+Shift+J"),
+        Section::View,
+    ),
+    (
+        "previousNeedsYou",
+        "Previous Session That Needs You",
+        platform::PREVIOUS_NEEDS_YOU_KEY,
         Section::View,
     ),
     ("split", "Split Pane", Some("CmdOrCtrl+\\"), Section::Panes),
@@ -293,6 +305,9 @@ fn quit_item<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MenuItem<R>> {
 // The system's own Quit ends the app without an exit request, so the guard would never see it.
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
     if id == QUIT_ID {
+        if let Some(guard) = app.try_state::<crate::editor::guard::GuardState>() {
+            guard.user_quit();
+        }
         app.exit(0);
     } else if ACTIONS.iter().any(|a| a.0 == id) {
         let _ = app.emit(MENU_ACTION_EVENT, id);
@@ -310,6 +325,7 @@ mod platform {
     pub(super) const NATIVE_ACCELERATORS: bool = true;
 
     pub(super) const SAVE_ALL_KEY: Option<&str> = Some("Alt+Cmd+S");
+    pub(super) const PREVIOUS_NEEDS_YOU_KEY: Option<&str> = Some("Cmd+Alt+Shift+J");
 
     pub(super) const QUIT_LABEL: &str = "Quit Peroun";
     pub(super) const QUIT_KEY: Option<&str> = Some("CmdOrCtrl+Q");
@@ -346,8 +362,9 @@ mod platform {
     // the terminal; the webview's keydown handles shortcuts here and the menu only shows them.
     pub(super) const NATIVE_ACCELERATORS: bool = false;
 
-    // Ctrl+Alt is AltGr on many layouts, so Save All has no key here.
+    // Ctrl+Alt is AltGr on many layouts, so Save All and the previous needs-you row have no key.
     pub(super) const SAVE_ALL_KEY: Option<&str> = None;
+    pub(super) const PREVIOUS_NEEDS_YOU_KEY: Option<&str> = None;
 
     pub(super) const QUIT_LABEL: &str = "&Quit";
     pub(super) const QUIT_KEY: Option<&str> = None;

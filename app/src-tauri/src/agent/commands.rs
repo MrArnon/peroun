@@ -261,6 +261,8 @@ type Built = (AgentHost, Option<PathBuf>);
 pub struct AgentState {
     make: Mutex<Option<Box<dyn FnOnce() -> Built + Send>>>,
     built: OnceLock<Built>,
+    // A Node program chosen before the host was built, taken on its next use.
+    next_node: Mutex<Option<PathBuf>>,
 }
 
 impl AgentState {
@@ -268,18 +270,45 @@ impl AgentState {
         AgentState {
             make: Mutex::new(Some(Box::new(make))),
             built: OnceLock::new(),
+            next_node: Mutex::new(None),
         }
     }
 
     fn get(&self) -> &Built {
-        self.built.get_or_init(|| {
+        let built = self.built.get_or_init(|| {
             let make = self
                 .make
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .take();
             make.map_or_else(|| unreachable!("the host is built once"), |f| f())
-        })
+        });
+        if let Some(node) = self.next_node_guard().take() {
+            built.0.set_node(&node);
+        }
+        built
+    }
+
+    fn next_node_guard(&self) -> std::sync::MutexGuard<'_, Option<PathBuf>> {
+        self.next_node
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The Node program for the next sidecar; false while one runs.
+    pub fn set_node(&self, path: &Path) -> bool {
+        match self.built.get() {
+            Some((host, _)) => host.set_node(path),
+            None => {
+                *self.next_node_guard() = Some(path.to_path_buf());
+                true
+            }
+        }
+    }
+
+    /// Chat turns running now; 0 before the host is built.
+    pub fn running_count(&self) -> u32 {
+        self.built.get().map_or(0, |b| b.0.running_count())
     }
 
     /// Starts a session, first creating a repository in its folder when `init_git` allows it.

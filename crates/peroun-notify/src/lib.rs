@@ -1,4 +1,4 @@
-//! The line an agent's hook sends to Peroun when it waits or finishes, and its limits.
+//! The line an agent's hook sends to Peroun when it works, waits or finishes, and its limits.
 
 use std::path::{Path, PathBuf};
 
@@ -13,6 +13,7 @@ pub const TAB_MAX: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    Working,
     Waiting,
     Finished,
 }
@@ -20,6 +21,7 @@ pub enum Kind {
 impl Kind {
     pub fn as_str(self) -> &'static str {
         match self {
+            Kind::Working => "working",
             Kind::Waiting => "waiting",
             Kind::Finished => "finished",
         }
@@ -27,6 +29,7 @@ impl Kind {
 
     pub fn parse(text: &str) -> Option<Kind> {
         match text {
+            "working" => Some(Kind::Working),
             "waiting" => Some(Kind::Waiting),
             "finished" => Some(Kind::Finished),
             _ => None,

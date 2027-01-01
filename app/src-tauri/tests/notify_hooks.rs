@@ -131,14 +131,15 @@ fn count_of(v: &Value, command: &str) -> usize {
 }
 
 #[test]
-fn hook_entries_preview_exactly_two() {
+fn hook_entries_preview_exactly_three() {
     let w = World::new();
     let helper = helper_in(&w, "fake-bin");
     let p = preview(&w, &helper, true).unwrap_or_else(|e| panic!("{e}"));
     held_id(&p);
     let (gone, added) = changed_commands(&p);
     assert!(gone.is_empty(), "{gone:?}");
-    assert_eq!(added.len(), 2, "{added:?}");
+    assert_eq!(added.len(), 3, "{added:?}");
+    assert!(names(&added, &helper, "working"), "{added:?}");
     assert!(names(&added, &helper, "waiting"), "{added:?}");
     assert!(names(&added, &helper, "finished"), "{added:?}");
     assert!(
@@ -152,6 +153,7 @@ fn hook_entries_preview_exactly_two() {
     assert_eq!(
         v,
         json!({ "hooks": {
+            "UserPromptSubmit": [{ "hooks": [entry(&helper, "working")] }],
             "Notification": [{ "hooks": [entry(&helper, "waiting")] }],
             "Stop": [{ "hooks": [entry(&helper, "finished")] }],
         } })
@@ -181,9 +183,11 @@ fn hook_entries_preview_exactly_two() {
     put_json(&user(&w), &kept);
     let p = applied(&w, &helper, true);
     let (_, added) = changed_commands(&p);
-    assert_eq!(added.len(), 1, "only the missing entry: {added:?}");
+    assert_eq!(added.len(), 2, "only the missing entries: {added:?}");
+    assert!(names(&added, &helper, "working"), "{added:?}");
     assert!(names(&added, &helper, "waiting"), "{added:?}");
     let mut want = kept.clone();
+    want["hooks"]["UserPromptSubmit"] = json!([{ "hooks": [entry(&helper, "working")] }]);
     want["hooks"]["Notification"] = json!([{ "hooks": [entry(&helper, "waiting")] }]);
     assert_eq!(value(&w), want);
 
@@ -198,9 +202,10 @@ fn hook_entries_preview_exactly_two() {
         value(&w)["hooks"],
         json!({
             "Stop": [{ "hooks": [cmd("echo fake-stop"), entry(&helper, "finished")] }],
+            "UserPromptSubmit": [{ "hooks": [entry(&helper, "working")] }],
             "Notification": [{ "hooks": [entry(&helper, "waiting")] }],
         }),
-        "the Stop entry joins the existing group, Notification gets a group of its own"
+        "the Stop entry joins the existing group, the others get groups of their own"
     );
 }
 
@@ -227,7 +232,8 @@ fn off_removes_only_peroun_s_entries() {
     let p = applied(&w, &helper, false);
     let (gone, added) = changed_commands(&p);
     assert!(added.is_empty(), "{added:?}");
-    assert_eq!(gone.len(), 2, "{gone:?}");
+    assert_eq!(gone.len(), 3, "{gone:?}");
+    assert!(names(&gone, &helper, "working"));
     assert!(names(&gone, &helper, "waiting") && names(&gone, &helper, "finished"));
     assert_eq!(
         fs::read(&file).unwrap(),
@@ -374,6 +380,14 @@ fn the_state_reports_both_switches() {
         ),
         (
             json!({ "hooks": {
+                "Notification": [{ "hooks": [entry(&helper, "waiting")] }],
+                "Stop": [{ "hooks": [cmd("echo fake-stop"), entry(&helper, "finished")] }],
+            } }),
+            false,
+        ),
+        (
+            json!({ "hooks": {
+                "UserPromptSubmit": [{ "hooks": [entry(&helper, "working")] }],
                 "Notification": [{ "hooks": [entry(&helper, "waiting")] }],
                 "Stop": [{ "hooks": [cmd("echo fake-stop"), entry(&helper, "finished")] }],
             } }),

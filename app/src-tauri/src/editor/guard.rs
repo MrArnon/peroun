@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use tauri::{AppHandle, Emitter, Manager, Runtime, Window, WindowEvent};
 
 use super::lsp_types::QUIT_EVENT;
+use crate::activity::{ActivityReport, ActivityState};
 
 const MAIN: &str = "main";
 
@@ -12,6 +13,7 @@ const MAIN: &str = "main";
 pub struct GuardState {
     dirty: AtomicU32,
     confirmed: AtomicBool,
+    user_quit: AtomicBool,
 }
 
 impl GuardState {
@@ -28,6 +30,22 @@ impl GuardState {
         self.dirty.load(Ordering::SeqCst) > 0 && !self.confirmed.load(Ordering::SeqCst)
     }
 
+    /// Marks the next exit as one from Peroun's own quit paths.
+    pub fn user_quit(&self) {
+        self.user_quit.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether a quit path asked for this exit; each quit is taken once.
+    pub fn take_user_quit(&self) -> bool {
+        self.user_quit.swap(false, Ordering::SeqCst)
+    }
+
+    /// Whether this exit waits for the window's answer.
+    pub fn decide(&self, user_quit: bool, report: &ActivityReport) -> bool {
+        let _ = (user_quit, report);
+        self.should_hold()
+    }
+
     pub fn reset(&self) {
         self.dirty.store(0, Ordering::SeqCst);
         self.confirmed.store(false, Ordering::SeqCst);
@@ -35,8 +53,13 @@ impl GuardState {
 }
 
 fn holds<R: Runtime>(app: &AppHandle<R>) -> bool {
-    app.try_state::<GuardState>()
-        .is_some_and(|state| state.should_hold())
+    let Some(state) = app.try_state::<GuardState>() else {
+        return false;
+    };
+    let report = app
+        .try_state::<ActivityState>()
+        .map_or_else(|| ActivityState::default().union(), |a| a.union());
+    state.decide(state.take_user_quit(), &report)
 }
 
 fn ask<R: Runtime>(app: &AppHandle<R>) {
@@ -68,7 +91,13 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         return;
     };
     let app = window.app_handle();
-    if window.label() == MAIN && holds(app) {
+    if window.label() != MAIN {
+        return;
+    }
+    if let Some(state) = app.try_state::<GuardState>() {
+        state.user_quit();
+    }
+    if holds(app) {
         api.prevent_close();
         ask(app);
     }

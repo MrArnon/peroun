@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod agent;
 pub mod agents;
 pub mod attachments;
@@ -8,14 +9,17 @@ pub mod editor;
 mod extensions;
 pub mod files;
 mod guard;
+pub mod interrupted;
 mod ipc;
 pub mod known_folder;
 mod links;
 mod menu;
+pub mod node_check;
 mod notify;
 mod notify_channel;
 pub mod open_with;
 pub mod outside;
+pub mod power;
 mod profiles;
 mod pty;
 pub mod session_folders;
@@ -68,7 +72,7 @@ pub use links::{
 pub use menu::{MenuSpec, menu_items};
 pub use notify::{
     NOTIFY_TIMEOUT, NOTIFY_TITLE_MAX_BYTES, Notifier, NotifyFailure, NotifyKind, NotifyOutcome,
-    Readiness, notify_body, notify_title, notify_with,
+    Readiness, notify_body, notify_title, notify_with, notify_with_sound,
 };
 pub use peroun_index::SessionMeta;
 pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};
@@ -78,7 +82,8 @@ pub use profiles::{
     notify_helper_path, settings_for,
 };
 pub use pty::{
-    Emit, PtyEvent, PtyHub, PtyInfo, Quoting, ResumeError, Runs, quoting_for, resume_spec,
+    Emit, PtyEvent, PtyHub, PtyInfo, Quoting, ResumeError, Runs, echo_matches, quoting_for,
+    resume_spec,
 };
 pub use settings::load_worktree_rules;
 pub use state::{AppState, IndexStatus, Root, read_notify_others};
@@ -119,6 +124,64 @@ fn record_outside(app: &tauri::AppHandle, found: outside::Found) -> bool {
     kept
 }
 
+const POWER_TICK: std::time::Duration = std::time::Duration::from_millis(250);
+
+fn epoch_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// The window reports, the keep-awake hold fed by them and by chat turns, and the turn records.
+fn manage_activity(app: &tauri::App, data_dir: &std::path::Path) {
+    let events = app.handle().clone();
+    app.manage(power::PowerState::new(
+        power::system_backend(),
+        Box::new(std::time::Instant::now),
+        Box::new(move |view| {
+            let _ = events.emit(power::POWER_EVENT, view);
+        }),
+    ));
+    let activity = activity::ActivityState::default();
+    let told = app.handle().clone();
+    activity.listen(Box::new(move |report| {
+        if let Some(power) = told.try_state::<power::PowerState>() {
+            power.activity(report);
+        }
+    }));
+    app.manage(activity);
+    app.manage(interrupted::InterruptedState::load(
+        data_dir,
+        Box::new(epoch_ms),
+    ));
+    let ticked = app.handle().clone();
+    std::thread::Builder::new()
+        .name("peroun-power-tick".to_string())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(POWER_TICK);
+                if let Some(power) = ticked.try_state::<power::PowerState>() {
+                    power.tick();
+                }
+            }
+        })
+        .ok();
+}
+
+fn turn_observer(app: tauri::AppHandle) -> Box<dyn Fn(&agent::host::TurnChange) + Send + Sync> {
+    Box::new(move |change| {
+        if let Some(power) = app.try_state::<power::PowerState>() {
+            let running = app
+                .try_state::<agent::AgentState>()
+                .map_or(0, |a| a.running_count());
+            power.chat_running(running);
+        }
+        if let Some(interrupted) = app.try_state::<interrupted::InterruptedState>() {
+            interrupted.on_turn(change);
+        }
+    })
+}
+
 fn bring_forward(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -148,10 +211,15 @@ pub fn run() {
         .on_window_event(|window, event| {
             attachments::on_window_event(window, event);
             editor::guard::on_window_event(window, event);
+            activity::on_window_event(window, event);
         })
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 editor::guard::on_page_load(webview.app_handle());
+                if let Some(activity) = webview.app_handle().try_state::<activity::ActivityState>()
+                {
+                    activity.reset(webview.label());
+                }
             }
         })
         .setup(|app| {
@@ -238,10 +306,12 @@ pub fn run() {
             ));
             start_viewer_threads(app.handle().clone());
             app.manage(editor::guard::GuardState::default());
+            manage_activity(app, &app_data);
             app.manage(editor::lsp::LspState::default());
             app.manage(editor::search::SearchRuns::default());
             app.manage(profiles);
             let events = app.handle().clone();
+            let observed = app.handle().clone();
             let script = agent::sidecar_script(app.path().resource_dir().ok().as_deref());
             app.manage(agent::AgentState::new(move || {
                 let current = peroun_paths::Env::current();
@@ -258,7 +328,9 @@ pub fn run() {
                 });
                 // A terminal launch already carries what the shell exports.
                 let inherit = if terminal { Vec::new() } else { shell_vars };
-                (host.with_inherit_env(inherit), claude)
+                let host = host.with_inherit_env(inherit);
+                host.observe(turn_observer(observed.clone()));
+                (host, claude)
             }));
             // The window is created only now so the UI's first requests find the state.
             for config in app.config().app.windows.clone() {
@@ -299,6 +371,11 @@ pub fn run() {
             ipc::agent_close,
             ipc::agent_list,
             ipc::agent_history,
+            activity::activity_report,
+            power::power_state,
+            node_check::node_status,
+            interrupted::interrupted_list,
+            interrupted::interrupted_dismiss,
             ipc::known_repos,
             ipc::usable_folders,
             ipc::profiles_list,
@@ -310,6 +387,7 @@ pub fn run() {
             agents::account::account_sign_in_choices,
             agents::account::account_sign_in,
             agents::account::account_sign_in_cancel,
+            agents::account::account_sign_in_url,
             agents::account::account_sign_in_code,
             agents::account::account_sign_in_tab_code,
             agents::account::account_sign_in_tab_state,
@@ -495,8 +573,14 @@ pub fn run() {
                 if let Some(state) = app.try_state::<AppState>() {
                     state.close_terminals();
                 }
+                if let Some(interrupted) = app.try_state::<interrupted::InterruptedState>() {
+                    interrupted.mark_quit();
+                }
                 if let Some(agents) = app.try_state::<agent::AgentState>() {
                     agents.shutdown();
+                }
+                if let Some(power) = app.try_state::<power::PowerState>() {
+                    power.release_all();
                 }
             }
             _ => {}

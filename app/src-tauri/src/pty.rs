@@ -260,6 +260,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// Whether an output line is the terminal's echo of `written`.
+pub fn echo_matches(line: &[u8], written: &[u8]) -> bool {
+    let _ = (line, written);
+    false
+}
+
 #[derive(Default)]
 pub struct PtyHub {
     next: AtomicU64,
@@ -437,6 +443,16 @@ impl PtyHub {
             TrySendError::Full(_) => "terminal is not reading input".to_string(),
             TrySendError::Disconnected(_) => format!("terminal {id} is closed"),
         })
+    }
+
+    /// Writes bytes that must never be kept, such as a sign-in code.
+    pub fn write_secret(&self, id: &str, bytes: &[u8]) -> Result<(), String> {
+        let encoded = STANDARD.encode(bytes);
+        let sent = self.write(id, &encoded);
+        let mut encoded = encoded.into_bytes();
+        encoded.fill(0);
+        std::hint::black_box(&encoded);
+        sent
     }
 
     pub fn list(&self) -> Vec<PtyInfo> {

@@ -25,7 +25,11 @@ const TEXT_TEMPORARY_MAC: &str = "Peroun runs from the disk image or a temporary
 const TEXT_TEMPORARY_LINUX: &str = "Peroun runs from a temporary mount that goes away when it quits; install the .deb or .rpm package to turn this on";
 
 /// Peroun's two entries: the event and the helper's argument.
-const ENTRIES: [(&str, &str); 2] = [("Notification", "waiting"), ("Stop", "finished")];
+const ENTRIES: [(&str, &str); 3] = [
+    ("UserPromptSubmit", "working"),
+    ("Notification", "waiting"),
+    ("Stop", "finished"),
+];
 const MAX_REMOVED: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -55,8 +59,8 @@ fn same_name(a: &str, b: &str) -> bool {
     }
 }
 
-/// Whether a command runs a program of the helper's file name with one argument, `waiting` or
-/// `finished`, wherever the program lies.
+/// Whether a command runs a program of the helper's file name with one argument, `working`,
+/// `waiting` or `finished`, wherever the program lies.
 pub fn runs_helper(command: &str, helper: &Path) -> bool {
     let Some(name) = helper.file_name().and_then(|n| n.to_str()) else {
         return false;
@@ -79,7 +83,7 @@ pub fn runs_helper(command: &str, helper: &Path) -> bool {
     let named = same_name(file, name) || (cfg!(windows) && same_name(file, stem));
     let mut args = rest.split_whitespace();
     let arg = args.next();
-    named && args.next().is_none() && matches!(arg, Some("waiting" | "finished"))
+    named && args.next().is_none() && matches!(arg, Some("working" | "waiting" | "finished"))
 }
 
 fn is_peroun_s(hook: &Hook, helper: &Path) -> bool {
@@ -237,7 +241,7 @@ pub fn notify_hooks_preview_with(
     super::write::preview_then_with(deps, &target, &edits, hash.as_deref(), None)
 }
 
-/// "On" when both entries are in the agent's user settings; `others` is the core's flag.
+/// "On" when every entry is in the agent's user settings; `others` is the core's flag.
 pub fn notify_hooks_state_with(
     deps: &ConfigDeps<'_>,
     helper: &Path,

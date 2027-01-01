@@ -9,7 +9,7 @@ export const nodeStatusOf = (state: NodeState) => ({
   version: state === "missing" ? null : state === "tooOld" ? "20.11.1" : "22.12.0",
   major: state === "missing" ? null : state === "tooOld" ? 20 : 22,
   endOfLife: state === "missing" ? null : "2027-04-30",
-  searched: ["/fake/bin", "/fake/home/.volta/bin"],
+  searched: ["/fake/bin", "/fake/home/fake/.volta/bin"],
 });
 
 // The calls 1.3.0 adds, answered as a quiet machine would.

@@ -44,6 +44,7 @@ fn rig_with(others: bool) -> Rig {
     let into = seen.clone();
     let emit = Arc::new(move |call: Call| {
         let kind = match call.kind {
+            Kind::Working => "working",
             Kind::Waiting => "waiting",
             Kind::Finished => "finished",
         };

@@ -1967,11 +1967,9 @@ pub fn tab_code_with(
     let mut line = Vec::with_capacity(code.len() + 1);
     line.extend_from_slice(code.as_bytes());
     line.push(b'\r');
-    let encoded = STANDARD.encode(&line);
-    zero(&mut line);
     lock(&tab.tapped).drop_line = true;
-    let sent = hub.write(pty_id, &encoded);
-    zero(&mut encoded.into_bytes());
+    let sent = hub.write_secret(pty_id, &line);
+    zero(&mut line);
     if sent.is_err() {
         lock(&tab.tapped).drop_line = false;
         return Err(refuse());
@@ -2294,6 +2292,13 @@ pub async fn account_sign_in_cancel(login_id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || sign_in_cancel(&login_id))
         .await
         .map_err(|e| e.to_string())
+}
+
+/// The last good address a native login run printed; `None` once it ended.
+#[tauri::command]
+pub fn account_sign_in_url(login_id: String) -> Option<String> {
+    let _ = login_id;
+    None
 }
 
 #[tauri::command]

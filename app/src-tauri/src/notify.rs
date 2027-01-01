@@ -40,6 +40,12 @@ pub trait Notifier: Send + Sync + 'static {
     /// Errors carry no text: the reason is always `Refused`.
     #[allow(clippy::result_unit_err)]
     fn show(&self, title: &str, body: &str) -> Result<(), ()>;
+    /// `sound` asks for the system's default sound.
+    #[allow(clippy::result_unit_err)]
+    fn show_with(&self, title: &str, body: &str, sound: bool) -> Result<(), ()> {
+        let _ = sound;
+        self.show(title, body)
+    }
 }
 
 pub const NOTIFY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -68,13 +74,13 @@ pub fn notify_title(kind: NotifyKind, raw: &str) -> String {
     }
 }
 
-fn attempt(notifier: &dyn Notifier, title: &str, body: &str) -> NotifyOutcome {
+fn attempt(notifier: &dyn Notifier, title: &str, body: &str, sound: bool) -> NotifyOutcome {
     match notifier.readiness() {
         Readiness::Blocked => NotifyOutcome::Blocked,
         Readiness::NoService => NotifyOutcome::Failed {
             reason: NotifyFailure::NoService,
         },
-        Readiness::Ready | Readiness::Unknown => match notifier.show(title, body) {
+        Readiness::Ready | Readiness::Unknown => match notifier.show_with(title, body, sound) {
             Ok(()) => NotifyOutcome::Sent,
             Err(()) => NotifyOutcome::Failed {
                 reason: NotifyFailure::Refused,
@@ -90,13 +96,24 @@ pub fn notify_with(
     raw_title: &str,
     timeout: Duration,
 ) -> NotifyOutcome {
+    notify_with_sound(notifier, kind, raw_title, timeout, false)
+}
+
+/// As [`notify_with`], with the window's choice of sound.
+pub fn notify_with_sound(
+    notifier: Arc<dyn Notifier>,
+    kind: NotifyKind,
+    raw_title: &str,
+    timeout: Duration,
+    sound: bool,
+) -> NotifyOutcome {
     let title = notify_title(kind, raw_title);
     let body = notify_body(kind);
     let (tx, rx) = mpsc::channel();
     let spawned = std::thread::Builder::new()
         .name("notify".into())
         .spawn(move || {
-            let _ = tx.send(attempt(notifier.as_ref(), &title, body));
+            let _ = tx.send(attempt(notifier.as_ref(), &title, body, sound));
         });
     let refused = NotifyOutcome::Failed {
         reason: NotifyFailure::Refused,
@@ -136,10 +153,15 @@ impl Notifier for SystemNotifier {
 }
 
 #[tauri::command]
-pub async fn notify_send(app: tauri::AppHandle, kind: NotifyKind, title: String) -> NotifyOutcome {
+pub async fn notify_send(
+    app: tauri::AppHandle,
+    kind: NotifyKind,
+    title: String,
+    sound: bool,
+) -> NotifyOutcome {
     let notifier: Arc<dyn Notifier> = Arc::new(SystemNotifier { app });
     tauri::async_runtime::spawn_blocking(move || {
-        notify_with(notifier, kind, &title, NOTIFY_TIMEOUT)
+        notify_with_sound(notifier, kind, &title, NOTIFY_TIMEOUT, sound)
     })
     .await
     .unwrap_or(NotifyOutcome::Failed {

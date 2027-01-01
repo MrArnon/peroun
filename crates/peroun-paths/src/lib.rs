@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
+pub mod node;
 pub mod shell;
 mod user_shell;
 
