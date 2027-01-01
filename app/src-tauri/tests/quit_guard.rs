@@ -39,8 +39,14 @@ fn sessions_hold_a_user_quit() {
     let state = GuardState::default();
     assert!(state.decide(true, &report(1, true)));
     assert!(state.decide(true, &report(3, true)));
-    assert!(!state.decide(true, &report(0, true)), "no session, nothing unsaved");
-    assert!(!state.should_hold(), "should_hold stays the dirty-only rule");
+    assert!(
+        !state.decide(true, &report(0, true)),
+        "no session, nothing unsaved"
+    );
+    assert!(
+        !state.should_hold(),
+        "should_hold stays the dirty-only rule"
+    );
 }
 
 #[test]
@@ -75,7 +81,10 @@ fn reset_clears() {
     state.set_dirty(2);
     state.confirm();
     state.reset();
-    assert!(!state.decide(false, &report(2, true)), "the count is back to 0");
+    assert!(
+        !state.decide(false, &report(2, true)),
+        "the count is back to 0"
+    );
     assert!(
         state.decide(true, &report(1, true)),
         "the confirmation is gone, so sessions hold a user quit again"
