@@ -36,7 +36,9 @@ all on `release/1.3.0`.
 
 ## The bot's pull requests (item 16, the owner's rule R9 of Plan 12)
 
-Before the final review: list every open pull request by the dependency bot (REST API, `curl`,
+Lanes D and E merged the two bot branches open at design time (cargo `cargo-97717108d2`, npm
+`npm-9b670a06a7`) with their commits. Before the final review: list every open pull request by
+the dependency bot (REST API, `curl`,
 unauthenticated); merge each into `lane/p13-int` with its commits (no squash), adapt where a gate
 fails, and record each by number, title and result. An update that cannot be adapted in the
 release's time is held back only by a controller ruling that names it and the release it moves to.
@@ -78,7 +80,10 @@ the Node panel on a machine without Node and after installing it ("Check again")
 and winget install pulling Node; a `.deb` and `.rpm` install recommending it; quitting with a
 working session; a crash (kill the process) and the interrupted line after restart; a continue at
 a real reset; a draft after a restart; ⌘⇧J; each sound tick; a connection of each agent the probe
-passed; "About Peroun shows 1.3.0" at its end.
+passed; logging out and shutting down with a working session (never held); on Linux, `kill -9`
+of Peroun while it holds, then `systemd-inhibit --list` without Peroun; Ctrl+Shift+J on Windows
+with the webview's developer tools off and on (the app gets the key when off); "About Peroun
+shows 1.3.0" at its end.
 
 ## Final review (before the dry run)
 

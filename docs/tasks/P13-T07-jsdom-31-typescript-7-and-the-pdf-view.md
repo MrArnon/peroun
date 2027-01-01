@@ -11,7 +11,10 @@ feat_commit: null
 # P13-T07: jsdom 31, TypeScript 7 and the PDF view
 
 Lane E, branch `lane/p13-e` from `lane/p13-int` after P13-T02's merge (T02 gave the elements the
-11 name tests read an explicit `aria-label`). Spec D1–D3. The 1.2.0 dependency report lists the
+11 name tests read an explicit `aria-label`). It merges right after T02, before the other UI
+lanes branch. It starts by merging the bot's branch `origin/dependabot/npm_and_yarn/npm-9b670a06a7`
+(TypeScript 7.1.2, jsdom 31.3.0, react-virtuoso) with its commits, then adapts. Spec D1–D3. The
+1.2.0 dependency report lists the
 failures: 19 UI tests in 14 files and one sidecar test.
 
 ## Files
@@ -33,8 +36,11 @@ failures: 19 UI tests in 14 files and one sidecar test.
   `sameCss(a, b)` treats `0` and `0px` inside functions as equal and a trailing zero of a
   two-value `translate` as absent; nothing else.
 - **TypeScript 7.** `tsc --noEmit` in the UI and the sidecar green; the sidecar's
-  `plan_events_are_typed` writes its probe file to a temporary folder, runs the compiler binary
-  from `getExePath()` (`execFileSync`, the same `strict`, `noEmit`, target and module options as
+  `plan_events_are_typed` writes its probe file to a temporary folder, runs the compiler: the folder
+  of
+  `require.resolve("typescript/package.json")`, its `bin/tsc`, run with `process.execPath`
+  (`execFileSync`; TypeScript 7 exports no compiler API and no `getExePath`; the same `strict`,
+  `noEmit`, target and module options as
   before, a 60 s time-out) and asserts exit 0 for the good probe and a non-zero exit naming
   `TS2322` (or the error code the probe's bad line gives) for the bad one.
 - **D3.** `PdfView`'s last spacer height is `max(0, SPAN - laidOut)` so the total never passes

@@ -3,91 +3,96 @@ id: P13-T08
 title: "The quit guard and interrupted sessions"
 plan: plan-13-release-1-3-0
 status: planned
-depends_on: [P13-T02]
+depends_on: [P13-T02, P13-T07]
 test_commit: null
 feat_commit: null
 ---
 
 # P13-T08: The quit guard and interrupted sessions
 
-Lane F, branch `lane/p13-f` from `lane/p13-int` after P13-T02's merge. Spec Q1, Q2; Limits;
-Decisions 11, 12. Features R1 and R2 of the research.
+Lane F, branch `lane/p13-f` from `lane/p13-int` after the merges of P13-T02 and P13-T07. Spec Q1,
+Q2 with R2; Limits; Decisions 11, 12; Amendments DR-*. Features R1 and R2 of the research. Runs
+on the hosted runners (`ci/p13-f`) before its merge.
 
 ## Files
 
-- Modify: `app/src-tauri/src/editor/guard.rs` (`sessions` beside `dirty`; the hold reads the
-  activity store when `quit_guard` is on), `app/src-tauri/src/interrupted.rs` (the stub becomes
-  the record), `app/ui/src/workspace/edits.ts` (the quit flow: unsaved first, then sessions),
-  new `workspace/QuitDialog.tsx` (lazy), `chat/InterruptedLine.tsx` + new
-  `chat/interrupted.css`, `workspace/interruptedMarks.tsx`, `workspace/settings13/
-  QuitGuardRow.tsx`, `demo/release130Quit.ts`
+- Modify: `app/src-tauri/src/editor/guard.rs` (the hold), `app/src-tauri/src/interrupted.rs`,
+  `app/ui/src/workspace/edits.ts` (the order of the two questions), `workspace/QuitDialog.tsx`,
+  `agents/InterruptedLine.tsx` + new `agents/interrupted.css`, `workspace/interruptedMarks.tsx`,
+  `workspace/settings13/QuitGuardRow.tsx`, `demo/release130Quit.ts`
 - Changelog: `changelog.d/quit-and-interrupted.added.md`
 
 ## Behaviour
 
-- **Q1 core.** `GuardState::should_hold` is true when (`dirty` > 0 or, with `quit_guard` on, the
-  activity report's working + waiting + continues > 0) and nothing was confirmed. The quit event
-  carries `{ dirty, sessions: SessionRef[] }`. `editor_exit` confirms as today. A shutdown or
-  logout (`ExitRequested` with no user request: on macOS the terminate reason, on Windows
-  `WM_QUERYENDSESSION`, on Linux the session end) is never held.
-- **Q1 window.** On the quit event: the unsaved-files dialog first when `dirty` > 0 (its "Keep
-  editing" ends the flow); then, when sessions are listed, `QuitDialog`: `role="alertdialog"`
-  titled by the question (spec words), the names as a list, at most 5 then "and N more",
-  "Keep working" focused and the default (Enter, Escape), "Quit" calls `editorExit`.
-- **Q1 row.** "Ask before quitting while sessions work", writing `quitGuard`.
-- **Q2 core.** `on_turn`: `→ running` writes the record (key, agent id, agent session id, folder,
-  profile id, start time in ms, `quit: false`) to `<data>/interrupted.json` by a temporary file
-  and rename, off the host's lock; `→ ready` or `→ closed` removes it (`waiting` keeps it: the
-  turn is not over). `mark_quit` sets
-  `quit: true` on every record and writes once. `load` drops records older than 24 h and an
-  unreadable file (renamed `interrupted.json.bad`). The file holds no message text.
-- **Q2 window.** `InterruptedLine` asks `interruptedList()` once per window (shared); for its
-  session key it shows the spec's line and buttons in a `role="status"` region; "Resume" runs the
-  tab's existing resume; "Resume and continue" resumes and, when the box is empty, calls
-  `onFill("Continue where you stopped.")` (the text selected; a draft in the box stays);
-  "Dismiss" calls `interruptedDismiss`; all three remove the
-  line and the row's mark. A session whose agent lacks resume: "Resume" and "Resume and continue"
-  disabled with the tooltip.
-- **Mark.** `InterruptedMark` shows "Interrupted" (a small label, its text the name) on the row.
-- **Demo** scenes `p13-quit-dialog` (two working, one waiting) and `p13-interrupted` (a chat
-  tab with the line, the row marked).
+- **Q1 core.** `should_hold` is true when nothing was confirmed, the exit came from Peroun's own
+  quit paths (`user_quit` set), and `dirty` > 0 or (the union report's `quit_guard` on and its
+  sessions list not empty). An exit without `user_quit` (a logout, a shutdown, a system quit
+  event) is never held and clears nothing. The quit event carries `{ dirty, sessions }`.
+  `editor_exit` confirms as today.
+- **Q1 window.** `edits.ts` decides: `dirty` > 0 first (the unsaved dialog; "Keep editing"
+  ends the flow); then `askSessions(sessions)` when any: `QuitDialog` is `role="alertdialog"`
+  titled "2 sessions are not finished. Quit anyway?" ("1 session is not finished. Quit
+  anyway?"), the names as a list, each with its state ("working", "needs you", "continues at
+  14:06"), at most 5 then "and 3 more"; "Keep working" focused and the default (Enter, Escape),
+  then the focus returns where it was; "Quit" calls `editorExit`.
+- **Q1 row.** "Ask before quitting while sessions work", `peroun.quitGuard` (`"1"`/`"0"`, on by
+  default) in window storage; the activity report carries it.
+- **Q2 core.** `on_turn` with an agent session id: `→ running` writes
+  `{ agentId, agentSessionId, folder, profileId, startedAt, quit: false }` to
+  `<data>/interrupted.json` (the private-file writer, 0600, a temporary file then a rename,
+  off the host's lock); `→ ready` or `→ closed` removes it; `waiting` keeps it. A turn whose
+  session has no agent session id yet writes nothing. `mark_quit` sets `quit: true` on every
+  record, writes once and freezes the store (later `on_turn` calls change nothing). `load` drops
+  records older than 24 h; an unreadable file is renamed `interrupted.json.bad` (0600). No
+  message text anywhere.
+- **Q2 window.** `InterruptedLine({ row, canResume, onResume, onResumeAndFill })` in the listed
+  session's resume panel asks `interruptedList()` once per window (shared); for the row's agent
+  and session id it shows "Interrupted when Peroun quit" (`quit`) or "Interrupted: Peroun stopped
+  unexpectedly" in a `role="status"` region, with "Resume", "Resume and continue" and "Dismiss".
+  "Resume and continue" calls `onResumeAndFill("Continue where you stopped.")` (the box filled
+  only when empty; a draft stays). Each button dismisses the record; the focus then goes to the
+  new session's message box (Resume) or the resume panel's first button (Dismiss). With
+  `canResume` false, or a `profileId` no longer listed, both resume buttons are
+  `aria-disabled="true"` with the reason linked by `aria-describedby` ("This agent cannot resume
+  a session", "This connection was deleted"); they never fall back to another connection.
+- **Mark.** `InterruptedMark` shows "Interrupted" on the history row; its element id is in the
+  row's `aria-describedby`.
+- **CSS** `interrupted.css` uses theme tokens only.
+- **Demo** scenes `p13-quit-dialog` (two working, one waiting) and `p13-interrupted` (a listed
+  session with the line, the row marked).
 
 ## Tests
 
-`app/src-tauri/tests/quit_guard.rs`: `should_hold` for each case: dirty only; sessions only;
-sessions with `quit_guard` off (no hold); confirmed (no hold); `reset` clears;
-`a_session_end_request_is_not_held` (the guard's pure decision function with the end-session
-flag).
-`app/src-tauri/tests/interrupted.rs` (a temporary data folder, an injected clock):
+`app/src-tauri/tests/quit_guard.rs`: `dirty_holds`; `sessions_hold`;
+`sessions_with_the_switch_off_do_not_hold`; `confirmed_does_not_hold`; `reset_clears`;
+`an_exit_not_from_peroun_is_not_held` (no `user_quit`, sessions present: not held).
 
-- `a_running_turn_is_recorded_without_text`: the file's JSON has exactly the seven keys.
-- `the_end_of_a_turn_removes_it` (`→ ready` and `→ closed`); `waiting_keeps_the_record`
-  (`running → waiting` leaves it).
-- `quit_marks_every_record`; `old_records_are_dropped` (25 h); `a_bad_file_is_set_aside`;
-  `the_write_is_atomic` (no partial file after a write that is killed mid-way, simulated by a
-  rename that fails: the old file intact); `dismiss_removes_one`.
+`app/src-tauri/tests/interrupted.rs` (a temporary data folder, an injected clock and writer):
+`a_running_turn_is_recorded_without_text` (exactly the six keys); `a_turn_without_an_agent_id_is_not_recorded`;
+`the_end_of_a_turn_removes_it` (`→ ready`, `→ closed`); `waiting_keeps_the_record`;
+`quit_marks_every_record`; `a_close_after_quit_keeps_the_record` (`mark_quit`, then `→ closed`:
+the record stays with `quit: true`); `old_records_are_dropped` (25 h);
+`a_bad_file_is_set_aside`; `a_failed_write_keeps_the_old_file` (the injected writer fails: the
+file on disk is unchanged); `the_file_is_private` (`#[cfg(unix)]`, mode 0600);
+`dismiss_removes_one`.
 
-`app/ui/tests/p13-quit/`:
+`app/ui/tests/p13-quit/`: `unsaved_then_sessions` (both: the unsaved dialog first; its discard
+button, then the sessions dialog); `keep_working_is_the_default` (Enter and Escape keep;
+`editorExit` not called; focus returned); `quit_quits` (`editorExit` once);
+`names_are_capped_at_five` (7: five names and "and 2 more"); `states_are_named`;
+`one_session_reads_singular`; `the_row_stores_the_switch`.
 
-- `unsaved_then_sessions`: a quit event with both: the unsaved dialog first; "Discard" (its
-  existing button) then the sessions dialog.
-- `keep_working_is_the_default` (Enter and Escape keep; `editorExit` not called).
-- `quit_quits` (`editorExit` once); `names_are_capped_at_five` (7 sessions: 5 names and "and 2
-  more"); `one_session_reads_singular`; `the_row_writes_the_setting`.
+`app/ui/tests/p13-interrupted/`: `a_quit_record_shows_its_line`; `a_crash_record_says_so`;
+`resume_and_continue_fills_and_never_sends` (`onResumeAndFill` with the text; no send call);
+`dismiss_removes_line_and_mark`; `no_resume_is_aria_disabled_with_a_reason`;
+`a_deleted_connection_disables_resume`; `the_list_is_asked_once_per_window`;
+`the_mark_describes_the_row` (`toHaveAccessibleDescription` holds "Interrupted").
 
-`app/ui/tests/p13-interrupted/`:
-
-- `a_quit_record_shows_its_line` ("Interrupted when Peroun quit", three buttons);
-  `a_crash_record_says_so` ("Interrupted: Peroun stopped unexpectedly");
-  `resume_and_continue_fills_and_never_sends` (the box holds the text, selected; no send call);
-  `resume_and_continue_keeps_a_draft` (a box with text: unchanged);
-  `dismiss_removes_line_and_mark`; `no_resume_disables_with_reason`;
-  `the_list_is_asked_once_per_window`.
-
-`app/ui/tests/demo/release130-quit-scenes.test.tsx`: both states render, no brand names.
+`app/ui/tests/p13-theme/interrupted-tokens.test.ts`: `interrupted.css` holds no raw colour.
+`app/ui/tests/demo/release130-quit-scenes.test.tsx`: both states render; no brand names.
 
 ## Gate
 
 `cargo xtask check --fast`; clippy; `cargo xtask windows-check`; targeted tests; `cd app/ui &&
-npx vitest run && npx tsc --noEmit`. Budgets: `QuitDialog` 2 KiB, `InterruptedLine` 2 KiB; the
-lane's first-chunk share 250 B (the mark and the listener).
+npx vitest run && npx tsc --noEmit`; the hosted run on `ci/p13-f`. Budgets: `QuitDialog` 2 KiB,
+`InterruptedLine` 2 KiB; the lane's first-chunk share 250 B.

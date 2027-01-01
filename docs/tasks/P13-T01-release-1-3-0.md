@@ -2,7 +2,7 @@
 id: P13-T01
 title: "Release 1.3.0 (Plan 13)"
 plan: plan-13-release-1-3-0
-status: planned
+status: todo
 depends_on: [P13-T11]
 test_commit: null
 feat_commit: null

@@ -3,115 +3,141 @@ id: P13-T03
 title: "Keep-awake and Node in the core"
 plan: plan-13-release-1-3-0
 status: planned
-depends_on: [P13-T02]
+depends_on: [P13-S1, P13-T02]
 test_commit: null
 feat_commit: null
 ---
 
 # P13-T03: Keep-awake and Node in the core
 
-Lane A, branch `lane/p13-a` from `lane/p13-int` after P13-T02's merge. Spec K1–K3, N1–N4, L2;
-Limits; Decisions 2, 3, 6–8; the probe's amendments. Runs on the hosted runners (`ci/p13-a`)
-before its merge.
+Lane A, branch `lane/p13-a` from `lane/p13-int` after P13-T02's merge and the spec's "From the
+probe" amendments. Spec K1–K3, N1–N4, L2; Limits; Decisions 2, 3, 6–8; Amendments DR-*. Runs on
+the hosted runners (`ci/p13-a`) before its merge.
 
 ## Files
 
-- Modify: `app/src-tauri/src/power.rs` (the stub becomes the state and the three system
-  backends), `app/src-tauri/src/node_check.rs`, `crates/peroun-paths/src/node.rs`,
-  `crates/peroun-paths/src/shell.rs` (`find_node` calls `node::discover`; L2's kept read),
-  `crates/peroun-git/src/step.rs` (the cancel-aware wait), `app/src-tauri/Cargo.toml` (the
-  `windows` crate's `Win32_System_Power` feature), `packaging/homebrew/peroun.rb.tmpl`,
-  `packaging/scoop/peroun.json.tmpl`, `packaging/winget/Peroun.Peroun.installer.yaml.tmpl`,
-  `app/src-tauri/tauri.conf.json` (`bundle.linux.deb.recommends`, `bundle.linux.rpm.recommends`
-  only); xtask's template renderer only if a test needs it
+- Modify: `app/src-tauri/src/power.rs` (the state and the three system backends),
+  `app/src-tauri/src/node_check.rs`, `app/src-tauri/src/agent/commands.rs` (`set_node`'s body
+  only), `crates/peroun-paths/src/node.rs`, `crates/peroun-paths/src/shell.rs` (`find_node`
+  calls `node::discover`; L2), `crates/peroun-git/src/step.rs` (the cancel-aware wait),
+  `app/src-tauri/Cargo.toml` (the `windows` crate's `Win32_System_Power` feature),
+  `packaging/homebrew/peroun.rb.tmpl`, `packaging/scoop/peroun.json.tmpl`,
+  `packaging/winget/Peroun.Peroun.installer.yaml.tmpl`, `app/src-tauri/tauri.conf.json`
+  (`bundle.linux.deb.recommends`, `bundle.linux.rpm.recommends` only)
 - Changelog: `changelog.d/keep-awake-core.added.md`, `changelog.d/node-guide-core.added.md`,
   `changelog.d/login-read-once.fixed.md`
 
 ## Behaviour
 
-- **Power.** `PowerState` counts work as `chat_running(n) + activity.working(kind terminal) +
-  activity.continues`; with `keep_awake` on and work above 0 it calls `backend.hold(!display_sleep)`
-  once; when work reaches 0 it waits the 2,000 ms settle on `tick` (by the injected clock), then
-  `release()`. A `configure` change re-holds with the new display flag or releases. `view`:
-  `held`, `working`, `note` ("Keeping awake needs systemd-inhibit, which was not found." on Linux
-  without it; `None` otherwise). Each change of `view` emits `POWER_EVENT`. A `hold` error keeps
-  `held: false` and puts the error's text in `note`.
-- **macOS backend**: `IOPMAssertionCreateWithName` with `kIOPMAssertionLevelOn` and the reason
-  "AI sessions are working", one assertion for sleep and, when asked, one for display; released
-  with `IOPMAssertionRelease`. `extern "C"` to IOKit and CoreFoundation, `#[cfg(target_os =
-  "macos")]`.
+- **Power.** Work = `chat_running(n)` + the union report's sessions with kind `terminal` and
+  state `working` + those with state `continue` (a report's `chat` entries are not counted; the
+  core's own count covers them). With the report's `keep_awake` on and work above 0, one
+  `backend.hold(!display_sleep)`. When work reaches 0, the release follows the 2,000 ms settle,
+  checked on each 250 ms `tick` by the injected clock (2,000 to 2,250 ms). A switch change in a
+  report re-holds with the new display flag or releases. `view()`: `held`, `working`, `note` =
+  the backend's `note()` at rest, or a failed `hold`'s text. Each change of `view` calls `emit`
+  once. Before any report the switches read on.
+- **macOS backend**: each assertion type's CFString built from its literal
+  ("PreventUserIdleSystemSleep", "PreventUserIdleDisplaySleep"), the reason "AI sessions are
+  working", `IOPMAssertionCreateWithName` with level on, its IOReturn checked, the strings
+  released; `IOPMAssertionRelease` on release. `extern "C"`, `#[cfg(target_os = "macos")]`.
 - **Windows backend**: a thread `peroun-keep-awake` started on `hold`, calling
   `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED [| ES_DISPLAY_REQUIRED])`, parked
-  until `release`, then `SetThreadExecutionState(ES_CONTINUOUS)` and the thread ends.
-- **Linux backend**: `systemd-inhibit` found on the programs PATH; `hold` spawns it as the spec's
-  K2 line in its own process group; `release` and `Drop` kill the group and reap it.
-- **Node.** `node::node_dirs` lists the spec's N1 folders per `env.os`, each only when its base
-  variable or home is set; `discover` walks PATH then those; `parse_version` accepts
-  `v22.12.0\n` (and no `v`), refuses anything else; `end_of_life` is N3's table; `grade` per N2
-  (`found` with `None` version is `Unreadable`). `node_status(recheck)` runs `<node> --version`
-  with a 3 s time-out and the programs PATH, no shell; `recheck` reads a fresh login shell (5 s)
-  and, when the host's sidecar is not running, replaces its Node program.
-- **L2.** `start_programs_path` keeps the whole `LoginShell`; `with_login_shell` waits for that
-  read up to its own timeout and uses it, reading a new one only when none was started or it
-  failed. `use_programs_path_until(command, wait, cancelled: &dyn Fn() -> bool) -> bool` checks
-  every 100 ms; `step.rs` uses it and returns `cancelled: true` at once.
+  until `release`, then `SetThreadExecutionState(ES_CONTINUOUS)`; the thread ends.
+  `keep_awake_thread_alive()` reports it.
+- **Linux backend**: `systemd-inhibit` looked for in `/usr/bin`, `/bin`, then absolute PATH
+  folders only; `hold` spawns `systemd-inhibit --no-ask-password --what=idle --who=Peroun
+  --why="AI sessions are working" --mode=block cat` with stdin a pipe Peroun holds, stdout and
+  stderr null, in its own process group. `release` and `Drop` close the pipe and reap it; if
+  Peroun dies, the closed pipe ends `cat` and the inhibitor. Not found: `note()` gives K4's
+  text. A refusal is the note, never a prompt.
+- **Node.** `node_dirs(env)` lists the spec's N1 folders per `env.os`, each only when its base
+  variable or home is set and the result is absolute; `discover(env)` walks PATH's absolute
+  entries, then those folders (relative, empty and `.` entries skipped); `parse_version`
+  accepts `v22.12.0\n` and `22.12.0`, refuses anything else; `end_of_life` is N3's table;
+  `grade(version, found, today)` per N2 (`found` with no version is `Unreadable`).
+  `status_of(path, timeout, today)` runs `<path> --version` with the timeout, the programs PATH,
+  a fresh empty temporary folder as its current folder and the sidecar's loader variables
+  removed, no shell. `node_status(recheck)` uses 3 s and today's date; `recheck` reads a fresh
+  login shell (5 s), rediscovers, and calls `AgentState::set_node` with what it found.
+- **L2.** `start_programs_path` keeps the whole `LoginShell` (states: not started, reading,
+  read, failed, skipped for a terminal launch). `with_login_shell(env, ..)` waits up to its own
+  timeout and uses the kept read only when `env`'s `SHELL`, `HOME`, `PATH` and `os` equal the
+  launch env's; otherwise it reads afresh. `use_programs_path_until(command, wait, cancelled:
+  &dyn Fn() -> bool) -> bool` checks every 100 ms; `step.rs` uses it and returns
+  `cancelled: true` at once.
 - **Packages** as spec N4, word for word.
 
 ## Tests
 
 `app/src-tauri/tests/power_state.rs` (a fake `PowerBackend` recording `hold(display)` and
-`release`, a manual clock):
+`release` and returning a set `note`; a manual clock; a recording `emit`):
 
-- `work_holds_once`: `chat_running(1)` then an activity with one terminal working: one `hold(false)`.
-- `the_last_end_releases_after_the_settle`: work to 0; `tick` at +1,999 ms: no release; at
-  +2,000 ms: one `release`.
-- `a_new_turn_inside_the_settle_keeps_the_hold`: end, then a start at +1,000 ms: no release, no
-  second `hold`.
-- `switch_off_releases_and_blocks`: `configure(false, true)` while held: `release`; new work:
-  no `hold`.
-- `display_flag_reholds`: held with display sleep; `configure(true, false)`: `release` then
-  `hold(true)`.
-- `continues_count_as_work`: an activity with one continue only holds.
-- `waiting_does_not_count`: an activity with one waiting session only does not hold.
-- `a_hold_error_is_noted`: the fake's `hold` fails "fake refusal": `view().held` false, note
-  "fake refusal".
-- `release_all_at_exit`: held, `release_all`: one `release`; later ticks do nothing.
-- `the_view_is_emitted_on_change`: a recording emitter sees `held` true then false, nothing
-  between.
+- `work_holds_once`: `chat_running(1)`, then a report with one terminal `working`: one
+  `hold(false)`.
+- `the_last_end_releases_after_the_settle`: work to 0; ticks to +1,750 ms: no release; at
+  +2,250 ms: one `release`.
+- `a_new_turn_inside_the_settle_keeps_the_hold`: end, start at +1,000 ms: no release, no second
+  `hold`.
+- `switch_off_releases_and_blocks`: a report with `keep_awake: false` while held: `release`;
+  new work: no `hold`.
+- `display_flag_reholds`: held with `display_sleep: true`; a report with `false`: `release`,
+  then `hold(true)`.
+- `continues_count_as_work`; `waiting_does_not_count`;
+  `a_chat_entry_is_not_counted_twice` (a report's `chat` `working` entry beside
+  `chat_running(1)`: `view().working` 1).
+- `the_backend_note_shows_at_rest`: the fake's `note()` "fake note" is `view().note`.
+- `a_hold_error_is_noted`: `hold` fails "fake refusal": `held` false, note "fake refusal".
+- `release_all_at_exit`: one `release`; later ticks do nothing.
+- `the_view_is_emitted_on_change`: `emit` sees `held` true then false, nothing between.
 
-`app/src-tauri/tests/power_linux.rs` (`#[cfg(target_os = "linux")]`, a fake `systemd-inhibit`
-script on a temporary PATH that writes its pid and arguments and sleeps): hold writes the
-arguments of K2; release leaves no live pid within 5 s; no script on PATH gives the note.
-`app/src-tauri/tests/power_windows.rs` (`#[cfg(windows)]`, hosted runner): hold then release
-twice on the real backend returns no error and ends the `peroun-keep-awake` thread within 5 s
-(the thread list by name).
-`crates/peroun-paths/tests/node_discovery.rs`:
+`app/src-tauri/tests/power_linux.rs` (`#![cfg(target_os = "linux")]`; a fake `systemd-inhibit`
+script first on a temporary PATH that writes its pid and arguments, then reads stdin to end):
 
-- `node_on_path_first`, `nvm_newest_version_wins` (v20.1.0, v22.12.0, v9.0.0),
-  `volta_mise_asdf_nodenv_fnm_n_are_looked_in` (one fixture home each),
-  `windows_folders_are_looked_in` (ProgramFiles, NVM_SYMLINK, LOCALAPPDATA Volta, scoop shims),
-  `nothing_found_lists_the_folders` (`node_dirs` non-empty, `discover` `None`).
+- `hold_passes_the_arguments`: the recorded arguments are K2's, `--no-ask-password` first.
+- `release_ends_it`: no live pid within 5 s.
+- `the_hold_ends_when_peroun_dies`: a helper process (the test binary re-run in a helper mode)
+  holds, is killed with SIGKILL; the fake's pid is gone within 5 s.
+- `missing_inhibit_gives_the_note`.
 
-`crates/peroun-paths/tests/node_grade.rs`:
+`app/src-tauri/tests/power_windows.rs` (`#![cfg(windows)]`, hosted runner): the real backend's
+hold then release, twice: no error, and `keep_awake_thread_alive()` false within 5 s of each
+release.
 
-- `parse_version_accepts_v_and_plain`, `parse_version_refuses_noise` ("", "node", "v22",
-  "v22.1.x"); `end_of_life_table` (each N3 row, 27 → None); `grade_cases`: 20.11.1 on
-  2027-01-01 → `TooOld`; 22.12.0 on 2027-01-01 → `EndingSoon`; 22.12.0 on 2027-05-01 →
-  `PastEndOfLife`; 24.1.0 → `Ok`; not found → `Missing`; found, no version → `Unreadable`.
+`crates/peroun-paths/tests/node_discovery.rs`: `node_on_path_first`;
+`nvm_newest_version_wins` (v20.1.0, v22.12.0, v9.0.0); `each_manager_folder_is_looked_in`
+(volta, mise, asdf, nodenv, fnm, n: one fixture home each); `windows_folders_are_looked_in`
+(`ProgramFiles`, `NVM_SYMLINK`, `LOCALAPPDATA` Volta, scoop shims, as `Os::Windows` with fixture
+paths); `a_relative_path_entry_is_skipped` (a `node` in the test's current folder; PATH holds `.`
+and an empty entry: not found); `a_relative_variable_is_skipped` (`N_PREFIX=rel`);
+`nothing_found_lists_the_folders`.
 
-`app/src-tauri/tests/node_status.rs`: a fake `node` script printing `v20.11.1` gives `tooOld`
-with its path; one that sleeps 10 s gives `unreadable` within 5 s; one printing nothing
-`unreadable`.
-`crates/peroun-paths/tests/login_read_once.rs`: a fake login shell that appends to a count file:
-`start_programs_path` then two `with_login_shell` calls run it once.
-`crates/peroun-git/tests/step_cancel_wait.rs`: the login read hangs (a fake shell sleeping 30 s);
-a step cancelled 200 ms after start returns `cancelled: true` within 1 s.
-`xtask/tests/packaging_templates.rs`: the rendered cask holds `depends_on macos: :sonoma` and
-`depends_on formula: "node"` and no `">= :sonoma"`; Scoop `depends` is `main/nodejs-lts` and no
-`suggest`; winget lists `OpenJS.NodeJS.LTS` after the WebView2 runtime; `tauri.conf.json`'s deb
-and rpm recommend `nodejs (>= 22)` and `nodejs >= 22`.
+`crates/peroun-paths/tests/node_grade.rs`: `parse_version_accepts_v_and_plain`;
+`parse_version_refuses_noise` ("", "node", "v22", "v22.1.x"); `end_of_life_table` (each N3 row;
+27 → `None`); `grade_cases`: 20.11.1 on 2027-01-01 `TooOld`; 22.12.0 on 2027-01-01
+`EndingSoon`; 22.12.0 on 2027-05-01 `PastEndOfLife`; 24.1.0 `Ok`; not found `Missing`; found
+with no version `Unreadable`.
+
+`app/src-tauri/tests/node_status.rs` (`#![cfg(unix)]`, fake `node` scripts):
+`an_old_node_is_too_old` (`v20.11.1`, its path); `a_hanging_node_is_unreadable_in_time` (sleeps
+30 s; `status_of` with 3 s returns within 6 s); `an_empty_answer_is_unreadable`;
+`it_runs_in_an_empty_folder_without_loader_vars` (the script writes its `pwd` and `NODE_OPTIONS`;
+the test seeds `NODE_OPTIONS`: an empty fresh folder, the variable unset).
+
+`crates/peroun-paths/tests/login_read_once.rs` (`#![cfg(unix)]`, a fake login shell counting its
+runs in a file): `the_launch_read_is_reused` (start, then two `with_login_shell` calls with the
+launch env: one run); `another_env_reads_afresh` (another `SHELL`: a second run).
+
+`crates/peroun-git/tests/step_cancel_wait.rs` (`#![cfg(unix)]`): the launch read hangs (a fake
+shell sleeping 30 s); a step cancelled 200 ms after it starts returns `cancelled: true` within
+3 s.
+
+`xtask/tests/packaging_templates.rs` (reads the templates and `tauri.conf.json` as text): the
+cask holds `depends_on macos: :sonoma` and `depends_on formula: "node"`, and no `">= :sonoma"`;
+Scoop's `depends` is `main/nodejs-lts`, no `suggest`; winget lists `OpenJS.NodeJS.LTS` after the
+WebView2 runtime; deb and rpm recommend `nodejs (>= 22)` and `nodejs >= 22`.
 
 ## Gate
 
 `cargo xtask check --fast`; clippy; `cargo xtask windows-check`; the targeted tests; the hosted
-run on `ci/p13-a`. No real sleep hold in any lane test.
+run on `ci/p13-a`. No real sleep hold on the owner's machine.

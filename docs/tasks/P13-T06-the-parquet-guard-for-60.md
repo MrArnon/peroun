@@ -10,7 +10,10 @@ feat_commit: null
 
 # P13-T06: The Parquet guard for 60.x
 
-Lane D, branch `lane/p13-d` from `lane/p13-int` after P13-T02's merge. Spec P1–P3; Decision 10.
+Lane D, branch `lane/p13-d` from `lane/p13-int` after P13-T02's merge. It starts by merging
+the bot's branch `origin/dependabot/cargo/cargo-97717108d2` (parquet 60.3.0, zstd 0.14.6) with
+its commits, so the bot's pull request closes with the owner's merge; then it adapts. Spec P1–P3;
+Decision 10.
 The first pass of the differences is in the 1.2.0 dependency report (the P12 record, "Dependency
 updates"); the adaptation commit `629be42b` shows the two API changes. Security reviews this lane
 in P13-T11.
@@ -35,9 +38,10 @@ in P13-T11.
   `ColumnChunk`, `ColumnMetaData`, `Statistics`, `PageHeader` and its page kinds,
   `LogicalType`, `KeyValue`, `SortingColumn`, `PageEncodingStats`, the size statistics) the field
   ids and the types the reader decodes, and the skip rule for every unknown field type.
-- The guard follows: every table entry per 60; `skip` per 60 (a bool list element one byte; Map
-  and Uuid skipped as 60 skips them, held to `LIST_MAX`, `DEPTH_MAX` and the bytes left); a known
-  field declared with another type refused; Statistics field 9 `nan_count` as `I64`.
+- The guard follows: every table entry per 60; `skip` per 60 where 60 reads (a bool list
+  element one byte); Map, Set and Uuid in an unknown field stay refused (`Bad::Hostile`), as
+  today (`guard.rs:280-297`): the guard is never weaker than 1.2.0's; a known field declared
+  with another type refused; Statistics field 9 `nan_count` as `I64`.
 - The page path per 60: header read and cap, v1 and v2 (`is_compressed`, levels' lengths),
   dictionary page values held to `DICTIONARY_MAX_VALUES`, delta decoders' counts held to the
   page, decompressed sizes held to `PAGE_MAX_BYTES` before allocation, for every codec the
@@ -60,9 +64,8 @@ involved):
   footer's end: refused.
 - `a_bool_list_cannot_hide_a_length`: a list of bools whose bytes, read as 57 read them, would
   make the next field a huge binary: refused before any allocation (`bounded`).
-- `an_unknown_map_field_is_skipped_within_bounds`: a map of 3 entries reads; a map declaring
-  2^31 entries: refused.
-- `an_unknown_uuid_field_is_skipped`: 16 bytes, reads; a truncated one refused.
+- `an_unknown_map_or_uuid_field_is_refused`: a map of 3 entries, a map declaring 2^31 entries,
+  a set and a 16-byte uuid in an unknown field: each refused, memory bounded.
 - `statistics_nan_count_is_an_i64`: field 9 as i64 reads; field 9 declared as binary refused.
 - `a_list_size_past_the_reader_check_is_refused` (past `i32::MAX`).
 - `a_v2_page_with_levels_longer_than_the_page_is_refused`.
@@ -72,10 +75,14 @@ involved):
   `parquet_bombs.rs` rebuilt here: each too large, memory bounded.
 - `honest_files_of_every_type_read`: a file the reader writes with each physical and logical type
   (timestamps and times in each unit) reads back its first rows.
+- `mutants_are_refused_or_read_bounded`: a fixed-seed loop (seed 13, 2,000 mutants) flipping,
+  inserting and cutting bytes of the honest files' footers and first pages: each mutant is
+  refused by the guard or read by 60.3.0 within `bounded`; never a panic or an abort.
 - One test per further difference the implementer reports (the test author adds them in a second
   round, named in the report).
 
 ## Gate
 
 `cargo xtask check --fast`; clippy; `cargo nextest run -p peroun-tables -p peroun-reader`;
-`cargo deny check`; `cargo xtask windows-check`. Every 57 test green and unchanged but the pin line.
+`cargo deny check`; `cargo xtask windows-check`. Every test written for 57.x green and unchanged but
+the pin line.
