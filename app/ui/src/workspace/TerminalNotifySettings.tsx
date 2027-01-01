@@ -112,8 +112,8 @@ export function TerminalNotifySettings() {
         Also notify for agent sessions in terminals
       </label>
       <p id={hint} className="settings-hint">
-        Adds two entries to the agent's settings. A notice shows the terminal's title and its state,
-        never what was said.
+        Adds three entries to the agent's settings. A notice shows the terminal's title and its
+        state, never what was said.
       </p>
       {ask && p && (
         <section aria-label="Review the change">

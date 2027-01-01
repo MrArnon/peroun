@@ -24,7 +24,7 @@ const TEXT_HELPER_MISSING: &str = "Peroun's notify helper is missing from its fo
 const TEXT_TEMPORARY_MAC: &str = "Peroun runs from the disk image or a temporary copy that goes away when it quits; move it to the Applications folder and open it again";
 const TEXT_TEMPORARY_LINUX: &str = "Peroun runs from a temporary mount that goes away when it quits; install the .deb or .rpm package to turn this on";
 
-/// Peroun's two entries: the event and the helper's argument.
+/// Peroun's entries: the event and the helper's argument.
 const ENTRIES: [(&str, &str); 3] = [
     ("UserPromptSubmit", "working"),
     ("Notification", "waiting"),
@@ -215,7 +215,7 @@ fn removing_where(value: &mut Value, gone: impl Fn(&Hook) -> bool) -> Result<Vec
     Ok(all)
 }
 
-/// A preview of Peroun's two entries put into the agent's user settings, or of every one of
+/// A preview of Peroun's entries put into the agent's user settings, or of every one of
 /// them taken out, through the config write rule.
 pub fn notify_hooks_preview_with(
     deps: &ConfigDeps<'_>,
