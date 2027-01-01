@@ -11,9 +11,9 @@ use harness::*;
 use peroun_lib::agents::account::{
     ACCOUNT_CANCEL_MS, ACCOUNT_CODE_MAX, ACCOUNT_CODE_MIN, ACCOUNT_DONE_DRAIN_MS, ACCOUNT_HELP_MS,
     ACCOUNT_STATUS_POLL_MS, ACCOUNT_TAB_KEEP_MS, AccountSignInEvent, PLAIN_CHOICE, SignInTabs,
-    account_sign_in_code, check_code, choices_with, offers_with, run_env_with, sign_in_cancel,
-    sign_in_terminal_with, sign_in_with, status_during_with, status_with, tab_code_with,
-    tab_state_during_with, tab_state_with, terminal_spec_with,
+    account_sign_in_code, account_sign_in_url, check_code, choices_with, offers_with, run_env_with,
+    sign_in_cancel, sign_in_terminal_with, sign_in_with, status_during_with, status_with,
+    tab_code_with, tab_state_during_with, tab_state_with, terminal_spec_with,
 };
 use peroun_lib::{AccountSignIn, Profile, ProfileKind, ProfileStore, PtyHub, Runs};
 use peroun_secrets::MemoryStore;
@@ -2485,4 +2485,150 @@ fn the_next_status_comes_after_the_answer() {
     parts.clock.set_ms(6_500 + ACCOUNT_STATUS_POLL_MS + 100);
     wait_started(&lab, STATUS, n + 1);
     cancel(&run, &id);
+}
+
+// The longest address the sign-in shows, as `a_bad_address_falls_back` pins it.
+const ADDRESS_MAX: usize = 2_048;
+
+fn kept(id: &str) -> Option<String> {
+    account_sign_in_url(id.to_string())
+}
+
+// The kept address once the url event is out; a store right after the event is allowed for.
+fn kept_soon(id: &str) -> Option<String> {
+    let until = Instant::now() + SETTLE;
+    loop {
+        let answer = kept(id);
+        if answer.is_some() || Instant::now() >= until {
+            return answer;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn a_joined_run_gets_the_url() {
+    let lab = Lab::new();
+    lab.script(&waiting(&["wait"]));
+    let parts = owner(&lab, Clock::real());
+    let (run, id) = start(&lab, parts, LABELS[0]);
+    assert_eq!(kept_soon(&id).as_deref(), Some(ADDRESS));
+
+    let asked = id.clone();
+    let second = on_thread(move || kept(&asked))
+        .recv_timeout(WAIT)
+        .expect("a second caller is answered");
+    assert_eq!(
+        second.as_deref(),
+        Some(ADDRESS),
+        "a second caller gets the same"
+    );
+    assert_eq!(
+        kept(&id).as_deref(),
+        Some(ADDRESS),
+        "asking does not take it"
+    );
+    cancel(&run, &id);
+}
+
+#[test]
+fn the_url_is_gone_after_the_run() {
+    let lab = Lab::new();
+    lab.script(&waiting(&[
+        "await go",
+        "credentials",
+        "print Login successful.",
+        "exit 0",
+    ]));
+    let parts = owner(&lab, Clock::real());
+    let (run, id) = start(&lab, parts, LABELS[0]);
+    assert_eq!(kept_soon(&id).as_deref(), Some(ADDRESS));
+    lab.mark("go");
+    let (events, _) = run.finish(WAIT * 2);
+    assert_eq!(events.last().map(phase), Some("done"), "{events:?}");
+    assert_eq!(kept(&id), None, "a run that signed in keeps nothing");
+
+    let lab = Lab::new();
+    lab.script(&waiting(&["await go", "exit 0"]));
+    let parts = owner(&lab, Clock::real());
+    let (run, id) = start(&lab, parts, LABELS[0]);
+    assert_eq!(kept_soon(&id).as_deref(), Some(ADDRESS));
+    lab.mark("go");
+    let (events, _) = run.finish(WAIT * 2);
+    assert_eq!(events.last().map(phase), Some("failed"), "{events:?}");
+    assert_eq!(kept(&id), None, "a run that failed keeps nothing");
+}
+
+#[test]
+fn the_url_is_gone_after_a_cancel() {
+    let lab = Lab::new();
+    lab.script(&waiting(&["wait"]));
+    let parts = owner(&lab, Clock::real());
+    let (run, id) = start(&lab, parts, LABELS[0]);
+    assert_eq!(kept_soon(&id).as_deref(), Some(ADDRESS));
+    sign_in_cancel(&id);
+    assert_eq!(kept(&id), None, "gone once the cancel answers");
+    let _ = run.finish(WAIT);
+    assert_eq!(kept(&id), None);
+}
+
+fn printing(url: &str) -> Vec<String> {
+    let mut all = steps(&[
+        "print Opening browser to sign in…",
+        "print If the browser didn't open, visit:",
+    ]);
+    all.push(format!("print {url}"));
+    all.extend(steps(&["sleeper", &format!("prompt {PROMPT}"), "wait"]));
+    all
+}
+
+#[test]
+fn a_bad_url_is_not_kept() {
+    let head = ADDRESS.replacen("https://", "http://", 1);
+    let long = format!("{ADDRESS}{}", "a".repeat(ADDRESS_MAX + 1 - ADDRESS.len()));
+    let marked = ADDRESS.replacen("FAKE_", "FAKE_\u{202e}", 1);
+    assert_eq!(long.chars().count(), ADDRESS_MAX + 1);
+    let runs: Vec<(Lab, String, SignInRun)> = [head, long, marked]
+        .into_iter()
+        .map(|url| {
+            let lab = Lab::new();
+            lab.script(&printing(&url));
+            let parts = owner(&lab, Clock::real());
+            let run = spawn_sign_in(parts, &choice(parts, LABELS[0]));
+            (lab, url, run)
+        })
+        .collect();
+
+    for (_lab, url, run) in &runs {
+        let shown = url.escape_debug().to_string();
+        let mut events = Vec::new();
+        while let Some(event) = run.next_event(FALLBACK_WAIT) {
+            if let Some(id) = field(&event, "loginId") {
+                assert_eq!(
+                    kept(id),
+                    None,
+                    "{shown}: nothing kept while it runs: {event}"
+                );
+            }
+            let end = matches!(phase(&event), "fallback" | "failed" | "done");
+            events.push(event);
+            if end {
+                break;
+            }
+        }
+        let (rest, result) = run.finish(FALLBACK_WAIT);
+        events.extend(rest);
+        let id = result.unwrap_or_else(|e| panic!("{shown}: the run started: {e}"));
+        assert!(
+            events.iter().all(|e| phase(e) != "url"),
+            "{shown}: never shown: {events:?}"
+        );
+        assert_eq!(kept(&id), None, "{shown}: never kept");
+    }
+}
+
+#[test]
+fn an_unknown_run_answers_none() {
+    assert_eq!(kept("login-fake-unknown"), None);
+    assert_eq!(kept(""), None);
 }
