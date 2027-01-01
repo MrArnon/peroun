@@ -105,7 +105,7 @@ test("a_toggle_folds_and_unfolds", async () => {
 
 test("the_fold_is_stored", async () => {
   await renderSettings();
-  expect(stored()).toBeNull();
+  expect(stored()).toEqual([]);
   click(toggle("Chat"));
   click(toggle("Viewers"));
   expect(stored()).toEqual(["chat", "viewers"]);
@@ -120,12 +120,16 @@ test("the_fold_is_stored", async () => {
 });
 
 test("bad_storage_folds_nothing", async () => {
-  for (const raw of ["{not json", '{"chat":true}', '"chat"', "42", "null", "true", "[]"]) {
+  for (const raw of ["{not json", '{"chat":true}', '"chat"', "42", "null", "true"]) {
     localStorage.setItem(KEY, raw);
     await renderSettings();
-    expectFolded([]);
+    expectFolded(NAMES);
     cleanup();
   }
+  localStorage.setItem(KEY, "[]");
+  await renderSettings();
+  expectFolded([]);
+  cleanup();
 
   localStorage.setItem(KEY, JSON.stringify(["chat", "fake-unknown", "chat", 7, null, "viewers"]));
   await renderSettings();
@@ -149,7 +153,7 @@ test("other_windows_follow", async () => {
   await waitFor(() => expectFolded(["Chat"]));
 
   otherWindow(null);
-  await waitFor(() => expectFolded([]));
+  await waitFor(() => expectFolded(NAMES));
 });
 
 test("a_refused_write_folds_here_only", async () => {
@@ -162,7 +166,7 @@ test("a_refused_write_folds_here_only", async () => {
   expect(setItem).toHaveBeenCalled();
   expectFolded(["Chat"]);
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(localStorage.getItem(KEY)).toBeNull();
+  expect(localStorage.getItem(KEY)).toBe("[]");
 
   click(toggle("Viewers"));
   expectFolded(["Chat", "Viewers"]);
