@@ -1,2 +1,1 @@
-- The test environment moves to jsdom 31 and the compiler to TypeScript 7.
 - A very long PDF keeps its scroll height within the window's layout limit.
