@@ -68,6 +68,7 @@ export const resetApi = () => {
   resolved("searchSessions", []);
   resolved("sessionChildren", []);
   resolved("getTranscript", []);
+  resolved("accountSignInUrl", null);
   resolved("indexStatus", {
     indexing: false,
     filesDone: 0,
