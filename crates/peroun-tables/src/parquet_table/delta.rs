@@ -1,5 +1,7 @@
 //! The delta byte-array decoders fill a vector to a count read from the page body before they
-//! decode it, so each count is held to the page's values and to `VALUES_MAX` first.
+//! decode it, so each count is held to the page's values and to `VALUES_MAX` first. A delta
+//! binary-packed run is held to the page's values too, and a v1 page's levels to its bytes: the
+//! reader slices bit-packed levels by the page's count.
 
 use parquet::basic::Encoding;
 use parquet::column::page::{Page, PageReader};
@@ -9,7 +11,7 @@ use crate::model::TableError;
 
 const VALUES_MAX: u64 = 1 << 22;
 
-/// Checks every delta byte-array data page of one column chunk.
+/// Checks the levels of every v1 data page and the runs of every delta-encoded one.
 pub(crate) fn check_chunk(
     pages: &mut dyn PageReader,
     column: &ColumnDescriptor,
@@ -23,12 +25,15 @@ pub(crate) fn check_chunk(
                 def_level_encoding,
                 rep_level_encoding,
                 ..
-            } if delta(*encoding) => {
+            } => {
                 let levels = [
                     (column.max_rep_level(), *rep_level_encoding),
                     (column.max_def_level(), *def_level_encoding),
                 ];
                 let start = v1_values(buf, *num_values, levels)?;
+                if !delta(*encoding) {
+                    continue;
+                }
                 (buf, *num_values, *encoding, start)
             }
             Page::DataPageV2 {
@@ -58,7 +63,9 @@ pub(crate) fn check_chunk(
 fn delta(encoding: Encoding) -> bool {
     matches!(
         encoding,
-        Encoding::DELTA_LENGTH_BYTE_ARRAY | Encoding::DELTA_BYTE_ARRAY
+        Encoding::DELTA_BINARY_PACKED
+            | Encoding::DELTA_LENGTH_BYTE_ARRAY
+            | Encoding::DELTA_BYTE_ARRAY
     )
 }
 
@@ -271,6 +278,25 @@ mod tests {
         );
         let plain = run(1 << 31);
         assert_eq!(check(vec![v1(Encoding::PLAIN, plain)], 0), Ok(()));
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn bit_packed_levels_are_held_to_the_page() {
+        let page = |num_values: u32, buf: Vec<u8>| Page::DataPage {
+            buf: buf.into(),
+            num_values,
+            encoding: Encoding::PLAIN,
+            def_level_encoding: Encoding::BIT_PACKED,
+            rep_level_encoding: Encoding::RLE,
+            statistics: None,
+        };
+        assert_eq!(check(vec![page(16, vec![0xFF; 10])], 1), Ok(()));
+        assert_eq!(
+            check(vec![page(8191, vec![0xFF; 10])], 1),
+            Err(TableError::Unreadable)
+        );
+        assert_eq!(check(vec![page(8191, vec![0xFF; 10])], 0), Ok(()));
     }
 
     #[test]

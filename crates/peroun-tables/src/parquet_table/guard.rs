@@ -74,6 +74,7 @@ const LOGICAL_TYPE: Ty = Ty::Struct(&[
     (16, Ty::Struct(&[(1, I8)])),
     (17, Ty::Struct(&[(1, Binary)])),
     (18, Ty::Struct(&[(1, Binary), (2, I32)])),
+    (19, EMPTY),
 ]);
 const SCHEMA_ELEMENT: Ty = Ty::Struct(&[
     (1, I32),
@@ -96,6 +97,7 @@ const STATISTICS: Ty = Ty::Struct(&[
     (6, Binary),
     (7, Bool),
     (8, Bool),
+    (9, I64),
 ]);
 const BOUNDING_BOX: Ty = Ty::Struct(&[
     (1, Double),
@@ -144,6 +146,7 @@ const ROW_GROUP: Ty = Ty::Struct(&[
     (5, I64),
     (7, I16),
 ]);
+const COLUMN_ORDER: Ty = Ty::Struct(&[(1, EMPTY), (2, EMPTY), (3, EMPTY)]);
 const FILE_METADATA: &[(i16, Ty)] = &[
     (1, I32),
     (2, Ty::List(&SCHEMA_ELEMENT)),
@@ -151,7 +154,7 @@ const FILE_METADATA: &[(i16, Ty)] = &[
     (4, Ty::List(&ROW_GROUP)),
     (5, Ty::List(&Ty::Struct(&[(1, Binary), (2, Binary)]))),
     (6, Binary),
-    (7, Ty::List(&Ty::Struct(&[(1, EMPTY)]))),
+    (7, Ty::List(&COLUMN_ORDER)),
 ];
 
 const PAGE_HEADER: &[(i16, Ty)] = &[
@@ -188,7 +191,8 @@ enum Bad {
 }
 
 /// A field's integer, or a bool as 0 or 1, with its id and the id of the top-level struct field
-/// holding it; a top-level struct field itself reports 0 as it begins.
+/// holding it; a top-level struct field itself reports 0 as it begins. The structs of a top-level
+/// list report as top-level struct fields, one after another.
 type Ints<'b> = dyn FnMut(Option<i16>, i16, i64) + 'b;
 
 /// A walk over one compact-protocol struct in `bytes`, the first part of `room` bytes.
@@ -225,6 +229,9 @@ impl<'a> Walk<'a> {
         let mut value = 0_u64;
         for shift in (0..70).step_by(7) {
             let byte = self.byte()?;
+            if shift == 63 && byte > 1 {
+                return Err(Bad::Hostile);
+            }
             value |= u64::from(byte & 0x7f) << shift;
             if byte & 0x80 == 0 {
                 return Ok(value);
@@ -277,7 +284,8 @@ impl<'a> Walk<'a> {
     }
 
     /// A field the reader does not decode, skipped as the reader skips it: by its declared type,
-    /// where a bool takes no bytes, even as a list element.
+    /// where a bool field takes no bytes and a bool list element one. Map, set and uuid fields
+    /// are refused, though the reader would skip them.
     fn unknown(&mut self, kind: u8, depth: u8) -> Result<(), Bad> {
         match kind {
             1 | 2 => Ok(()),
@@ -287,6 +295,9 @@ impl<'a> Walk<'a> {
             8 => self.binary(),
             9 => {
                 let (element, count) = self.list_header(depth + 1)?;
+                if matches!(element, 1 | 2) {
+                    return self.skip(count);
+                }
                 for _ in 0..count {
                     self.unknown(element, depth + 1)?;
                 }
@@ -343,7 +354,12 @@ impl<'a> Walk<'a> {
                     return Err(Bad::Hostile);
                 }
                 for _ in 0..count {
-                    self.known(*element, declared, depth + 1, None, &mut |_, _, _| {})?;
+                    match (field, element) {
+                        (Some((None, _)), Ty::Struct(_)) => {
+                            self.known(*element, declared, depth + 1, field, ints)?;
+                        }
+                        _ => self.known(*element, declared, depth + 1, None, &mut |_, _, _| {})?,
+                    }
                 }
                 Ok(())
             }
@@ -430,12 +446,67 @@ pub(crate) fn check_footer<F: Read + Seek>(file: &mut F, len: u64) -> Result<Foo
         return Err(TableError::Unreadable);
     }
     let bytes = read_at(file, tail_at - footer, footer)?;
+    let mut nesting = Nesting::default();
     Walk::new(&bytes, footer)
-        .top(FILE_METADATA, &mut |_, _, _| {})
+        .top(FILE_METADATA, &mut |parent, id, value| {
+            nesting.take(parent, id, value)
+        })
         .map_err(unreadable)?;
+    if !nesting.finish() {
+        return Err(TableError::Unreadable);
+    }
     Ok(Footer { bytes })
 }
 
+/// How deep the schema nests its groups: the reader converts it recursively, so a deep one
+/// would overflow the stack. Elements of a repeated schema list continue the count, which can
+/// only refuse more than the reader's first list alone.
+#[derive(Default)]
+struct Nesting {
+    /// The children still to come of each open group, the root first.
+    open: Vec<i64>,
+    /// The children of the element being read, once one has begun.
+    current: Option<i64>,
+    deep: bool,
+}
+
+impl Nesting {
+    fn take(&mut self, parent: Option<i16>, id: i16, value: i64) {
+        match (parent, id) {
+            (None, 2) => {
+                self.close();
+                self.current = Some(0);
+            }
+            (Some(2), 5) => self.current = Some(value),
+            _ => {}
+        }
+    }
+
+    fn close(&mut self) {
+        let Some(children) = self.current.take() else {
+            return;
+        };
+        if let Some(left) = self.open.last_mut() {
+            *left -= 1;
+        }
+        if children > 0 {
+            self.open.push(children);
+            self.deep |= self.open.len() > usize::from(DEPTH_MAX);
+        }
+        while self.open.last().is_some_and(|&left| left <= 0) {
+            self.open.pop();
+        }
+    }
+
+    /// Whether the schema stays within `DEPTH_MAX` groups.
+    fn finish(&mut self) -> bool {
+        self.close();
+        !self.deep
+    }
+}
+
+const BIT_PACKED: i64 = 4;
+const DELTA_BINARY_PACKED: i64 = 5;
 const DELTA_LENGTH_BYTE_ARRAY: i64 = 6;
 const DELTA_BYTE_ARRAY: i64 = 7;
 
@@ -451,6 +522,9 @@ struct PageHeader {
     rows: Option<i64>,
     levels: [Option<i64>; 2],
     encoding: Option<i64>,
+    /// Set when a v1 data page declares a level bit-packed: the reader slices those levels by
+    /// the page's count without checking the page holds them.
+    bit_packed_levels: bool,
     kind: Option<i64>,
     /// Set by a v2 data page header, whose levels are stored uncompressed before the body.
     v2: bool,
@@ -469,6 +543,10 @@ impl PageHeader {
                 self.v2 = true;
                 self.levels = [None, None];
                 self.is_compressed = None;
+                return;
+            }
+            (Some(5), 3 | 4) => {
+                self.bit_packed_levels |= value == BIT_PACKED;
                 return;
             }
             (None, 1) => &mut self.kind,
@@ -517,11 +595,12 @@ impl PageHeader {
         Some(compressed)
     }
 
-    fn delta_byte_array(&self) -> bool {
-        matches!(
-            self.encoding,
-            Some(DELTA_LENGTH_BYTE_ARRAY | DELTA_BYTE_ARRAY)
-        )
+    fn decode(&self) -> bool {
+        self.bit_packed_levels
+            || matches!(
+                self.encoding,
+                Some(DELTA_BINARY_PACKED | DELTA_LENGTH_BYTE_ARRAY | DELTA_BYTE_ARRAY)
+            )
     }
 }
 
@@ -547,9 +626,10 @@ fn page_header<F: Read + Seek>(file: &mut F, at: u64, room: u64) -> Result<PageH
 /// What the reader holds of one column chunk while it reads it.
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(crate) struct Pages {
-    /// Whether a page is delta byte-array encoded: those decoders size a vector from a count in
-    /// the page body, which `delta` checks once the page is decompressed.
-    pub(crate) delta: bool,
+    /// Whether a page's body declares what the header cannot bound: delta runs declare counts,
+    /// and bit-packed v1 levels take a length from the page's count. `delta` checks those pages
+    /// once they are decompressed.
+    pub(crate) decode: bool,
     /// The values its data pages declare, levels included.
     pub(crate) values: u64,
     /// The largest uncompressed data page and dictionary page; the reader keeps one of each.
@@ -574,7 +654,7 @@ pub(crate) fn check_pages<F: Read + Seek>(
     while at < end {
         let header = page_header(file, at, end - at)?;
         let compressed = header.compressed_size().ok_or(TableError::Unreadable)?;
-        pages.delta |= header.delta_byte_array();
+        pages.decode |= header.decode();
         let uncompressed = header.uncompressed.unwrap_or(0) as u64;
         match header.kind {
             Some(DICTIONARY_PAGE) => pages.dictionary = pages.dictionary.max(uncompressed),
@@ -741,6 +821,20 @@ mod tests {
     }
 
     #[test]
+    fn bit_packed_v1_levels_mark_the_chunk_for_decoding() {
+        let decode = |ints: &[i64]| {
+            let mut bytes = header_with(PAGE_TYPE, 10, 4, &nested(DATA_V1, ints));
+            let size = bytes.len() as u64 + 4;
+            bytes.extend([1, 2, 3, 4]);
+            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED)
+                .map(|pages| pages.decode)
+        };
+        assert_eq!(decode(&[3, 0, 3, 3]), Ok(false));
+        assert_eq!(decode(&[3, 0, 4, 3]), Ok(true));
+        assert_eq!(decode(&[3, 0, 3, 4]), Ok(true));
+    }
+
+    #[test]
     fn deeper_structs_are_not_read_as_page_fields() {
         // Field 5 (statistics) of the data page header, holding a null count of -1.
         let mut statistics = vec![(DATA_V1 << 4) | 0x0c, 0x15];
@@ -764,7 +858,7 @@ mod tests {
         bytes.extend([1, 2, 3, 4]);
         assert_eq!(
             check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED)
-                .map(|pages| pages.delta),
+                .map(|pages| pages.decode),
             Ok(false)
         );
     }
@@ -806,7 +900,7 @@ mod tests {
         let size = bytes.len() as u64;
         assert_eq!(
             check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED)
-                .map(|pages| pages.delta),
+                .map(|pages| pages.decode),
             Ok(false)
         );
     }
@@ -856,10 +950,10 @@ mod tests {
 
     #[test]
     fn skipped_fields_are_read_as_the_reader_skips_them() {
-        let bools = [0x19, 0x31, 0x00, 0x01, 0x01, 0x01];
-        let mut walk = Walk::new(&bools, 6);
+        let bools = [0x19, 0x31, 0x00, 0x01, 0x01, 0x00, 0x01];
+        let mut walk = Walk::new(&bools, 7);
         assert_eq!(walk.top(&[], &mut |_, _, _| {}), Ok(()));
-        assert_eq!(walk.at, 3);
+        assert_eq!(walk.at, 6);
         let mut walk = Walk::new(&[0x10], 1);
         assert_eq!(walk.top(&[], &mut |_, _, _| {}), Ok(()));
         let set = [0x1a, 0x00, 0x00];
@@ -867,6 +961,47 @@ mod tests {
             Walk::new(&set, 3).top(&[], &mut |_, _, _| {}),
             Err(Bad::Hostile)
         );
+    }
+
+    /// A schema element: a group of `children` or, with none, a leaf.
+    fn element(children: i64, out: &mut Vec<u8>) {
+        if children == 0 {
+            out.extend([0x15, 0x04, 0x38, 0x01, b'v', 0x00]);
+        } else {
+            out.extend([0x48, 0x01, b'g', 0x15]);
+            varint(zz(children), out);
+            out.push(0x00);
+        }
+    }
+
+    fn check_schema(elements: &[i64]) -> Result<(), TableError> {
+        let mut out = vec![0x15, 0x02, 0x19, 0xFC];
+        varint(elements.len() as u64, &mut out);
+        for &children in elements {
+            element(children, &mut out);
+        }
+        out.push(0x00);
+        let mut bytes = b"PAR1".to_vec();
+        bytes.extend(&out);
+        bytes.extend((out.len() as u32).to_le_bytes());
+        bytes.extend(b"PAR1");
+        let len = bytes.len() as u64;
+        check_footer(&mut Cursor::new(bytes), len).map(drop)
+    }
+
+    #[test]
+    fn a_schema_nested_past_the_depth_cap_is_refused() {
+        let chain = |groups: usize| [vec![1; groups], vec![0]].concat();
+        assert_eq!(check_schema(&chain(usize::from(DEPTH_MAX))), Ok(()));
+        assert_eq!(
+            check_schema(&chain(usize::from(DEPTH_MAX) + 1)),
+            Err(TableError::Unreadable)
+        );
+        assert_eq!(check_schema(&chain(500)), Err(TableError::Unreadable));
+        let wide = [vec![40], vec![0; 40]].concat();
+        assert_eq!(check_schema(&wide), Ok(()));
+        let siblings = [vec![2], vec![1; 20], vec![0], vec![1; 20], vec![0]].concat();
+        assert_eq!(check_schema(&siblings), Ok(()));
     }
 
     #[test]
