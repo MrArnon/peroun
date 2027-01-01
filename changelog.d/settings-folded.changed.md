@@ -1,0 +1,1 @@
+- Settings opens with every category folded; unfold the ones you use, and Settings remembers them.
