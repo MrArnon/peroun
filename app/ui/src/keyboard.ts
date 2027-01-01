@@ -131,6 +131,7 @@ export function currentPlatform(): Platform {
 
 export function shortcutLabel(action: Action, platform: Platform = currentPlatform()): string {
   const [, ctrl, shift, alt, more] = MORE.find((m) => m[0] === action) ?? [];
+  if (alt && platform !== "mac") return "";
   const key =
     more ??
     Object.keys(KEYS)
@@ -139,7 +140,7 @@ export function shortcutLabel(action: Action, platform: Platform = currentPlatfo
     "";
   return platform === "mac"
     ? `${ctrl ? "⌃" : "⌘"}${alt ? "⌥" : ""}${shift ? "⇧" : ""}${key}`
-    : `Ctrl+${alt ? "Alt+" : ""}${shift ? "Shift+" : ""}${key}`;
+    : `Ctrl+${shift ? "Shift+" : ""}${key}`;
 }
 
 // On macOS the native menu accelerator and the webview keydown can both report one press.
