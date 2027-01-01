@@ -1,0 +1,2 @@
+   pid 4242(peroun): [0x0000000000000001] 00:00:01 PreventUserIdleSystemSleep named: "AI sessions are working"  
+   pid 4242(peroun): [0x0000000000000002] 00:00:01 PreventUserIdleDisplaySleep named: "AI sessions are working"  
