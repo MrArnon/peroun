@@ -32,6 +32,17 @@ const MOST = 64;
 const SPAN = 16_000_000;
 const STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
+// Style lengths can serialise to six significant digits, so a long spacer is split into a
+// rounded-down part and the small rest, which together keep its exact height.
+const spacerParts = (px: number): number[] => {
+  const kept = (v: number) => Number(v.toPrecision(6));
+  const room = px - GAP;
+  if (kept(px) === px || room <= 0) return [px];
+  let head = kept(room);
+  if (head > room) head = kept(head - 10 ** (Math.floor(Math.log10(room)) - 5));
+  return [head, room - head];
+};
+
 const stepFrom = (scale: number, direction: 1 | -1) =>
   direction > 0
     ? (STEPS.find((s) => s > scale + 1e-6) ?? STEPS[STEPS.length - 1])
@@ -359,6 +370,12 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
   const hi = Math.min(last, pageAt(view.top + view.height + origin - PAD) + AROUND, lo + MOST - 1);
   geo.current.first = first;
   const mounted = Array.from({ length: Math.max(0, hi - lo + 1) }, (_, i) => lo + i);
+  const upTo = offsetOf(hi + 1) - origin;
+  const lead = lo > from.current ? spacerParts(offsetOf(lo) - origin - GAP) : [];
+  const tail =
+    hi < last
+      ? spacerParts(Math.max(0, Math.min(offsetOf(last + 1) - origin, SPAN) - upTo - GAP))
+      : [];
 
   const failure = error ? (
     <div className="pdf-failed">
@@ -522,9 +539,10 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
         >
           {open ? (
             <div className="pdf-pages" key={open.gen}>
-              {lo > from.current ? (
-                <div className="pdf-spacer" style={{ height: offsetOf(lo) - origin - GAP }} />
-              ) : null}
+              {lead.map((h, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the parts have fixed places
+                <div key={`lead-${i}`} className="pdf-spacer" style={{ height: h }} />
+              ))}
               {mounted.map((n) => (
                 <Page
                   key={n}
@@ -537,12 +555,10 @@ export function PdfView({ file, reloadKey }: KindViewProps) {
                   onSize={onSize}
                 />
               ))}
-              {hi < last ? (
-                <div
-                  className="pdf-spacer"
-                  style={{ height: offsetOf(last + 1) - offsetOf(hi + 1) - GAP }}
-                />
-              ) : null}
+              {tail.map((h, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the parts have fixed places
+                <div key={`tail-${i}`} className="pdf-spacer" style={{ height: h }} />
+              ))}
             </div>
           ) : null}
         </section>

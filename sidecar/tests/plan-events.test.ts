@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createClaudeBackend } from "../src/claude/backend.js";
 import { createMapState, mapMessage } from "../src/claude/map.js";
@@ -59,15 +60,53 @@ beforeEach(() => {
   access.mockClear();
 });
 
-test("plan_events_are_typed", () => {
+type Compiled = { status: number; output: string };
+
+// The compiler ships no JavaScript API from 7.x on, so the test runs its command-line entry.
+const compile = (dir: string): Compiled => {
+  const require = createRequire(import.meta.url);
+  const tsc = join(dirname(require.resolve("typescript/package.json")), "bin", "tsc");
+  const colour = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
+  const plain = (text: unknown) => String(text ?? "").replace(colour, "");
+  try {
+    const out = execFileSync(process.execPath, [tsc, "-p", join(dir, "tsconfig.json")], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 60_000,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return { status: 0, output: plain(out) };
+  } catch (e) {
+    const err = e as { status?: number | null; stdout?: unknown; stderr?: unknown };
+    return { status: err.status ?? -1, output: plain(err.stdout) + plain(err.stderr) };
+  }
+};
+
+const writeProject = (dir: string, files: string[]) =>
+  writeFileSync(
+    join(dir, "tsconfig.json"),
+    JSON.stringify({
+      compilerOptions: {
+        target: "ES2023",
+        module: "NodeNext",
+        moduleResolution: "NodeNext",
+        strict: true,
+        noUncheckedIndexedAccess: true,
+        noEmit: true,
+        skipLibCheck: true,
+        typeRoots: [`${ROOT}node_modules/@types`],
+        types: ["node"],
+      },
+      files,
+    }),
+  );
+
+test("plan_events_are_typed", { timeout: 150_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), "peroun-plan-types-"));
   try {
     writeFileSync(join(dir, "package.json"), '{ "type": "module" }\n');
-    const probe = join(dir, "probe.ts");
     const protocol = JSON.stringify(`${ROOT}sidecar/src/protocol.js`);
-    writeFileSync(
-      probe,
-      `import type { AgentEvent, PlanLimit } from ${protocol};
+    const good = `import type { AgentEvent, PlanLimit } from ${protocol};
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type Access = Extract<AgentEvent, { kind: "planAccess" }>;
 type Limits = Extract<AgentEvent, { kind: "planLimits" }>;
@@ -112,29 +151,24 @@ export const badWindow: PlanLimit = { window: "daily", label: null, usedPercent:
   status: null, resetsAt: null, seenAt: 0 };
 export const narrowed = (e: AgentEvent): string | null =>
   e.kind === "planAccess" ? e.plan : e.kind === "planLimits" ? String(e.limits.length) : null;
-`,
-    );
-    const program = ts.createProgram([probe], {
-      target: ts.ScriptTarget.ES2023,
-      module: ts.ModuleKind.NodeNext,
-      moduleResolution: ts.ModuleResolutionKind.NodeNext,
-      strict: true,
-      noUncheckedIndexedAccess: true,
-      noEmit: true,
-      skipLibCheck: true,
-      typeRoots: [`${ROOT}node_modules/@types`],
-      types: ["node"],
-    });
-    const errors = ts.getPreEmitDiagnostics(program).map((d) => {
-      const where = d.file
-        ? `${d.file.fileName}:${d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1}`
-        : "";
-      return `${where} ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
-    });
+`;
+    writeFileSync(join(dir, "probe.ts"), good);
+    writeProject(dir, ["probe.ts"]);
+    const passed = compile(dir);
     expect(
-      errors,
+      passed,
       "the sidecar's AgentEvent carries both plan kinds as the spec gives them",
-    ).toEqual([]);
+    ).toEqual({ status: 0, output: expect.not.stringMatching(/error TS\d+/) });
+
+    writeFileSync(
+      join(dir, "bad.ts"),
+      `${good}export const wrongWindow: PlanLimit["window"] = "daily";\n`,
+    );
+    writeProject(dir, ["bad.ts"]);
+    const failed = compile(dir);
+    expect(failed.status, failed.output).not.toBe(0);
+    expect(failed.output, "the bad line is the compiler's own error").toMatch(/\bTS2322\b/);
+    expect(failed.output).toMatch(/bad\.ts/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
