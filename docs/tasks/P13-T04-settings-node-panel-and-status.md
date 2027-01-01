@@ -46,7 +46,8 @@ Amendments DR-*.
   `held`; it follows `onPowerState`; clicking calls `onShowAwake`.
 - **Activity report.** `useActivityReport(state, names)` builds `sessions` from the Workspace
   state it is given: chat entries (`working` while a turn runs, `waiting` on Needs you), terminal
-  entries (`working` while the store's `terminalWorking` holds the tab, set by the `working` hook
+  entries, only for terminal tabs that exist (`working` while the store's `terminalWorking` holds
+  the tab, dropped when it closes or its pty exits, set by the `working` hook
   event and cleared by `waiting` or `finished`; terminals have no `failed`), and `continues()`
   (with their `at`); the switches from window storage (the quit guard's
   `peroun.quitGuard` included, default on). Sent when the keyed lists or switches change, at most
@@ -63,7 +64,8 @@ Amendments DR-*.
 - **H1.** The path drops its last segment and the separator before it when that segment equals
   the name; a path that is only that segment after its root keeps the root (`/app` → `/`,
   `C:\app` → `C:\`). `title` on the name; the path's full `title` kept.
-- **C3.** `cycle(dir, entries, now)` is pure: the order is the `needsYou` entries by `since`,
+- **C3.** `cycle(dir, entries, now)` keeps the last press's order (module state; `resetCycle()`
+  exported for tests): the order is the `needsYou` entries by `since`,
   oldest first, then the `finished` (unseen) ones by `since`; fixed at the first press and kept
   while the next press comes within 5 s (module state keyed by the last press time); it returns
   the key to open (P13-T02's Workspace hunk opens and focuses it), `null` when none. The status
@@ -108,6 +110,7 @@ remove `peroun.settingsFolded` where it removes the collapse key (so
   ticking off keep-awake: a third with `keepAwake: false`.
 - `a_terminal_is_working_between_hooks`: a state whose `terminalWorking` holds a tab, then not:
   the terminal entry appears, then goes.
+- `a_working_entry_for_a_missing_tab_is_not_listed`: `terminalWorking` holds a key with no tab.
 - `continues_are_reported`: `setContinues([x])`: `x` with state `continue` and its `at`.
 - `unfold_setting_opens_one`: all folded, `unfoldSetting("sessions")`: only Sessions open.
 
@@ -125,7 +128,8 @@ April 2027); `copy_buttons_copy` (clipboard mock gets the line and the address);
 `/fake/projects`; `C:\fake\app` → `C:\fake`); `a_root_is_kept` (`/app` → `/`);
 `different_name_keeps_the_path`; `the_name_has_a_tooltip`.
 
-`app/ui/tests/p13-next/` (`cycle` called directly with entries and a `now`):
+`app/ui/tests/p13-next/` (`cycle` called directly with entries and a `now`; `resetCycle()` in
+`beforeEach`):
 `the_order_is_needs_you_then_finished`; `the_order_is_kept_within_five_seconds`;
 `a_press_after_five_seconds_reorders`; `previous_walks_back`; `none_returns_null`;
 `the_button_calls_the_cycle_and_names_the_key` (StatusBar rendered alone: mac and other titles,

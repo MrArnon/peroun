@@ -15,11 +15,13 @@ kind needs runtime evidence from a probe that installs and runs each agent's pro
 program may be installed until the owner names the ones allowed. **Brought back when the owner
 names the agent programs that may be installed for the probe.**
 
-Kept for that plan: P13-S1's documentation findings per agent (the folder variable, where the
-credential is stored, the `clear_env` candidates, the sign-in, status and sign-out commands), and
-the design-review rules recorded in the 1.3.0 spec's amendments (DR-S-C1 to C3 and R5: A1's
-five rules, `clear_env`, `fixed_env`, `systems`, one `connection_env` for every call, delete
-keeping today's flow with the disposal per row).
+Kept for that plan: P13-S1's documentation findings per agent (below), and the design as it
+stood before R8: A1 to A5 and the `AccountSpec` struct in the 1.3.0 spec at `b9bd4e05`
+(`docs/specs/2027-01-01-release-1-3-0.md`, "Account connections for other agents"), with the
+review rules of its amendments (DR-S-C1 to C3 and R5: A1's five rules, `clear_env`,
+`fixed_env`, `systems`, one `connection_env` for every call; DR-RR-S-I-N1: delete keeping today's
+flow with the disposal per row). The plan file named in the front matter is written when the
+owner brings the item back.
 
 ## Findings kept from P13-S1 (documentation only, not verified at run time)
 

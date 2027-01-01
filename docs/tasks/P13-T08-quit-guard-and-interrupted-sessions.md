@@ -24,8 +24,10 @@ on the hosted runners (`ci/p13-f`) before its merge.
 
 ## Behaviour
 
-- **Q1 core.** `should_hold = !confirmed && (dirty > 0 || (user_quit && quit_guard &&
-  !sessions.is_empty()))`, with `user_quit` the flag P13-T02's exit path took for this request:
+- **Q1 core.** `GuardState::decide(user_quit, report)` (frozen by P13-T02) answers `!confirmed &&
+  (dirty > 0 || (user_quit && report.quit_guard && !report.sessions.is_empty()))`, with
+  `user_quit` the flag the exit path took for this request (`take_user_quit`); `should_hold()`
+  stays the dirty-only rule:
   unsaved editors keep today's rule for every exit (`tests/editor_guard.rs` unchanged); working
   sessions hold only an exit from Peroun's own quit paths, never a logout or shutdown request. The
   quit event carries `{ dirty, sessions }`.
@@ -39,7 +41,10 @@ on the hosted runners (`ci/p13-f`) before its merge.
   then the focus returns where it was; "Quit" calls `editorExit`.
 - **Q1 row.** "Ask before quitting while sessions work", `peroun.quitGuard` (`"1"`/`"0"`, on by
   default) in window storage; the activity report carries it.
-- **Q2 core.** `on_turn` with an agent session id: `→ running` writes
+- **Q2 core.** `on_turn` with an agent session id, the agent id recorded as
+  `agent_id.unwrap_or("claude-code")` (the default agent's sessions carry none, and the
+  history rows name it `claude-code`, DR-C-I2); dismiss and the mark use the same value: `→ running`
+  writes
   `{ agentId, agentSessionId, folder, profileId, startedAt, quit: false }` to
   `<data>/interrupted.json` (the private-file writer, 0600, a temporary file then a rename,
   off the host's lock); `→ ready` or `→ closed` removes it; `waiting` keeps it. A turn whose
@@ -73,7 +78,8 @@ on the hosted runners (`ci/p13-f`) before its merge.
 
 ## Tests
 
-`app/src-tauri/tests/quit_guard.rs`: `dirty_holds_any_exit` (no `user_quit`: held);
+`app/src-tauri/tests/quit_guard.rs`, calling `decide` with a built `ActivityReport`:
+`dirty_holds_any_exit` (`user_quit` false: held);
 `sessions_hold_a_user_quit`; `sessions_do_not_hold_another_exit` (no `user_quit`: not held);
 `sessions_with_the_switch_off_do_not_hold`; `confirmed_does_not_hold`; `reset_clears`;
 `a_kept_quit_then_a_system_exit_is_not_held` (`user_quit`, held, kept; then an exit without it,
@@ -81,7 +87,9 @@ sessions present: not held).
 
 `app/src-tauri/tests/interrupted.rs` (a temporary data folder, an injected clock and writer):
 `a_running_turn_is_recorded_without_text` (exactly the six keys);
-`a_turn_without_an_agent_id_is_not_recorded`;
+`a_turn_without_an_agent_session_id_is_not_recorded`;
+`a_default_agent_turn_is_recorded_as_claude_code` (`agent_id` `None`: the record's `agentId` is
+`claude-code`);
 `the_end_of_a_turn_removes_it` (`→ ready`, `→ closed`); `waiting_keeps_the_record`;
 `quit_marks_every_record`; `a_close_after_quit_keeps_the_record` (`mark_quit`, then `→ closed`:
 the record stays with `quit: true`); `old_records_are_dropped` (25 h);
@@ -97,7 +105,8 @@ button, then the sessions dialog); `keep_working_is_the_default` (Enter and Esca
 
 `app/ui/tests/p13-interrupted/`: `a_quit_record_shows_its_line`;
 `a_transcript_session_shows_its_line` (a default-agent row: the line above the transcript);
-`another_folder_shows_no_line` (same agent and session id, other folder); `a_crash_record_says_so`;
+`another_folder_shows_no_line` (same agent and session id, other folder);
+`a_default_agent_row_matches_a_claude_code_record`; `a_crash_record_says_so`;
 `resume_and_continue_fills_and_never_sends` (`onResumeAndFill` with the text; no send call);
 `dismiss_removes_line_and_mark`; `no_resume_is_aria_disabled_with_a_reason`;
 `a_deleted_connection_disables_resume`; `the_list_is_asked_once_per_window`;

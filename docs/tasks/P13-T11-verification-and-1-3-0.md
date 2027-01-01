@@ -68,8 +68,9 @@ shot again. The README shot: `p13-keep-awake`, light, 1280×800, under 300 KB.
   box only).
 - `the_node_panel_in_settings`: with `missing`, Settings → Agents (unfolded) shows the panel above
   the agents; the connection form still opens.
-- `a_late_window_gets_the_address`: a second window's sign-in code part shows the address the
-  first window's run printed (lane C).
+- `a_late_window_gets_the_url`: a second window's code part for a native login run already
+  printing shows the url through `accountSignInUrl` (lane C), and the terminal guide still shows
+  its tab's address.
 
 The core tests of lanes A, C and H run on the hosted runners of all three systems.
 
@@ -111,7 +112,8 @@ keep-awake child on Linux). One wave of fixes; a re-review of what changed.
   cases, a hung window keeping a terminal session's hold, interrupted records after a logout or
   shutdown reading "stopped unexpectedly" (PR5), Linux desktops that ignore the sound hint (PR6),
   drafts per window, the offline table's
-  dates, agents the probe failed), "Rulings", "Release" and the owner's steps after the check.
+  dates, account connections for other agents moved out by R8), "Rulings", "Release" and the owner's
+  steps after the check.
 - `cargo xtask changelog 1.3.0`; fragments deleted; version 1.3.0; `cargo xtask tasks`; P13-S1 to
   P13-T11 and P13-T01 done; P11-T10 planned.
 - Commits on `lane/p13-int`: `test(P13-T11): cross-lane release tests`, `docs(P13-T11): Plan 13

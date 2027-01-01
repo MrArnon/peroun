@@ -86,9 +86,9 @@ a concern to the controller.
 | --- | --- | --- | --- |
 | — | P13-S1 | none (probe scripts in `/tmp/peroun-p13-probe/`); report to the controller | — |
 | — | P13-T02 | the frozen hunks below (stubs and small real parts) | `app/ui/tests/interfaces-13/**`, `app/src-tauri/tests/interfaces_13.rs` |
-| A | P13-T03 | `app/src-tauri/src/power.rs`, `app/src-tauri/src/node_check.rs`, `app/src-tauri/src/agent/commands.rs` (`set_node`'s body), `crates/peroun-paths/src/node.rs`, `crates/peroun-paths/src/shell.rs`, `crates/peroun-git/src/step.rs` (the wait), `packaging/**`, `app/src-tauri/tauri.conf.json` (`linux.*.recommends`), `app/src-tauri/Cargo.toml` (the `windows` feature) | `app/src-tauri/tests/power_{state,linux,windows}.rs`, `app/src-tauri/tests/node_status.rs`, `crates/peroun-paths/tests/{node_discovery,node_grade,login_read_once}.rs`, `crates/peroun-git/tests/step_cancel_wait.rs`, `xtask/tests/packaging_templates.rs` |
+| A | P13-T03 | `app/src-tauri/src/power.rs`, `app/src-tauri/src/node_check.rs`, `crates/peroun-paths/src/node.rs`, `crates/peroun-paths/src/shell.rs`, `crates/peroun-git/src/step.rs` (the wait), `packaging/**`, `app/src-tauri/tauri.conf.json` (`linux.*.recommends`), `app/src-tauri/Cargo.toml` (the `windows` feature) | `app/src-tauri/tests/power_{state,linux,windows}.rs`, `app/src-tauri/tests/node_status.rs`, `crates/peroun-paths/tests/{node_discovery,node_grade,login_read_once}.rs`, `crates/peroun-git/tests/step_cancel_wait.rs`, `xtask/tests/packaging_templates.rs` |
 | B | P13-T04 | `app/ui/src/workspace/{settingsFolds.tsx,NodePanel.tsx,node-panel.css,activityReport.ts,needYouCycle.ts}`, `workspace/settings13/KeepAwakeRows.tsx`, `StatusBar.tsx`, `chat/ChatView.tsx` (the header only), `App.css`, `demo/release130.ts` | `app/ui/tests/setup.ts` (the seed), the named `p12-settings` and `p10-sign-in/harness.tsx` changes, `app/ui/tests/p13-{settings,awake,node,header,next,groups}/**`, `app/ui/tests/p13-theme/tokens.test.ts`, `app/ui/tests/demo/release130-scenes.test.tsx` |
-| C | P13-T05 | `app/src-tauri/src/agents/account.rs` (the kept address), `app/ui/src/profiles/AccountSignIn.tsx` | `app/src-tauri/tests/account_native.rs` (new tests), `app/ui/tests/p13-sign-in/**` |
+| C | P13-T05 | `app/src-tauri/src/agents/account.rs` (the native run's kept url, `account_sign_in_url`'s body), `app/ui/src/profiles/AccountSignIn.tsx` | `app/src-tauri/tests/account_native.rs` (new tests), `app/ui/tests/p13-sign-in/**` |
 | D | P13-T06 | `crates/peroun-tables/**`, `Cargo.lock` (after the bot's cargo branch) | `crates/peroun-tables/tests/parquet_60.rs`; the pin test's one line |
 | E | P13-T07 | `package.json`, `app/ui/package.json`, `sidecar/package.json`, `package-lock.json` (after the bot's npm branch), `app/ui/src/viewer/pdf/PdfView.tsx` | the named failing files (mechanics only), `app/ui/tests/helpers/sameCss.ts`, `sidecar/tests/plan-events.test.ts`, `app/ui/tests/p13-pdf/**` |
 | F | P13-T08 | `app/src-tauri/src/editor/guard.rs` (the hold), `app/src-tauri/src/interrupted.rs`, `app/ui/src/workspace/{edits.ts,QuitDialog.tsx,interruptedMarks.tsx}`, `agents/InterruptedLine.tsx`, `agents/interrupted.css`, `workspace/settings13/QuitGuardRow.tsx`, `demo/release130Quit.ts` | `app/src-tauri/tests/{quit_guard,interrupted}.rs`, `app/ui/tests/p13-{quit,interrupted}/**`, `app/ui/tests/p13-theme/interrupted-tokens.test.ts`, `app/ui/tests/demo/release130-quit-scenes.test.tsx` |
@@ -98,9 +98,10 @@ a concern to the controller.
 
 **Frozen by P13-T02** (no lane edits these hunks afterwards; P13-T02's task file lists each):
 `app/src-tauri/src/{activity.rs,lib.rs,menu.rs}`, `agent/host.rs` (the observer),
-`agent/commands.rs` (`set_node`'s signature), `editor/guard.rs` (`user_quit` and its calls),
-`notify.rs` (the signatures), `agents/account.rs` (`SignInTabState.address`, the
-`write_secret` call), `pty.rs` (`write_secret`'s stub), `config/notify_hooks.rs` (the working
+`editor/guard.rs` (`user_quit`, `take_user_quit`, `decide`'s signature and their calls),
+`notify.rs` (the signatures), `agents/account.rs` (`account_sign_in_url`'s stub, the
+`write_secret` call), `pty.rs` (`write_secret` and `echo_matches` stubs), `config/notify_hooks.rs`
+(the working
 hook), `crates/peroun-paths/src/lib.rs`, `crates/peroun-notify/src/lib.rs` (`Kind::Working`),
 `workspace/terminalNotify.ts` (the working kind), `agent/host.rs` and `agent/commands.rs`
 (`set_node`), the stub hunks in lane files named in P13-T02 (`StatusBar.tsx`,
@@ -108,7 +109,8 @@ hook), `crates/peroun-paths/src/lib.rs`, `crates/peroun-notify/src/lib.rs` (`Kin
 `app/ui/src/{api.ts,agent-types.ts,keyboard.ts,terminalAttach.ts}`, `ui/{platform.ts,icons.tsx}`,
 `workspace/{store.ts,continuesList.ts,SettingsView.tsx,EmptyState.tsx,RowMarks.tsx,
 Workspace.tsx,LiveSessions.tsx}`, `SessionSidebar.tsx`, `agents/ListedSessionSlot.tsx`,
-`chat/ChatView.tsx` (the sender), `demo/{main.tsx,fake.ts,scenes.ts}`, `app/ui/lazy-chunks.d/**`,
+`chat/ChatView.tsx` (the sender and the `draftKey` prop), `chat/Composer.tsx`'s `draftKey` prop
+(then lane G's), `demo/{main.tsx,fake.ts,scenes.ts}`, `app/ui/lazy-chunks.d/**`,
 the jsdom 31 names in production elements.
 
 **Changelog fragments**, each lane its own: `keep-awake-core.added.md` and
@@ -124,12 +126,13 @@ controller's full gate. Lanes A, C, F and H run on the hosted runners (`ci/p13-a
 ## Estimate
 
 Design review 30 min; S1 60 min beside T02 60 min; blind tests 45 min (in parallel); lanes 90 min
-(D and C up to 180); merges and gates 90 min; P13-T11 (final review, one fix wave, dry run,
+(D up to 180); merges and gates 90 min; P13-T11 (final review, one fix wave, dry run,
 pre-release) 180 min.
 
 ### P13-S1: The probe
 
-- [ ] Other agents under isolation; keep-awake per system; Node paths; notification sound.
+- [ ] Keep-awake per system; Node paths; the quit reason; the notification sound; other agents'
+  documentation (for P11-T10).
 
 ### P13-T02: Interfaces
 

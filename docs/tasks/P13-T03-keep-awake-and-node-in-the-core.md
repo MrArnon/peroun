@@ -54,7 +54,8 @@ the hosted runners (`ci/p13-a`) before its merge.
   read once, lists it: systemd 257 and later, PR3) with stdin a pipe Peroun holds, stdout and
   stderr null, in its own process group. `release` and `Drop` close the pipe and reap it; if
   Peroun dies, the closed pipe ends `cat` and the inhibitor. Not found: `note()` gives K4's
-  text. A refusal is the note, never a prompt; a child that exits within the 2,000 ms settle (no logind
+  text. A refusal is the note, never a prompt; a child that exits within the 2,000 ms settle (no
+  logind
   or bus: "Failed to connect to bus", exit 1) is no hold, its first stderr line the note.
 - **Node.** `node_dirs(env)` lists the spec's N1 folders (as amended by PR7 and PR8) per `env.os`:
   each manager's variable first, then its documented default; mise by its newest
@@ -121,10 +122,12 @@ release.
 (`NVM_DIR`; then `XDG_CONFIG_HOME/nvm`); `each_manager_folder_is_looked_in` (volta, asdf, nodenv,
 fnm under `FNM_DIR`, `XDG_DATA_HOME/fnm` and the default root, n under `N_PREFIX` and `~/n`: one
 fixture home each); `mise_is_read_behind_its_shims` (a `node` in `shims/` and in
-`installs/node/22.12.0/bin`: the second is found, the shim never); `linux_usr_local_bin`; `windows_folders_are_looked_in`
+`installs/node/22.12.0/bin`: the second is found, the shim never); `linux_usr_local_bin`;
+`windows_folders_are_looked_in`
 (`ProgramFiles`, `NVM_SYMLINK`, `LOCALAPPDATA` Volta, Scoop's `apps\nodejs-lts\current` under
 `SCOOP` and the default, as `Os::Windows` with fixture paths; a `node.exe` in `scoop\shims` is not
-looked for); `a_relative_path_entry_is_skipped` (a `node` in the test's current folder; PATH holds `.`
+looked for); `a_relative_path_entry_is_skipped` (a `node` in the test's current folder; PATH holds
+`.`
 and an empty entry: not found); `a_relative_variable_is_skipped` (`N_PREFIX=rel`);
 `nothing_found_lists_the_folders`.
 

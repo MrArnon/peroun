@@ -36,7 +36,8 @@ ruling.
   moves `at` once; a second move is ignored. "Cancel" puts the text back; closing the tab or the
   session ending removes the entry. Every change calls `setContinues` with the entries as
   `SessionRef`s (state `continue`). No sender registered at `at` (the tab closed): dropped.
-- **C2.** `draftKeyOf({ agent, folder, id, liveKey })`: `a:<agent>|<folder>|<id>` in
+- **C2.** `draftKeyOf({ agent, folder, id, liveKey? })` (`null` when `id` is null and there is
+  no `liveKey`, as for a history row with no id): `a:<agent>|<folder>|<id>` in
   `localStorage` (`peroun.drafts`) when `id` (the agent's session id, else the resume id) is
   known, else `l:<liveKey>` in `sessionStorage` (survives a reload, not a restart); `agent` is
   `claude-code` for the default agent, as the history rows name it. The composer gets its
@@ -67,7 +68,8 @@ ruling.
 
 `app/src-tauri/tests/notify_sound.rs` (a recording `Notifier` implementing `show_with`):
 `sound_true_plays`, `sound_false_is_silent`, `the_sound_name_per_system` (the pure
-`sound_name(os) -> &str` gives the three PR6 names; `default` never), `the_body_still_carries_no_text`,
+`sound_name(os) -> &str` gives the three PR6 names; `default` never),
+`the_body_still_carries_no_text`,
 `a_timeout_still_answers` (as `notify_with`).
 
 `app/ui/tests/p13-continue/` (fake timers; `registerSender` captured; `setContinues` spied):

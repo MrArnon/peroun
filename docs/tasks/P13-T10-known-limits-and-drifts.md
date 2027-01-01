@@ -33,8 +33,9 @@ the pty hub differs on Windows.
   zeroes it too. After a secret write the hub's backlog (`pty.rs:144,371-372`), kept until the
   tab view attaches, drops the next output line when that line, with VT/ANSI sequences and CR/LF
   removed, contains the written bytes with their line end removed, looked for within the next
-  4 KiB of output (DR-RR-S-I5); otherwise nothing is dropped. The match is a pure function,
-  `echo_matches(line: &[u8], written: &[u8]) -> bool`. The view still shows the live output once
+  4 KiB of output (DR-RR-S-I5); otherwise nothing is dropped. The match is the pure
+  `echo_matches(line: &[u8], written: &[u8]) -> bool` P13-T02 stubbed and re-exported. The view
+  still shows the live output once
   attached.
 - **L4 text.** Spec B4 and D4 and P12-T03: "the first follow-up call at +5,000 ms or once the
   guide's last call has answered, whichever is later". P12-T02: the A4 line as amendment F1 says

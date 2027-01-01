@@ -60,9 +60,11 @@ tests first, then the code (no blind author: the tests pin signatures and plumbi
   `interrupted_list`, `interrupted_dismiss`.
 - `app/src-tauri/src/editor/guard.rs`: `GuardState::user_quit(&self)` (sets a flag) with its
   calls from Peroun's own quit paths (the menu's Quit action and key in `menu.rs`, the main
-  window's close in `on_window_event`); `on_exit_requested` and the close path take the flag
-  (swap to false) before deciding, held or not (DR-RR-S-I3, DR-RR-F-I6). The hold's rule is
-  lane F's.
+  window's close in `on_window_event`); `GuardState::take_user_quit(&self) -> bool` (swaps it to
+  false) and `GuardState::decide(&self, user_quit: bool, report: &ActivityReport) -> bool`
+  (stub: today's dirty rule; lane F's body); `should_hold()` stays today's dirty-only rule, so
+  `tests/editor_guard.rs` is unchanged; `on_exit_requested` and the close path call
+  `decide(take_user_quit(), &activity.union())` (DR-RR-S-I3, DR-RR-F-I6, DR-C-I1).
 - `app/src-tauri/src/notify.rs`: `notify_send(app, kind, title, sound: bool)`;
   `pub fn notify_with_sound(notifier, kind, title, timeout, sound: bool)` and
   `Notifier::show_with(&self, title, body, sound: bool)` defaulting to `show` (lane G fills).
@@ -71,10 +73,16 @@ tests first, then the code (no blind author: the tests pin signatures and plumbi
 - `app/src-tauri/src/menu.rs`: rows `nextNeedsYou` ("Next Session That Needs You",
   `CmdOrCtrl+Shift+J`) and `previousNeedsYou` ("Previous Session That Needs You",
   `Cmd+Alt+Shift+J` on macOS, no accelerator elsewhere).
-- `app/src-tauri/src/agents/account.rs`: `SignInTabState` gains `address: Option<String>`
-  (`None` in the stub); `tab_code_with` calls `PtyHub::write_secret`.
-- `app/src-tauri/src/pty.rs`: `PtyHub::write_secret(id, bytes)`, the stub calling `write`.
-- `app/src-tauri/src/lib.rs`: the modules; `manage` for `ActivityState`, `PowerState`
+- `app/src-tauri/src/agents/account.rs`: command `account_sign_in_url(login_id) ->
+  Option<String>` (stub `None`; lane C fills, DR-C-C1); `tab_code_with` calls
+  `PtyHub::write_secret`. `SignInTabState` is not changed (its `address` exists).
+- `app/src-tauri/src/pty.rs`: `PtyHub::write_secret(id, bytes)`, the stub calling `write`;
+  `pub fn echo_matches(line: &[u8], written: &[u8]) -> bool` (stub `false`; lane H fills).
+- `app/src-tauri/src/lib.rs`: the modules, each item a lane's tests call reachable from
+  `tests/` (DR-C-I3): `pub mod activity`, `pub mod power`, `pub mod interrupted`,
+  `pub mod node_check`, and `pub use` of `notify::{notify_with_sound, Notifier}` and
+  `pty::{echo_matches, PtyHub}` beside today's re-exports; `account_sign_in_url` registered;
+  `manage` for `ActivityState`, `PowerState`
   (`system_backend()`, the event emitter), `InterruptedState`; the observer wired to power
   (`chat_running`) and interrupted; `activity.listen` to power; the commands; `on_page_load`
   calls `activity.reset(label)`; `RunEvent::Exit` calls `mark_quit` **before**
@@ -84,19 +92,20 @@ tests first, then the code (no blind author: the tests pin signatures and plumbi
 
 - `api.ts`: `activityReport(r)`, `powerState()`, `onPowerState(cb)`, `nodeStatus(recheck)`,
   `interruptedList()`, `interruptedDismiss(agentId, folder, agentSessionId)`, `notifySend(kind,
-  title, sound)`, with `app/ui/src/notify.ts`'s callers passing `sound: true` until lane G.
-  `agent-types.ts`:
-  `SessionRef`, `ActivityReport`, `PowerView`, `NodeStatus`, `Interrupted`,
-  `SignInTabState.address`.
+  title, sound)` (with `app/ui/src/notify.ts`'s callers passing `sound: true` until lane G),
+  `accountSignInUrl(loginId)`. `agent-types.ts`: `SessionRef`, `ActivityReport`, `PowerView`,
+  `NodeStatus`, `Interrupted`.
 - `ui/platform.ts` (new, real): `osName(): "mac" | "windows" | "linux"`.
 - `ui/icons.tsx`: `pencil` and `awake` icons in the set's style.
 - `keyboard.ts`: actions `nextNeedsYou` (primary+Shift+J) and `previousNeedsYou` (macOS only,
   ⌘⌥⇧J); each `MORE` row gains an Alt flag (existing rows `false`). `terminalAttach.ts:22`
   `APP_KEY` adds both actions.
 - `workspace/store.ts`: each attention entry keeps `since` (ms) when its state was set; a
-  `terminalWorking(key, on)` action keeps which terminal tabs work.
+  `terminalWorking(key, on)` action keeps which terminal tabs work; a tab's entry is dropped
+  when the tab closes or its pty exits (DR-C-I4).
 - `workspace/terminalNotify.ts` (DR-RR-F-I4, DR-RR-U-N4): its `Kind` adds `"working"`, parsed;
-  a `working` event dispatches `terminalWorking(key, true)` and raises no mark and no notice;
+  a `working` event dispatches `terminalWorking(key, true)` and raises no mark and no notice; a
+  `working` event with `tab: null` (another terminal) is ignored;
   `waiting` and `finished` dispatch `terminalWorking(key, false)` before today's handling.
 - `workspace/continuesList.ts` (new, real, first chunk): `setContinues(list)`,
   `continues(): SessionRef[]`, `subscribeContinues(fn)`.
@@ -110,13 +119,15 @@ tests first, then the code (no blind author: the tests pin signatures and plumbi
   string) => string)`, DR-RR-F-I3); `workspace/needYouCycle.ts` (`cycle(dir: 1 | -1, entries:
   { key: string; kind: "needsYou" | "finished"; since: number }[], now: number): string | null`,
   pure); `chat/limitContinue.ts` (`registerSender(key, send: (text: string) => void): () =>
-  void`); `chat/drafts.ts` (first chunk, lane G fills: `draftKeyOf({ agent, folder, id,
-  liveKey })`, `hasDraft(key)`, `subscribeDrafts(fn)`, `fillUnlessDraft(draftKey, text)`);
+  void`); `chat/drafts.ts` (first chunk, lane G fills:
+  `draftKeyOf({ agent, folder, id, liveKey? }): string | null` (`l:` only when `id` is null and
+  `liveKey` is set, else `null`), `hasDraft(key)`, `subscribeDrafts(fn)`,
+  `fillUnlessDraft(draftKey, text)`);
   `workspace/RowMarks.tsx` (real: renders both marks).
 - Stub hunks in lane-owned files (the lane keeps the file afterwards): `StatusBar.tsx` props
   `onCycleNeedYou(dir)` and `onShowAwake()` (B; `onShowNeedYou` goes), `settingsFolds.tsx`
   `unfoldSetting(id)` (B), `workspace/edits.ts` `watchEdits(ask, askSessions)` (F), the
-  `notify.ts` callers (G).
+  `notify.ts` callers (G), `chat/Composer.tsx`'s `draftKey?: string` prop (G).
 - Mounts (frozen afterwards):
   - `SettingsView.tsx`: `KeepAwakeRows`, `QuitGuardRow`, `DraftsRow` at the end of Sessions;
     `SoundRows` at the end of Notifications; `NodePanel where="settings"` first in Agents.
@@ -139,7 +150,8 @@ tests first, then the code (no blind author: the tests pin signatures and plumbi
     `draftKeyOf({ agent: agentId ?? "claude-code", folder: cwd, id: agentSessionId ?? resumeId,
     liveKey })` and passed through `ChatView` to `Composer` as a prop (DR-RR-U-N2);
     `watchEdits(ask, askSessions)` with a lazy `QuitDialog` mount.
-  - `chat/ChatView.tsx`: the `draftKey` prop to `Composer`; `registerSender(key, text => ...)`
+  - `chat/ChatView.tsx`: a `draftKey` prop, passed on to `Composer`;
+    `registerSender(key, text => ...)`
     in an effect: no turn running, it sends `{ text, attachments: [] }` at once, even with a
     paused queue; a turn running, it enqueues (R3, DR-RR-F-I1).
   - `demo/main.tsx`: after the storage clear, `peroun.settingsFolded` = `"[]"` unless the scene
@@ -171,8 +183,9 @@ tests first, then the code (no blind author: the tests pin signatures and plumbi
 - `a_destroyed_window_leaves_the_union`: `set("w2", b)`, then the destroy path: `union` lacks `b`.
 - `set_node_is_refused_while_a_sidecar_runs`: true with none; false once one runs; the next
   spawn after it ends uses the new path (a fake `node` recording its start).
-- `a_kept_quit_does_not_hold_a_later_exit`: `user_quit`, an exit request decided, then an exit
-  request without it: the flag reads false.
+- `a_kept_quit_does_not_hold_a_later_exit`: `user_quit()`, then `take_user_quit()` true, then
+  `take_user_quit()` false.
+- `should_hold_is_unchanged`: `should_hold()` follows `dirty` only.
 - `the_menu_lists_both_rows`: `menu.rs`'s rows hold both labels with their accelerators per OS.
 
 `app/ui/tests/interfaces-13/`:
@@ -184,6 +197,9 @@ tests first, then the code (no blind author: the tests pin signatures and plumbi
   elsewhere Ctrl+Shift+J → `nextNeedsYou` and Ctrl+Alt+Shift+J → `null`; Ctrl+Tab still
   `nextSession`; `terminalAttach` passes both new actions to the app.
 - `attention_keeps_since`; `continues_list_notifies`; `os_name_reads_the_user_agent`.
+- `a_closed_tab_stops_working`: a tab with `terminalWorking` on is closed (and, separately, its
+  pty exits): the entry is gone.
+- `a_null_tab_working_event_is_ignored`.
 - `a_working_event_raises_no_notice`: a terminal `working` event: no mark, no notice,
   `terminalWorking` on; then `finished`: off, and today's mark and notice.
 - `the_cycle_opens_and_focuses`: with a mocked `cycle` returning a key, ⌘⇧J opens that session
