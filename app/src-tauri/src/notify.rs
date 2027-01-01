@@ -74,6 +74,16 @@ pub fn notify_title(kind: NotifyKind, raw: &str) -> String {
     }
 }
 
+/// The system's default sound for `os` (a `std::env::consts::OS` value); `default` plays nothing
+/// on macOS and Windows.
+pub fn sound_name(os: &str) -> &'static str {
+    match os {
+        "macos" => "NSUserNotificationDefaultSoundName",
+        "windows" => "Default",
+        _ => "message-new-instant",
+    }
+}
+
 fn attempt(notifier: &dyn Notifier, title: &str, body: &str, sound: bool) -> NotifyOutcome {
     match notifier.readiness() {
         Readiness::Blocked => NotifyOutcome::Blocked,
@@ -141,14 +151,19 @@ impl Notifier for SystemNotifier {
     }
 
     fn show(&self, title: &str, body: &str) -> Result<(), ()> {
+        self.show_with(title, body, false)
+    }
+
+    // No `.sound` call is the silent form.
+    fn show_with(&self, title: &str, body: &str, sound: bool) -> Result<(), ()> {
         use tauri_plugin_notification::NotificationExt;
-        self.app
-            .notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show()
-            .map_err(|_| ())
+        let builder = self.app.notification().builder().title(title).body(body);
+        let builder = if sound {
+            builder.sound(sound_name(std::env::consts::OS))
+        } else {
+            builder
+        };
+        builder.show().map_err(|_| ())
     }
 }
 
