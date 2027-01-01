@@ -1,3 +1,7 @@
+import { useEffect, useReducer } from "react";
+import type { Interrupted } from "../agent-types";
+import { interruptedDismiss, interruptedList } from "../api";
+
 export type InterruptedMarkProps = {
   agentId: string;
   folder: string;
@@ -5,6 +9,49 @@ export type InterruptedMarkProps = {
   id: string;
 };
 
-export function InterruptedMark(_props: InterruptedMarkProps) {
-  return null;
+type Key = Omit<InterruptedMarkProps, "id">;
+
+let asked = false;
+let records: Interrupted[] = [];
+const told = new Set<() => void>();
+const tell = () => {
+  for (const f of told) f();
+};
+const same = (r: Key, k: Key) =>
+  r.agentId === k.agentId && r.folder === k.folder && r.agentSessionId === k.agentSessionId;
+
+/** This window's record for one listed session; the list is asked once per window. */
+export function useInterrupted(k: Key): Interrupted | undefined {
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    told.add(bump);
+    if (!asked) {
+      asked = true;
+      interruptedList().then(
+        (r) => {
+          records = r;
+          tell();
+        },
+        () => {},
+      );
+    }
+    return () => {
+      told.delete(bump);
+    };
+  }, []);
+  return records.find((r) => same(r, k));
+}
+
+export function dismissInterrupted(k: Key): void {
+  records = records.filter((r) => !same(r, k));
+  tell();
+  void interruptedDismiss(k.agentId, k.folder, k.agentSessionId).catch(() => {});
+}
+
+export function InterruptedMark({ id, ...k }: InterruptedMarkProps) {
+  return useInterrupted(k) ? (
+    <span id={id} className="interrupted-mark">
+      Interrupted
+    </span>
+  ) : null;
 }
