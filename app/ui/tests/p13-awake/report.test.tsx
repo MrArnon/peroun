@@ -54,7 +54,13 @@ function workspace(chats: LiveSession[] = [], terminals: string[] = []): Workspa
       title: s.key,
       cwd: s.cwd,
     })),
-    ...terminals.map((id) => ({ id, kind: "terminal", ptyId: id, sessionId: id, exited: null })),
+    ...terminals.map((id) => ({
+      id: `pty:${id}`,
+      kind: "terminal",
+      ptyId: id,
+      sessionId: id,
+      exited: null,
+    })),
   ];
   const ids = tabs.map((t) => t.id);
   return {
