@@ -42,8 +42,9 @@ As the spec's A1 to A7 say, word for word. In short:
   of (name, folder as `login_spec` resolves it) again, holding a new
   `logins: Mutex<HashMap<(String, Option<PathBuf>), LoginOpened>>` across the check, `login_spec`
   and `open` (never `login_help`'s lock: `login_spec` takes it); `ext_mcp_login` calls it.
-- A4: `ended` waits for an in-flight poll status and uses its answer; a cancel in the wait ends
-  the run cancelled.
+- A4: `ended` waits for an in-flight poll status and uses its answer only when it reads signed
+  in; otherwise one `status_now` runs after it ends, never two at once (F1); a cancel in the wait
+  ends the run cancelled.
 - A5: `answered` and `signed_in` stamped at the answer.
 - A6: the base64 string zeroed after the write; the hub's queued copy noted in the report.
 - A7: no change to `extensions/core.rs:615-640`.
@@ -87,6 +88,11 @@ In `account_native.rs`:
   at 8,600 it is stopped and the run `done`.
 - `the_next_status_comes_after_the_answer`: as above signed out; no new status at 11,400; one at
   11,600.
+- `a_signed_out_answer_read_before_the_login_wrote_asks_once_more` (F1): the status reads the
+  credentials before the login writes them and the login exits 0 during it: exactly one more
+  status runs after the stale one, the run is `done`, never two statuses at once.
+- `the_first_poll_comes_after_the_pre_run_answer`: a pre-run status that answers late: no poll
+  before `ACCOUNT_STATUS_POLL_MS` after that answer, one just after it.
 
 Also: grep `account_native.rs` for clock moves during a poll status (A5 stamps at the answer) and
 name any test whose expectation shifts; change it only as A5 requires, or report it.
