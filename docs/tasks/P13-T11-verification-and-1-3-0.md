@@ -29,7 +29,7 @@ all on `release/1.3.0`.
   download links or install versions), `docs/images/keep-awake-light.png` (new),
   `docs/tasks/P2-T16-manual-checks-on-a-real-desktop.md`, `CONTEXT.md` (keep-awake, interrupted
   session, unsent draft), `CHANGELOG.md`, `changelog.d/**` (fragments removed), `docs/tasks/*.md`
-  front matter (P11-T10 done with P13-T05's commits)
+  front matter (P11-T10 stays planned for a later plan)
 - Version 1.3.0 in the files 1.2.0 changed (the Rust manifests, `tauri.conf.json` and the page
   policy control's copy, the UI's and the sidecar's `package.json`, both lock files)
 - Review shots stay in `/tmp/peroun-1-3-0-shots/`; only the README's image enters `docs/images/`.
@@ -66,8 +66,10 @@ shot again. The README shot: `p13-keep-awake`, light, 1280×800, under 300 KB.
 - `an_interrupted_tab_with_a_draft`: the interrupted line and the restored draft (lane G)
   together; "Resume and continue" keeps the draft and adds nothing (spec Q2: it fills an empty
   box only).
-- `the_node_panel_and_accounts_form`: with `missing`, Settings → Agents shows the panel above the
-  agents; the connection form still opens (lane C).
+- `the_node_panel_in_settings`: with `missing`, Settings → Agents (unfolded) shows the panel above
+  the agents; the connection form still opens.
+- `a_late_window_gets_the_address`: a second window's sign-in code part shows the address the
+  first window's run printed (lane C).
 
 The core tests of lanes A, C and H run on the hosted runners of all three systems.
 
@@ -79,20 +81,21 @@ with the display allowed to sleep (and kept on with the box off); the hold relea
 the Node panel on a machine without Node and after installing it ("Check again"); a cask, Scoop
 and winget install pulling Node; a `.deb` and `.rpm` install recommending it; quitting with a
 working session; a crash (kill the process) and the interrupted line after restart; a continue at
-a real reset; a draft after a restart; ⌘⇧J; each sound tick; a connection of each agent the probe
-passed; logging out and shutting down with a working session (never held); on Linux, `kill -9`
+a real reset; a draft after a restart; ⌘⇧J; each sound tick; a late second window's sign-in address;
+logging out and shutting down with a working session (never held; on Linux a desktop that closes
+windows at logout may be held: recorded as a known limit if so); on Linux, `kill -9`
 of Peroun while it holds, then `systemd-inhibit --list` without Peroun; Ctrl+Shift+J on Windows
 with the webview's developer tools off and on (the app gets the key when off); "About Peroun
 shows 1.3.0" at its end.
 
 ## Final review (before the dry run)
 
-Four reviewers, fresh: **UI** (lanes B, E, F, G and C's form against the spec, accessibility,
+Four reviewers, fresh: **UI** (lanes B, C, E, F and G against the spec, accessibility,
 budgets), **core** (lanes A, C, D, F, G, H's Rust; the Review Focus; clippy; the Windows build),
 **spec** (the spec, the plan, the tasks, the record and the README against what was built;
 product-name sweep), **security** (lane D's guard against 60.3.0's reader with hostile files of
-its own; lane C's isolation: no owner file read or copied, delete signs out first, the recording
-opener; Q2's and C2's no-text rules). One wave of fixes; a re-review of what changed.
+its own; the kept sign-in address (memory only, `good_address`); Q2's and C2's no-text rules; the
+keep-awake child on Linux). One wave of fixes; a re-review of what changed.
 
 ## Release
 
@@ -107,7 +110,7 @@ opener; Q2's and C2's no-text rules). One wave of fixes; a re-review of what cha
   cases, a hung window keeping a terminal session's hold, drafts per window, the offline table's
   dates, agents the probe failed), "Rulings", "Release" and the owner's steps after the check.
 - `cargo xtask changelog 1.3.0`; fragments deleted; version 1.3.0; `cargo xtask tasks`; P13-S1 to
-  P13-T11, P13-T01 and P11-T10 done.
+  P13-T11 and P13-T01 done; P11-T10 planned.
 - Commits on `lane/p13-int`: `test(P13-T11): cross-lane release tests`, `docs(P13-T11): Plan 13
   verification, manual checks and README`, `chore(P13-T11): release 1.3.0`.
 - Push as P12-T05 did: `release-dry/1.3.0`, the dry run watched, that branch and the finished

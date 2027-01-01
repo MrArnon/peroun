@@ -27,7 +27,8 @@ ruling.
 
 ## Behaviour
 
-- **C1.** A turn that ends on a reached limit with a known `resetsAt` shows "Continue at HH:MM"
+- **C1.** Each entry carries its `at` in `setContinues`. A turn that ends on a reached limit with a
+  known `resetsAt` shows "Continue at HH:MM"
   (local, reset + 60 s, in `time.ts`'s form). Pressed: `schedule(key, at, text)` with the box's
   text or "Continue." and the box cleared; the notice reads "Continues at HH:MM" with "Cancel".
   At `at` it calls the sender ChatView registered (`registerSender`), which sends when idle and
@@ -35,10 +36,14 @@ ruling.
   moves `at` once; a second move is ignored. "Cancel" puts the text back; closing the tab or the
   session ending removes the entry. Every change calls `setContinues` with the entries as
   `SessionRef`s (state `continue`). No sender registered at `at` (the tab closed): dropped.
-- **C2.** `draftKeyOf(session)`: `a:<agentId>|<folder>|<agentSessionId>` in `localStorage`
-  (`peroun.drafts`) once the agent named the session, else `l:<live key>` in `sessionStorage`
-  (survives a reload, not a restart); when the agent's id arrives, a live-key draft moves to its
-  agent key. The store: `{ [key]: { text, at, attachments } }`, at most 200 entries (newest `at`
+- **C2.** `draftKeyOf({ agent, folder, id, liveKey })`: `a:<agent>|<folder>|<id>` in
+  `localStorage` (`peroun.drafts`) when `id` (the agent's session id, else the resume id) is
+  known, else `l:<liveKey>` in `sessionStorage` (survives a reload, not a restart); `agent` is
+  `claude-code` for the default agent, as the history rows name it. The composer gets its
+  `draftKey` as a prop (P13-T02 computes it); when it changes from `l:` to `a:`, the live draft
+  moves unless a non-empty `a:` entry exists (then the `a:` entry wins and the box shows it).
+  `fillUnlessDraft(draftKey, text)` fills only an empty box (Resume and continue). The store:
+  `{ [key]: { text, at, attachments } }`, at most 200 entries (newest `at`
   kept), text over 64 KiB not kept, entries older than 7 days dropped on load, and on load an
   agent-keyed entry whose session the session list no longer holds is dropped; every storage error
   caught and ignored. The composer
@@ -71,7 +76,10 @@ sender called once with the text; never again); `an_empty_box_sends_continue_dot
 
 `app/ui/tests/p13-drafts/`: `a_draft_is_saved_after_typing_stops` (499 ms nothing; 500 ms
 stored under the agent key); `a_new_session_draft_goes_to_session_storage`;
-`the_draft_moves_when_the_agent_names_the_session`; `send_clears_it`;
+`the_draft_moves_when_the_agent_names_the_session`;
+`an_existing_agent_draft_is_not_overwritten`;
+`a_resumed_session_loads_its_draft_before_the_agent_reports`
+(a `draftKey` built from the resume id); `fill_unless_draft_keeps_a_draft`; `send_clears_it`;
 `a_listed_session_gets_its_draft`; `another_folder_never_gets_it` (same agent session id, other
 folder: empty box); `attachments_line_shows_once`; `two_hundred_newest_are_kept`;
 `a_text_over_64_kib_is_not_kept`; `week_old_drafts_are_dropped`;

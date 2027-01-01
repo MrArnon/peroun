@@ -3,22 +3,23 @@ id: P13-T03
 title: "Keep-awake and Node in the core"
 plan: plan-13-release-1-3-0
 status: planned
-depends_on: [P13-S1, P13-T02]
+depends_on: [P13-S1, P13-T02, P13-T07]
 test_commit: null
 feat_commit: null
 ---
 
 # P13-T03: Keep-awake and Node in the core
 
-Lane A, branch `lane/p13-a` from `lane/p13-int` after P13-T02's merge and the spec's "From the
-probe" amendments. Spec K1–K3, N1–N4, L2; Limits; Decisions 2, 3, 6–8; Amendments DR-*. Runs on
+Lane A, branch `lane/p13-a` from `lane/p13-int` after the merges of P13-T02 and P13-T07 and the
+spec's "From the probe" amendments. Spec K1–K3, N1–N4, L2; Limits; Decisions 2, 3, 6–8; Amendments
+DR-*. Runs on
 the hosted runners (`ci/p13-a`) before its merge.
 
 ## Files
 
 - Modify: `app/src-tauri/src/power.rs` (the state and the three system backends),
-  `app/src-tauri/src/node_check.rs`, `app/src-tauri/src/agent/commands.rs` (`set_node`'s body
-  only), `crates/peroun-paths/src/node.rs`, `crates/peroun-paths/src/shell.rs` (`find_node`
+  `app/src-tauri/src/node_check.rs`, `crates/peroun-paths/src/node.rs`,
+  `crates/peroun-paths/src/shell.rs` (`find_node`
   calls `node::discover`; L2), `crates/peroun-git/src/step.rs` (the cancel-aware wait),
   `app/src-tauri/Cargo.toml` (the `windows` crate's `Win32_System_Power` feature),
   `packaging/homebrew/peroun.rb.tmpl`, `packaging/scoop/peroun.json.tmpl`,

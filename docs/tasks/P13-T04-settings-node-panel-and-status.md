@@ -29,7 +29,8 @@ Amendments DR-*.
 
 ## Behaviour
 
-- **S1.** `parse` returns all eight ids for an absent value, invalid JSON or a non-list; `[]` and
+- **S1.** `unfoldSetting(id)` (its stub from P13-T02) removes `id` from the stored list. `parse`
+  returns all eight ids for an absent value, invalid JSON or a non-list; `[]` and
   lists as today.
 - **K4.** `KeepAwakeRows` (its first element `id="keep-awake"`): "Keep the computer awake while
   sessions work" (`peroun.keepAwake`, default on) and "Let the display sleep"
@@ -39,13 +40,15 @@ Amendments DR-*.
   computer to sleep."; on Linux (`osName()`) the display box is replaced by "Your desktop
   decides whether the display sleeps." and the note adds "Some desktops ignore this."; with
   `powerState().note` set, that note's text below.
-- **K5.** `StatusBar` shows `<button className="status-awake">` with the `awake` icon and the
+- **K5.** `StatusBar` (its props from P13-T02: `onCycleNeedYou`, `onShowAwake`) shows
+  `<button className="status-awake">` with the `awake` icon and the
   name and tooltip "Keeping the computer awake: N sessions working" ("1 session working") while
   `held`; it follows `onPowerState`; clicking calls `onShowAwake`.
-- **Activity report.** `useActivityReport` builds `sessions` from the attention store (chat:
-  `working` while a turn runs, `waiting` on Needs you), the terminal notices (a terminal entry
-  is `working` after a `working` hook event and until its next `waiting`, `finished` or
-  `failed`), and `continues()`; the switches from window storage (the quit guard's
+- **Activity report.** `useActivityReport(state, names)` builds `sessions` from the Workspace
+  state it is given: chat entries (`working` while a turn runs, `waiting` on Needs you), terminal
+  entries (`working` while the store's `terminalWorking` holds the tab, set by the `working` hook
+  event and cleared by `waiting` or `finished`; terminals have no `failed`), and `continues()`
+  (with their `at`); the switches from window storage (the quit guard's
   `peroun.quitGuard` included, default on). Sent when the keyed lists or switches change, at most
   once per 250 ms, and once at mount.
 - **N5.** `NodePanel({ where, status })`: nothing for `ok`; `where="start"` also nothing for
@@ -60,10 +63,11 @@ Amendments DR-*.
 - **H1.** The path drops its last segment and the separator before it when that segment equals
   the name; a path that is only that segment after its root keeps the root (`/app` → `/`,
   `C:\app` → `C:\`). `title` on the name; the path's full `title` kept.
-- **C3.** `needYouCycle.cycle(dir)`: the order is sessions marked Needs you by `since`, oldest
-  first, then Finished and unseen by `since`; fixed at the first press and kept while the next
-  press comes within 5 s; opens the session in its pane (or the focused pane) and focuses its
-  question card, else its message box. The status bar's button calls `onCycleNeedYou(1)`; it
+- **C3.** `cycle(dir, entries, now)` is pure: the order is the `needsYou` entries by `since`,
+  oldest first, then the `finished` (unseen) ones by `since`; fixed at the first press and kept
+  while the next press comes within 5 s (module state keyed by the last press time); it returns
+  the key to open (P13-T02's Workspace hunk opens and focuses it), `null` when none. The status
+  bar's button calls `onCycleNeedYou(1)`; it
   still shows only while a session needs you; its title "Show the next session that needs you
   (⌘⇧J)" on macOS, "(Ctrl+Shift+J)" elsewhere.
 - **L3.** `.group-toggle::before` with `/ ""` alternative text in both states.
@@ -98,12 +102,14 @@ remove `peroun.settingsFolded` where it removes the collapse key (so
 - `the_indicator_follows_the_state`: held with 2: the button named "Keeping the computer awake:
   2 sessions working"; a push `held: false` removes it; 1 reads "1 session working".
 - `the_indicator_calls_show_awake`.
-- `the_report_is_sent_on_change_only`: two identical attention updates: one `activityReport`
-  after the first; a new working chat session: a second, with its key, name, kind and state;
+- `the_report_is_sent_on_change_only` (the hook rendered with a state it is given): two
+  identical states: one `activityReport` after the first; a new working chat session: a second, with
+  its key, name, kind and state;
   ticking off keep-awake: a third with `keepAwake: false`.
-- `a_terminal_is_working_between_hooks`: a `working` terminal event, then `finished`: the
-  terminal entry appears, then goes.
-- `continues_are_reported`: `setContinues([x])`: `x` with state `continue`.
+- `a_terminal_is_working_between_hooks`: a state whose `terminalWorking` holds a tab, then not:
+  the terminal entry appears, then goes.
+- `continues_are_reported`: `setContinues([x])`: `x` with state `continue` and its `at`.
+- `unfold_setting_opens_one`: all folded, `unfoldSetting("sessions")`: only Sessions open.
 
 `app/ui/tests/p13-node/`: `ok_shows_nothing`; `missing_shows_the_guide` (title "Node.js is
 needed", macOS line `brew install node`, the address as text, no link element);
@@ -119,11 +125,12 @@ April 2027); `copy_buttons_copy` (clipboard mock gets the line and the address);
 `/fake/projects`; `C:\fake\app` → `C:\fake`); `a_root_is_kept` (`/app` → `/`);
 `different_name_keeps_the_path`; `the_name_has_a_tooltip`.
 
-`app/ui/tests/p13-next/` (fake timers, a mocked attention store with `since`):
+`app/ui/tests/p13-next/` (`cycle` called directly with entries and a `now`):
 `the_order_is_needs_you_then_finished`; `the_order_is_kept_within_five_seconds`;
-`a_press_after_five_seconds_reorders`; `previous_walks_back`; `the_focus_goes_to_the_question`;
-`the_button_cycles_and_names_the_key` (mac and other titles); `a_focused_terminal_passes_the_key`
-(a terminal tab focused: ⌘⇧J runs the cycle and the pty receives no data).
+`a_press_after_five_seconds_reorders`; `previous_walks_back`; `none_returns_null`;
+`the_button_calls_the_cycle_and_names_the_key` (StatusBar rendered alone: mac and other titles,
+the click calls `onCycleNeedYou(1)`); `a_focused_terminal_passes_the_key` (a terminal tab
+focused: ⌘⇧J reaches the app and the pty receives no data).
 
 `app/ui/tests/p13-groups/group_toggle_names.test.ts`: `App.css` read as text: both
 `.group-toggle::before` rules hold `/ ""`.

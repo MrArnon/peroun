@@ -31,10 +31,11 @@ the pty hub differs on Windows.
 - **L1.** `write_secret` queues the bytes like `write` but marks the queued item secret: after
   the write to the pty its buffer is zeroed (`fill(0)`) before it is dropped; a failed write
   zeroes it too. After a secret write the hub's backlog (`pty.rs:144,371-372`), kept until the
-  tab view attaches, drops the next output line only when it matches the written bytes (the
-  terminal's
-  own echo), looked for within the next 4 KiB of output; otherwise nothing is dropped. The view
-  still shows the live output once attached.
+  tab view attaches, drops the next output line when that line, with VT/ANSI sequences and CR/LF
+  removed, contains the written bytes with their line end removed, looked for within the next
+  4 KiB of output (DR-RR-S-I5); otherwise nothing is dropped. The match is a pure function,
+  `echo_matches(line: &[u8], written: &[u8]) -> bool`. The view still shows the live output once
+  attached.
 - **L4 text.** Spec B4 and D4 and P12-T03: "the first follow-up call at +5,000 ms or once the
   guide's last call has answered, whichever is later". P12-T02: the A4 line as amendment F1 says
   (the in-flight answer used only when it reads signed in) and its test list names the two
@@ -61,6 +62,8 @@ the pty hub differs on Windows.
   then prints
   `after`: `after` is in the backlog.
 - `a_plain_write_is_unchanged`.
+- `echo_matches_unix_and_conpty` (pure): `FAKE-CODE-1234\r\n` and
+  `\x1b[?25lFAKE-CODE-1234\x1b[?25h\r\n` match `FAKE-CODE-1234\r`; `other\r\n` does not.
 
 `app/ui/tests/p13-leftovers/`:
 
