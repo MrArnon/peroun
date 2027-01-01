@@ -1,6 +1,7 @@
 import type { SessionRow } from "../api";
 
 export type InterruptedLineProps = {
+  /** A restored transcript tab gives only `id`, `title`, `cwd` and `agentSessionId`. */
   row: SessionRow;
   canResume: boolean;
   /** `profileId`: the record's connection, which the resume keeps. */

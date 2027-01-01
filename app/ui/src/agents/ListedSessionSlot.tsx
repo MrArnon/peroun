@@ -3,9 +3,7 @@ import type { SessionRow } from "../api";
 
 const ListedSession = lazy(() => import("./ListedSession"));
 /** The interrupted line, loaded on demand for both places a listed session opens. */
-export const InterruptedLine = lazy(() =>
-  import("./InterruptedLine").then((m) => ({ default: m.InterruptedLine })),
-);
+export const InterruptedLine = lazy(() => import("./InterruptedLine"));
 
 type Props = {
   row: SessionRow;
@@ -19,12 +17,10 @@ export function ListedSessionSlot({ row, onResume, onResumeAndFill }: Props) {
       <InterruptedLine
         row={row}
         canResume
-        onResume={(profileId) => void onResume(profileId)}
-        onResumeAndFill={(text, profileId) =>
-          void (onResumeAndFill ? onResumeAndFill(text, profileId) : onResume(profileId))
-        }
+        onResume={onResume}
+        onResumeAndFill={onResumeAndFill ?? ((_, profileId) => onResume(profileId))}
       />
-      <ListedSession row={row} onResume={() => onResume()} />
+      <ListedSession row={row} onResume={onResume} />
     </Suspense>
   );
 }

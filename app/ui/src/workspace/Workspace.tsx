@@ -78,7 +78,6 @@ import { focusInto } from "./focus";
 import { LiveSessions, useClosedRemoval } from "./LiveSessions";
 import * as mcpWatch from "./mcpWatch";
 import type { Props as NewSessionProps, NewSessionValues } from "./NewSessionDialog";
-import { cycle, type NeedYouEntry } from "./needYouCycle";
 import { Pane } from "./Pane";
 import { paneColumns } from "./panes/paneColumns";
 import { SettingsSlot } from "./SettingsSlot";
@@ -161,27 +160,14 @@ const setUnread = (id: string, unread: boolean) => {
   writes = write;
 };
 
-const QuitDialog = lazy(() => import("./QuitDialog").then((m) => ({ default: m.QuitDialog })));
+const QuitDialog = lazy(() => import("./QuitDialog"));
 
-// A transcript tab restored from the layout, without the row it was opened from.
+// A transcript tab restored from the layout, without the row it was opened from; the line's
+// `row` prop names the fields it keeps.
 const transcriptRow = (t: { sessionId: string; title: string; cwd: string | null }) =>
   ({ id: t.sessionId, title: t.title, cwd: t.cwd, agentSessionId: t.sessionId }) as SessionRow;
 
-// Its question or permission card when one waits, else its message box.
-const focusNeedYou = (key: string) => {
-  const panel = document.getElementById(`panel-${domId(`chat:${key}`)}`);
-  const card = panel?.querySelector<HTMLElement>(
-    ".question-card button, .permission-card button, .plan-card button",
-  );
-  (card ?? panel?.querySelector<HTMLElement>('textarea[aria-label="Message"]'))?.focus();
-};
-
-// Settings loads on demand, so the target may take a few frames to appear.
-const scrollWhenShown = (id: string, frames = 60) => {
-  const el = document.getElementById(id);
-  if (el) el.scrollIntoView({ block: "start" });
-  else if (frames > 0) requestAnimationFrame(() => scrollWhenShown(id, frames - 1));
-};
+const needYouNav = () => import("./needYouNav");
 
 const focusComposer = (key: string) =>
   document
@@ -622,42 +608,14 @@ export function Workspace() {
     );
   }, [needYou.length]);
 
-  // Needs you first, in Live sessions order, then the finished ones; the cycle picks the order.
-  const needYouEntries = (): NeedYouEntry[] => {
-    const s = current.current;
-    const since = (key: string) => s.attentionSince[key] ?? 0;
-    const finished = Object.keys(s.attention).filter((k) => s.attention[k] === "finished");
-    return [
-      ...needingYou(s).map((key) => ({ key, kind: "needsYou" as const, since: since(key) })),
-      ...finished.map((key) => ({ key, kind: "finished" as const, since: since(key) })),
-    ];
-  };
-  const needYouFocus = useRef<string | null>(null);
-  useEffect(() => {
-    const key = needYouFocus.current;
-    if (!key || !current.current.tabs.some((t) => t.id === `chat:${key}`)) return;
-    needYouFocus.current = null;
-    focusNeedYou(key);
-  });
   const cycleNeedYou = (dir: 1 | -1) => {
-    const key = cycle(dir, needYouEntries(), Date.now());
-    if (!key) return;
-    const tabId = tabOfKey(key);
-    if (!current.current.tabs.some((t) => t.id === tabId)) return;
-    const shown = current.current.panes.some(
-      (p) => p.id === current.current.focus && p.active === tabId,
-    );
-    dispatch({ type: "activate", tabId });
-    if (tabId.startsWith("pty:")) {
-      requestAnimationFrame(() => document.getElementById(`tab-${domId(tabId)}`)?.focus());
-    } else if (shown) focusNeedYou(key);
-    else needYouFocus.current = key;
+    const [now, s] = [Date.now(), current.current];
+    void needYouNav().then((m) => m.cycleNeedYou(dir, now, s, dispatch));
   };
   const showAwake = () => {
     shell.current?.showView("settings");
-    void import("./SettingsView")
-      .then((m) => m.unfoldSetting("sessions"))
-      .then(() => scrollWhenShown("keep-awake"))
+    void needYouNav()
+      .then((m) => m.showAwake())
       .catch(() => {});
   };
 

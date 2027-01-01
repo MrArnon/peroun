@@ -28,7 +28,7 @@ function useRecentSessions(): SessionRow[] {
   return rows;
 }
 
-const NodePanel = lazy(() => import("./NodePanel").then((m) => ({ default: m.NodePanel })));
+const NodePanel = lazy(() => import("./NodePanel"));
 const URGENT = new Set<NodeStatus["state"]>(["missing", "tooOld", "pastEndOfLife"]);
 let asked: Promise<NodeStatus | undefined> | null = null;
 

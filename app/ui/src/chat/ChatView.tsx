@@ -200,9 +200,10 @@ function ChatSession({
     send(q.message);
   }, [sessionKey, say, send]);
 
+  // `idle`: a continue at a limit's reset goes at once when no turn runs, even past a paused queue.
   const onSend = useCallback(
-    (m: OutgoingMessage) => {
-      if (!store.get(sessionKey).running && !queueOf(sessionKey).items.length) return send(m);
+    (m: OutgoingMessage, idle = !queueOf(sessionKey).items.length) => {
+      if (!store.get(sessionKey).running && idle) return send(m);
       if (!enqueue(sessionKey, m)) {
         say("Up to 10 queued messages.", true);
         return false;
@@ -212,27 +213,13 @@ function ChatSession({
     [store, sessionKey, send, say],
   );
 
-  // A continue at a limit's reset goes at once when no turn runs, even past a paused queue.
   useEffect(() => {
-    let alive = true;
-    let stop = () => {};
-    const sender = (text: string) => {
-      const m: OutgoingMessage = { text, attachments: [] };
-      if (!store.get(sessionKey).running) return void send(m);
-      if (enqueue(sessionKey, m)) say("Message queued");
-      else say("Up to 10 queued messages.", true);
-    };
-    import("./limitContinue").then(
-      (l) => {
-        if (alive) stop = l.registerSender(sessionKey, sender);
-      },
-      () => {},
+    const stop = import("./limitContinue").then(
+      (l) => l.registerSender(sessionKey, (text) => void onSend({ text, attachments: [] }, true)),
+      () => () => {},
     );
-    return () => {
-      alive = false;
-      stop();
-    };
-  }, [store, sessionKey, send, say]);
+    return () => void stop.then((f) => f());
+  }, [sessionKey, onSend]);
 
   // The queue moves only when a turn ends, so answering a request alone sends nothing.
   const wasRunning = useRef(state.running);
