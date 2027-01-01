@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crate::{Env, Os, is_candidate};
+use crate::{Env, Os};
 
 const MARKER: &str = "__PEROUN__";
 const MARKER_END: &str = "__";
@@ -484,25 +484,7 @@ pub fn use_programs_path(command: &mut std::process::Command, wait: Duration) {
 
 /// `node` on PATH, else in a version manager's or installer's usual folder.
 pub fn find_node(env: &Env) -> Option<PathBuf> {
-    let name = if env.os == Os::Windows {
-        "node.exe"
-    } else {
-        "node"
-    };
-    let mut extra = version_manager_dirs(env);
-    if env.os == Os::Windows
-        && let Some((_, dir)) = env
-            .vars
-            .iter()
-            .find(|(k, v)| k.eq_ignore_ascii_case("ProgramFiles") && !v.is_empty())
-    {
-        extra.push(PathBuf::from(dir).join("nodejs"));
-    }
-    env.path
-        .iter()
-        .chain(extra.iter())
-        .map(|dir| dir.join(name))
-        .find(|candidate| is_candidate(candidate, env.os))
+    crate::node::discover(env)
 }
 
 /// Folders where version managers put `node` and globally installed tools. Their setup usually
