@@ -1,33 +1,23 @@
 ---
 id: P11-T10
 title: "Account connections for other agents"
-plan: plan-13-account-connections
+plan: plan-13-release-1-3-0
 status: planned
-depends_on: [P11-T09]
+depends_on: [P13-T05]
 test_commit: null
 feat_commit: null
 ---
 
 # P11-T10: Account connections for other agents
 
-Placeholder for Plan 13, release 1.3.0: the owner named a later release on 2026-12-30 and moved it
-from 1.2.0 to 1.3.0 on 2026-12-31. It is detailed into a spec, a plan and tasks with the
-writing-plans skill after 1.2.0 ships.
+Superseded by [P13-T05](P13-T05-account-connections-for-other-agents.md) in Plan 13, release
+1.3.0, after the probe [P13-S1](P13-S1-the-probe.md). The design is the spec's A1 to A6
+([release 1.3.0](../specs/2027-01-01-release-1-3-0.md#account-connections-for-other-agents-items-5-11)).
+P13-T11 sets this placeholder done with P13-T05's commits.
 
-## Scope
+## Scope (as first written)
 
 From Plan 11's spec ([Not in this plan](../specs/2027-01-12-release-1-1-1.md#not-in-this-plan)):
 the owner's item 2 asked that adding a subscription account work for any provider, not only the
-default agent. Each other agent Peroun runs signs in its own way, keeps its credentials in its own
-place and has its own idea of a configuration folder, so:
-
-- a probe per agent, under Plan 11's isolation (temporary homes and configuration folders, the
-  keychain and credential store denied, a recording browser opener, never a real sign-in): its
-  sign-in commands or protocol methods, where it keeps a sign-in, whether a folder of its own
-  isolates it, its status answer;
-- then a connection kind per agent that passes the probe, with the same rules as the default
-  agent's (its own folder, nothing of the owner's configuration copied, delete signs out first,
-  the native sign-in of Plan 11 with its guide where a code is needed);
-- the connection form choosing the agent first, then its kinds.
-
-Brought back after 1.2.0 ships, or sooner on the owner's word.
+default agent: a probe per agent under isolation, then a connection kind per agent that passes,
+the form choosing the agent first.

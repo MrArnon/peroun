@@ -72,7 +72,19 @@ files, not the table.
 | [P12-T05](P12-T05-verification-and-1-2-0.md) | Verification and 1.2.0 | plan-12-release-1-2-0 | done | P12-T02, P12-T03, P12-T04 |
 | [P12-T06](P12-T06-file-links-in-tool-rows.md) | File links in the tool rows | plan-12-release-1-2-0 | done | — |
 | [P12-T07](P12-T07-the-login-path-for-every-program.md) | The login PATH for every program | plan-12-release-1-2-0 | done | — |
-| [P11-T10](P11-T10-account-connections-for-other-agents.md) | Account connections for other agents | plan-13-account-connections | planned | P11-T09 |
+| [P11-T10](P11-T10-account-connections-for-other-agents.md) | Account connections for other agents | plan-13-release-1-3-0 | planned | P13-T05 |
+| [P13-S1](P13-S1-the-probe.md) | The probe: other agents' sign-in, keep-awake and Node paths | plan-13-release-1-3-0 | planned | — |
+| [P13-T01](P13-T01-release-1-3-0.md) | Release 1.3.0 (Plan 13) | plan-13-release-1-3-0 | planned | P13-T11 |
+| [P13-T02](P13-T02-interfaces.md) | Interfaces and frozen files | plan-13-release-1-3-0 | planned | — |
+| [P13-T03](P13-T03-keep-awake-and-node-in-the-core.md) | Keep-awake and Node in the core | plan-13-release-1-3-0 | planned | P13-T02 |
+| [P13-T04](P13-T04-settings-node-panel-and-status.md) | Settings, the Node panel and the status bar | plan-13-release-1-3-0 | planned | P13-T02 |
+| [P13-T05](P13-T05-account-connections-for-other-agents.md) | Account connections for other agents | plan-13-release-1-3-0 | planned | P13-S1, P13-T02 |
+| [P13-T06](P13-T06-the-parquet-guard-for-60.md) | The Parquet guard for 60.x | plan-13-release-1-3-0 | planned | P13-T02 |
+| [P13-T07](P13-T07-jsdom-31-typescript-7-and-the-pdf-view.md) | jsdom 31, TypeScript 7 and the PDF view | plan-13-release-1-3-0 | planned | P13-T02 |
+| [P13-T08](P13-T08-quit-guard-and-interrupted-sessions.md) | The quit guard and interrupted sessions | plan-13-release-1-3-0 | planned | P13-T02 |
+| [P13-T09](P13-T09-limit-continue-drafts-and-sounds.md) | Limit continue, drafts and sounds | plan-13-release-1-3-0 | planned | P13-T02 |
+| [P13-T10](P13-T10-known-limits-and-drifts.md) | Known limits and drifts | plan-13-release-1-3-0 | planned | P13-T02 |
+| [P13-T11](P13-T11-verification-and-1-3-0.md) | Verification and 1.3.0 | plan-13-release-1-3-0 | planned | P13-T03, P13-T04, P13-T05, P13-T06, P13-T07, P13-T08, P13-T09, P13-T10 |
 | [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | done | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
 | [P2-T02](P2-T02-login-shell-path-and-node-lookup.md) | Login-shell PATH and Node lookup | plan-2-chat-and-agents | done | — |
@@ -309,4 +321,5 @@ files, not the table.
 - Plan 10: 29/30 done
 - Plan 11: 10/11 done
 - Plan 12: 7/7 done
+- Plan 13: 0/12 done
 <!-- progress:end -->
