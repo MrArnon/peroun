@@ -27,14 +27,26 @@ export function StatusBar({ profile, agent, needYou = 0, onCycleNeedYou, onShowA
   const [power, setPower] = useState<PowerView | null>(null);
 
   useEffect(() => {
+    let alive = true;
     let pushed = false;
-    powerState()
-      .then((v) => pushed || setPower(v))
-      .catch(() => {});
-    return onPowerState((v) => {
-      pushed = true;
-      setPower(v);
-    });
+    let off: (() => void) | undefined;
+    Promise.resolve()
+      .then(() => {
+        if (!alive) return;
+        off = onPowerState((v) => {
+          pushed = true;
+          setPower(v);
+        });
+        return powerState();
+      })
+      .then(
+        (v) => alive && v && !pushed && setPower(v),
+        () => {},
+      );
+    return () => {
+      alive = false;
+      off?.();
+    };
   }, []);
   const n = power?.working ?? 0;
   const awake = `Keeping the computer awake: ${n} session${n === 1 ? "" : "s"} working`;
