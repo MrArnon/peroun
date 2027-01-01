@@ -17,14 +17,31 @@ vi.mock("react-virtuoso", async () => ({
 }));
 
 let style: HTMLStyleElement | null = null;
+let values: HTMLStyleElement | null = null;
+const fakeValue = (i: number) => `rgb(11, 22, ${33 + i})`;
+
+// A computed colour names its token directly, or resolves to the token's fake value.
+function tokenOf(value: string): string | null {
+  const named = varName(value);
+  if (named) return named;
+  const i = ansiTokens().findIndex((_, n) => fakeValue(n) === value.trim());
+  return i < 0 ? null : (ansiTokens()[i] ?? null);
+}
+
 beforeEach(() => {
   resetList();
   vi.mocked(notebookRead).mockReset();
   style = injectNotebookCss();
+  values = document.createElement("style");
+  values.textContent = `:root { ${ansiTokens()
+    .map((name, i) => `${name}: ${fakeValue(i)};`)
+    .join(" ")} }`;
+  document.head.appendChild(values);
 });
 afterEach(() => {
   cleanup();
   style?.remove();
+  values?.remove();
 });
 
 function host(root: Element, text: string): HTMLElement {
@@ -65,7 +82,7 @@ test("coloured_spans_use_the_ansi_tokens", async () => {
   expect(red.tagName).toBe("SPAN");
   expect(red.textContent).toBe("fake-red ");
   expect(ansiClasses(red)).toEqual(["ansi-fg-1"]);
-  expect(varName(getComputedStyle(red).color)).toBe(tokens[1]);
+  expect(tokenOf(getComputedStyle(red).color)).toBe(tokens[1]);
 
   const plain = host(cell, "fake-plain");
   expect(plain.tagName).toBe("SPAN");
@@ -79,15 +96,15 @@ test("coloured_spans_use_the_ansi_tokens", async () => {
     ["ansi-bg-4", "ansi-bold", "ansi-fg-12", "ansi-italic", "ansi-underline"].sort(),
   );
   const computed = getComputedStyle(styled);
-  expect(varName(computed.color)).toBe(tokens[12]);
+  expect(tokenOf(computed.color)).toBe(tokens[12]);
   const background =
     computed.getPropertyValue("background-color") || computed.getPropertyValue("background");
-  expect(varName(background)).toBe(tokens[4]);
+  expect(tokenOf(background)).toBe(tokens[4]);
   expect(commonAncestor(red, styled)?.closest("pre")).not.toBeNull();
 
   const green = host(cell, "fake-err-green");
   expect(ansiClasses(green)).toEqual(["ansi-fg-2"]);
-  expect(varName(getComputedStyle(green).color)).toBe(tokens[2]);
+  expect(tokenOf(getComputedStyle(green).color)).toBe(tokens[2]);
   expect(tinted(green, cell)).toBe(true);
   expect(tinted(host(cell, "fake-err-plain"), cell)).toBe(true);
   expect(tinted(red, cell)).toBe(false);
