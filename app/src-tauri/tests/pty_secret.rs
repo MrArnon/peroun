@@ -172,7 +172,8 @@ fn a_secret_write_reaches_the_program() {
         .unwrap();
     hub.resize(&id, 80, 24).unwrap();
     fake.wait_file("ready");
-    hub.write_secret(&id, &entered(CODE)).unwrap();
+    hub.write_secret(&id, format!("{CODE}{ENTER}").as_bytes())
+        .unwrap();
     let read = fake.wait_file("read.txt");
     assert_eq!(read.trim_end(), CODE, "{read:?}");
     hub.close(&id);
@@ -181,7 +182,8 @@ fn a_secret_write_reaches_the_program() {
 #[test]
 fn a_secret_write_is_never_in_the_backlog() {
     let text = backlog_after("quiet", |hub, id| {
-        hub.write_secret(id, &entered(CODE)).unwrap();
+        hub.write_secret(id, format!("{CODE}{ENTER}").as_bytes())
+            .unwrap();
     });
     assert!(text.contains("after"), "{text:?}");
     assert!(
@@ -194,7 +196,8 @@ fn a_secret_write_is_never_in_the_backlog() {
 #[test]
 fn an_unechoed_write_drops_nothing() {
     let text = backlog_after("noecho", |hub, id| {
-        hub.write_secret(id, &entered(CODE)).unwrap();
+        hub.write_secret(id, format!("{CODE}{ENTER}").as_bytes())
+            .unwrap();
     });
     assert!(
         text.contains("after"),

@@ -145,6 +145,7 @@ struct Gate {
     exit: Option<Option<i32>>,
     // Kept after the exit event is delivered so a reloaded UI can still see the code.
     exited: Option<i32>,
+    echo: Option<EchoWatch>,
     #[cfg(windows)]
     startup: Startup,
 }
@@ -209,7 +210,7 @@ mod cursor_query {
 #[derive(Default)]
 struct Startup {
     scan: cursor_query::Scan,
-    answer: Option<SyncSender<Vec<u8>>>,
+    answer: Option<SyncSender<Queued>>,
 }
 
 #[cfg(windows)]
@@ -217,7 +218,7 @@ fn answer_startup_query(g: &mut Gate, bytes: Vec<u8>) -> Vec<u8> {
     let (bytes, found) = g.startup.scan.feed(bytes);
     if found
         && let Some(answer) = g.startup.answer.take()
-        && let Err(e) = answer.try_send(cursor_query::ANSWER.to_vec())
+        && let Err(e) = answer.try_send(Queued::plain(cursor_query::ANSWER.to_vec()))
     {
         eprintln!("[pty] warning: could not answer the pseudo-console's cursor query: {e}");
     }
@@ -240,7 +241,7 @@ fn startup_tail(_: &mut Gate) -> Vec<u8> {
 
 struct Entry {
     pty: Arc<Pty>,
-    writes: SyncSender<Vec<u8>>,
+    writes: SyncSender<Queued>,
     session_id: String,
     title: Option<String>,
     quoting: Quoting,
@@ -256,14 +257,148 @@ impl Drop for Entry {
     }
 }
 
+fn send(entry: &Entry, item: Queued) -> Result<(), String> {
+    entry.writes.try_send(item).map_err(|e| match e {
+        TrySendError::Full(_) => "terminal is not reading input".to_string(),
+        TrySendError::Disconnected(_) => format!("terminal {} is closed", entry.id),
+    })
+}
+
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Whether an output line is the terminal's echo of `written`.
+// A queued write; a secret one is zeroed wherever it is dropped, written, failed or never sent.
+struct Queued {
+    bytes: Vec<u8>,
+    secret: bool,
+}
+
+impl Queued {
+    fn plain(bytes: Vec<u8>) -> Queued {
+        Queued {
+            bytes,
+            secret: false,
+        }
+    }
+}
+
+impl Drop for Queued {
+    fn drop(&mut self) {
+        if self.secret {
+            zero(&mut self.bytes);
+        }
+    }
+}
+
+fn zero(bytes: &mut [u8]) {
+    bytes.fill(0);
+    std::hint::black_box(bytes);
+}
+
+const ECHO_LOOK: usize = 4 * 1024;
+
+// After a secret write the backlog's output from `origin` on is searched for its echo, over at
+// most ECHO_LOOK bytes; `next` is where the lines not yet searched begin.
+struct EchoWatch {
+    written: Vec<u8>,
+    origin: usize,
+    next: usize,
+}
+
+impl Drop for EchoWatch {
+    fn drop(&mut self) {
+        zero(&mut self.written);
+    }
+}
+
+// Drops the first complete line that is the echo; at the attach (`last`) the unfinished last
+// line is tried too and the watch ends.
+fn drop_echo(g: &mut Gate, last: bool) {
+    let Some(mut watch) = g.echo.take() else {
+        return;
+    };
+    let end = g.backlog.len().min(watch.origin + ECHO_LOOK);
+    let mut from = watch.next.min(end);
+    while let Some(nl) = g.backlog[from..end].iter().position(|&b| b == b'\n') {
+        let to = from + nl + 1;
+        if echo_matches(&g.backlog[from..to], &watch.written) {
+            g.backlog.drain(from..to);
+            return;
+        }
+        from = to;
+    }
+    let looked = g.backlog.len() >= watch.origin + ECHO_LOOK;
+    if last && !looked && echo_matches(&g.backlog[from..end], &watch.written) {
+        g.backlog.truncate(from);
+    } else if !last && !looked {
+        watch.next = from;
+        g.echo = Some(watch);
+    }
+}
+
+/// Whether an output line is the terminal's echo of `written`: the line with its VT/ANSI
+/// sequences and CR/LF removed holds `written` without its line end.
 pub fn echo_matches(line: &[u8], written: &[u8]) -> bool {
-    let _ = (line, written);
-    false
+    let end = written
+        .iter()
+        .rposition(|&b| b != b'\r' && b != b'\n')
+        .map_or(0, |i| i + 1);
+    let written = &written[..end];
+    if written.is_empty() {
+        return false;
+    }
+    let text = without_sequences(line);
+    text.windows(written.len()).any(|w| w == written)
+}
+
+fn without_sequences(line: &[u8]) -> Vec<u8> {
+    const ESC: u8 = 0x1b;
+    let mut out = Vec::with_capacity(line.len());
+    let mut i = 0;
+    while i < line.len() {
+        let b = line[i];
+        i += 1;
+        match b {
+            b'\r' | b'\n' => {}
+            ESC => i = sequence_end(line, i),
+            _ => out.push(b),
+        }
+    }
+    out
+}
+
+// `at` is just after ESC; returns the index just past the sequence.
+fn sequence_end(line: &[u8], at: usize) -> usize {
+    let Some(&kind) = line.get(at) else {
+        return at;
+    };
+    let rest = at + 1;
+    match kind {
+        b'[' => line[rest..]
+            .iter()
+            .position(|b| (0x40..=0x7e).contains(b))
+            .map_or(line.len(), |p| rest + p + 1),
+        b']' | b'P' | b'X' | b'^' | b'_' => string_end(line, rest),
+        0x20..=0x2f => line[rest..]
+            .iter()
+            .position(|b| (0x30..=0x7e).contains(b))
+            .map_or(line.len(), |p| rest + p + 1),
+        _ => rest,
+    }
+}
+
+// A string sequence ends at BEL or ST, the string terminator.
+fn string_end(line: &[u8], from: usize) -> usize {
+    let mut i = from;
+    while i < line.len() {
+        match line[i] {
+            0x07 => return i + 1,
+            0x1b if line.get(i + 1) == Some(&b'\\') => return i + 2,
+            _ => i += 1,
+        }
+    }
+    line.len()
 }
 
 #[derive(Default)]
@@ -342,7 +477,7 @@ impl PtyHub {
             !name.eq_ignore_ascii_case(TERMINAL_TAB_VAR) && !name.eq_ignore_ascii_case(SESSION_VAR)
         });
         spec.env.push((TERMINAL_TAB_VAR.to_string(), id.clone()));
-        let (writes, queue) = sync_channel::<Vec<u8>>(WRITE_QUEUE);
+        let (writes, queue) = sync_channel::<Queued>(WRITE_QUEUE);
         #[cfg(windows)]
         let gate = Arc::new(Mutex::new(Gate {
             startup: Startup {
@@ -376,6 +511,7 @@ impl PtyHub {
                     out_emit(data_event(&out_id, &bytes));
                 } else if g.backlog.len() < BACKLOG_MAX {
                     g.backlog.extend_from_slice(&bytes);
+                    drop_echo(&mut g, false);
                 }
             },
             move |code| {
@@ -407,9 +543,9 @@ impl PtyHub {
         std::thread::Builder::new()
             .name("peroun-pty-write".into())
             .spawn(move || {
-                for bytes in queue {
+                for item in queue {
                     let Some(pty) = target.upgrade() else { break };
-                    let _ = pty.write(&bytes);
+                    let _ = pty.write(&item.bytes);
                 }
             })?;
         let entry = Arc::new(Entry {
@@ -439,19 +575,36 @@ impl PtyHub {
         if lock(&entry.gate).exited.is_some() {
             return Err(format!("terminal {id} has exited"));
         }
-        entry.writes.try_send(bytes).map_err(|e| match e {
-            TrySendError::Full(_) => "terminal is not reading input".to_string(),
-            TrySendError::Disconnected(_) => format!("terminal {id} is closed"),
-        })
+        send(&entry, Queued::plain(bytes))
     }
 
-    /// Writes bytes that must never be kept, such as a sign-in code.
+    /// Writes bytes that must never be kept, such as a sign-in code: the queued copy is zeroed
+    /// and, until the view attaches, the backlog drops the terminal's echo of them.
     pub fn write_secret(&self, id: &str, bytes: &[u8]) -> Result<(), String> {
-        let encoded = STANDARD.encode(bytes);
-        let sent = self.write(id, &encoded);
-        let mut encoded = encoded.into_bytes();
-        encoded.fill(0);
-        std::hint::black_box(&encoded);
+        let entry = self.get(id)?;
+        let item = Queued {
+            bytes: bytes.to_vec(),
+            secret: true,
+        };
+        {
+            let mut g = lock(&entry.gate);
+            if g.exited.is_some() {
+                return Err(format!("terminal {id} has exited"));
+            }
+            // Set before the write, so the echo cannot reach the backlog ahead of the watch.
+            if !g.attached {
+                let origin = g.backlog.len();
+                g.echo = Some(EchoWatch {
+                    written: bytes.to_vec(),
+                    origin,
+                    next: origin,
+                });
+            }
+        }
+        let sent = send(&entry, item);
+        if sent.is_err() {
+            lock(&entry.gate).echo = None;
+        }
         sent
     }
 
@@ -477,6 +630,7 @@ impl PtyHub {
         let mut g = lock(&entry.gate);
         if !g.attached {
             g.attached = true;
+            drop_echo(&mut g, true);
             let backlog = std::mem::take(&mut g.backlog);
             if !backlog.is_empty() {
                 (entry.emit)(data_event(&entry.id, &backlog));
@@ -643,5 +797,59 @@ mod tests {
             spec_for(&meta("--x", Some("p"))),
             Err(ResumeError::Subagent)
         );
+    }
+
+    fn watching(backlog: &[u8]) -> Gate {
+        Gate {
+            echo: Some(EchoWatch {
+                written: b"CODE-1\r".to_vec(),
+                origin: backlog.len(),
+                next: backlog.len(),
+            }),
+            backlog: backlog.to_vec(),
+            ..Gate::default()
+        }
+    }
+
+    fn output(g: &mut Gate, bytes: &[u8]) {
+        g.backlog.extend_from_slice(bytes);
+        drop_echo(g, false);
+    }
+
+    #[test]
+    fn the_echo_after_a_prompt_is_dropped_in_pieces() {
+        let mut g = watching(b"code: ");
+        output(&mut g, b"CODE");
+        output(&mut g, b"-1\r\nafter\r\n");
+        assert_eq!(g.backlog, b"code: after\r\n");
+        assert!(g.echo.is_none());
+    }
+
+    #[test]
+    fn an_echo_past_the_look_is_kept() {
+        let mut g = watching(b"");
+        output(&mut g, &[b'x'; ECHO_LOOK]);
+        assert!(g.echo.is_none());
+        output(&mut g, b"\r\nCODE-1\r\n");
+        assert!(g.backlog.ends_with(b"CODE-1\r\n"));
+    }
+
+    #[test]
+    fn an_unfinished_echo_is_dropped_at_the_attach() {
+        let mut g = watching(b"");
+        output(&mut g, b"CODE-1");
+        drop_echo(&mut g, true);
+        assert!(g.backlog.is_empty());
+        assert!(g.echo.is_none());
+    }
+
+    #[test]
+    fn sequences_are_stripped_before_the_match() {
+        assert!(echo_matches(
+            b"\x1b]0;t\x07\x1b(BCODE-1\x1b[0m\r\n",
+            b"CODE-1\r\n"
+        ));
+        assert!(!echo_matches(b"CODE\r\n", b"CODE-1\r"));
+        assert!(!echo_matches(b"anything\r\n", b"\r\n"));
     }
 }
