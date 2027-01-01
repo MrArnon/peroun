@@ -375,7 +375,7 @@ fn the_reader_is_the_version_the_guard_mirrors() {
         .filter_map(|entry| entry.strip_prefix("name = \"parquet\"\nversion = \""))
         .filter_map(|rest| rest.split('"').next())
         .collect();
-    assert_eq!(versions, ["57.3.3"]);
+    assert_eq!(versions, ["60.3.0"]);
 }
 
 #[test]
