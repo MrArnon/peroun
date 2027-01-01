@@ -1,9 +1,11 @@
 import { useContext, useEffect, useState } from "react";
 import { AgentBadge, AgentsContext, agentName } from "../agents/AgentBadge";
 import type { LiveSession } from "../api";
+import { draftKeyOf } from "../chat/drafts";
 import { Icon } from "../ui/icons";
 import { AttentionMarker } from "./AttentionMarker";
 import { ATTENTION_LABEL, type Attention } from "./attention";
+import { RowMarks, type RowMarksProps, rowMarkIds, useDraftsChanged } from "./RowMarks";
 import { displayName, useSessionMarks } from "./session-menu/marks";
 import { useSessionMenu } from "./session-menu/SessionMenuSlot";
 import { lastSegment, liveRemoval, onLiveRemovalChange, STATUS_LABEL } from "./store";
@@ -46,6 +48,7 @@ export function useClosedRemoval(
 export function LiveSessions(props: Props) {
   const { sessions, attention, onOpen, onDismiss, onClearClosed, onRestart } = props;
   useSessionMarks();
+  useDraftsChanged();
   const menu = useSessionMenu(onRestart);
   const { list } = useContext(AgentsContext);
   return (
@@ -72,13 +75,23 @@ export function LiveSessions(props: Props) {
         const status = STATUS_LABEL[s.state];
         // The label already says the state; a marker with the same word would repeat it.
         const describe = mark && ATTENTION_LABEL[mark] !== status;
+        const marks: RowMarksProps = {
+          base: titleId,
+          draftKey: draftKeyOf({
+            agent: s.agentId ?? "claude-code",
+            folder: s.cwd,
+            id: s.agentSessionId ?? s.resumeId,
+            liveKey: s.key,
+          }),
+        };
+        const described = [describe ? markId : "", ...rowMarkIds(marks)].filter(Boolean).join(" ");
         return (
           <div key={s.key} className="live-item">
             <button
               type="button"
               className="live-row"
               aria-label={`${title} — ${status}`}
-              aria-describedby={describe ? markId : undefined}
+              aria-describedby={described || undefined}
               data-session-id={s.agentSessionId ?? undefined}
               onClick={() => onOpen(s.key)}
             >
@@ -92,6 +105,7 @@ export function LiveSessions(props: Props) {
               ) : (
                 <span className="live-state">{status}</span>
               )}
+              <RowMarks {...marks} />
             </button>
             <button
               type="button"

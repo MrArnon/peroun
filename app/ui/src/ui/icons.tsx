@@ -28,6 +28,8 @@ export const ICON_NAMES = Object.freeze([
   "mode-dot",
   "brand",
   "config",
+  "pencil",
+  "awake",
 ] as const);
 
 export type IconName = (typeof ICON_NAMES)[number];
@@ -190,6 +192,17 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="9" cy="4" r="1.5" />
       <circle cx="6" cy="8" r="1.5" />
       <circle cx="11" cy="12" r="1.5" />
+    </>
+  ),
+  pencil: (
+    <>
+      <path d="M10.5 2.5l3 3L6 13H3v-3z" />
+    </>
+  ),
+  awake: (
+    <>
+      <path d="M1.5 8s2.5-4.5 6.5-4.5 6.5 4.5 6.5 4.5-2.5 4.5-6.5 4.5S1.5 8 1.5 8z" />
+      <circle cx="8" cy="8" r="2" />
     </>
   ),
 };

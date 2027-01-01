@@ -1,6 +1,6 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import type { AgentEvent } from "../agent-types";
+import type { AgentEvent, Interrupted, NodeStatus, PowerView } from "../agent-types";
 import type {
   AgentHistoryEntry,
   LiveSession,
@@ -48,6 +48,21 @@ export type Scene = {
   transcripts?: Record<string, TranscriptItem[]>;
   /** The 1.1 release's commands: source control, file actions, terminals, folder states. */
   release11?: Release11Fake;
+  /** The Node status; found and supported when not given. */
+  node?: NodeStatus;
+  /** The keep-awake hold; not held when not given. */
+  power?: PowerView;
+  /** Turns a quit or a crash cut off; none when not given. */
+  interrupted?: Interrupted[];
+};
+
+const NODE_OK: NodeStatus = {
+  state: "ok",
+  path: "/usr/local/bin/node",
+  version: "24.1.0",
+  major: 24,
+  endOfLife: "2028-04-30",
+  searched: [],
 };
 
 type Args = Record<string, unknown> | undefined;
@@ -129,6 +144,15 @@ export function installFake(scene: Scene): void {
           return { path: "/work/demo/alpha-worktree", branch: "demo/worktree" };
         case "plugin:window|is_focused":
           return true;
+        case "node_status":
+          return scene.node ?? NODE_OK;
+        case "power_state":
+          return scene.power ?? { held: false, working: 0, note: null };
+        case "interrupted_list":
+          return scene.interrupted ?? [];
+        case "activity_report":
+        case "interrupted_dismiss":
+          return null;
         case "notify_send":
           return args?.kind === "test"
             ? { outcome: "sent" }

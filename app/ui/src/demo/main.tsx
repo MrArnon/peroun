@@ -18,6 +18,8 @@ for (const key of Object.keys(localStorage)) {
   if (key.startsWith("peroun.")) localStorage.removeItem(key);
 }
 const scene = sceneFor(state ?? "empty", Date.now());
+// Settings start folded; a scene shows them open unless it says otherwise.
+localStorage.setItem("peroun.settingsFolded", "[]");
 for (const [key, value] of Object.entries(scene.storage)) localStorage.setItem(key, value);
 saveLayout(scene.layout);
 installFake(scene);

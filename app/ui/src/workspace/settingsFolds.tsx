@@ -65,6 +65,12 @@ function subscribe(fn: () => void) {
   };
 }
 
+/** Opens one category, leaving the others as they are. */
+export function unfoldSetting(id: FoldId): void {
+  const cur = read();
+  if (cur.includes(id)) write(cur.filter((x) => x !== id));
+}
+
 export function useSettingsFolds() {
   const folded = useSyncExternalStore(subscribe, read);
   const all = FOLD_IDS.every((id) => folded.includes(id));

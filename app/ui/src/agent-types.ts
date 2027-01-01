@@ -265,3 +265,40 @@ export type PluginsReloaded = {
   mcpAdded: string[];
   mcpRemoved: string[];
 };
+
+export type SessionRef = {
+  /** The agent's session id when known, else the live key. */
+  key: string;
+  name: string;
+  kind: "chat" | "terminal";
+  state: "working" | "waiting" | "continue";
+  /** A continue's send time in ms. */
+  at: number | null;
+};
+
+export type ActivityReport = {
+  sessions: SessionRef[];
+  keepAwake: boolean;
+  displaySleep: boolean;
+  quitGuard: boolean;
+};
+
+export type PowerView = { held: boolean; working: number; note: string | null };
+
+export type NodeStatus = {
+  state: "ok" | "missing" | "tooOld" | "pastEndOfLife" | "endingSoon" | "unreadable";
+  path: string | null;
+  version: string | null;
+  major: number | null;
+  endOfLife: string | null;
+  searched: string[];
+};
+
+export type Interrupted = {
+  agentId: string;
+  folder: string;
+  profileId: string | null;
+  agentSessionId: string;
+  startedAt: number;
+  quit: boolean;
+};

@@ -112,7 +112,7 @@ test("test_waits_with_a_countdown", async () => {
   await advance(1);
   await advance(0);
   expect(mocks.notifySend).toHaveBeenCalledTimes(1);
-  expect(mocks.notifySend).toHaveBeenLastCalledWith("test", "");
+  expect(mocks.notifySend).toHaveBeenLastCalledWith("test", "", true);
   expect(counting()).toEqual([]);
   expect(resultText()).toMatch(/Sent\./);
 });
@@ -160,7 +160,7 @@ test("test_sends_at_once_with_the_in_front_setting", async () => {
   await press(BUTTON);
   expect(counting()).toEqual([]);
   expect(mocks.notifySend).toHaveBeenCalledTimes(1);
-  expect(mocks.notifySend).toHaveBeenLastCalledWith("test", "");
+  expect(mocks.notifySend).toHaveBeenLastCalledWith("test", "", true);
   expect(asks).toHaveBeenCalledTimes(1);
   const raised = asks.mock.calls[0][0];
   expect(raised.sessionKey).toBe("");

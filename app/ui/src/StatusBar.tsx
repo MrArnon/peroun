@@ -14,10 +14,12 @@ type Props = {
   profile?: string;
   agent?: string;
   needYou?: number;
-  onShowNeedYou?: () => void;
+  onCycleNeedYou?: (dir: 1 | -1) => void;
+  /** Opens the keep-awake setting. */
+  onShowAwake?: () => void;
 };
 
-export function StatusBar({ profile, agent, needYou = 0, onShowNeedYou }: Props) {
+export function StatusBar({ profile, agent, needYou = 0, onCycleNeedYou }: Props) {
   const { list } = useContext(AgentsContext);
   const [status, setStatus] = useState<IndexStatus | null>(null);
   const indexing = status?.indexing ?? false;
@@ -56,7 +58,7 @@ export function StatusBar({ profile, agent, needYou = 0, onShowNeedYou }: Props)
           type="button"
           className="status-attention"
           title="Show the first session that needs you"
-          onClick={onShowNeedYou}
+          onClick={() => onCycleNeedYou?.(1)}
         >
           <Icon name="warning" />
           {`${needYou} need you`}

@@ -43,8 +43,8 @@ vi.mock("../../src/agents/agentsApi", async (original) =>
 vi.mock("@tauri-apps/api/event", async () => {
   const base = (await import("../p10-terminal-notify/helpers")).eventMock();
   const listen = vi.fn(async (name: string, handler: (e: never) => void) => {
-    if (name === "pty-exit") h.eventExits.push(handler);
-    return base.listen(name, handler);
+    if (name === "pty-exit") h.eventExits.push(handler as (typeof h.eventExits)[number]);
+    return base.listen(name, handler as Parameters<typeof base.listen>[1]);
   });
   return { ...base, listen };
 });

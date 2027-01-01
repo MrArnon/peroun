@@ -26,6 +26,21 @@ import {
 } from "./release11";
 import { P11_STATES, P11_TITLES, type P11State, p11Scene } from "./release111";
 import { isP12State, P12_STATES, P12_TITLES, type P12State, p12Scene } from "./release120";
+import { isR130State, R130_STATES, R130_TITLES, type R130State, r130Scene } from "./release130";
+import {
+  isR130DraftsState,
+  R130_DRAFTS_STATES,
+  R130_DRAFTS_TITLES,
+  type R130DraftsState,
+  r130DraftsScene,
+} from "./release130Drafts";
+import {
+  isR130QuitState,
+  R130_QUIT_STATES,
+  R130_QUIT_TITLES,
+  type R130QuitState,
+  r130QuitScene,
+} from "./release130Quit";
 import { VIEWER_STATES, VIEWER_TITLES, type ViewerState, viewerScene } from "./viewers";
 
 export type DemoState =
@@ -53,7 +68,10 @@ export type DemoState =
   | ReleaseState
   | Release11State
   | P11State
-  | P12State;
+  | P12State
+  | R130State
+  | R130QuitState
+  | R130DraftsState;
 
 /** Scenes of the Plugins and MCP manager. */
 export const MANAGER_STATES = [
@@ -137,6 +155,9 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   ...RELEASE11_STATES.map((id) => ({ id, title: RELEASE11_TITLES[id] })),
   ...P11_STATES.map((id) => ({ id, title: P11_TITLES[id] })),
   ...P12_STATES.map((id) => ({ id, title: P12_TITLES[id] })),
+  ...R130_STATES.map((id) => ({ id, title: R130_TITLES[id] })),
+  ...R130_QUIT_STATES.map((id) => ({ id, title: R130_QUIT_TITLES[id] })),
+  ...R130_DRAFTS_STATES.map((id) => ({ id, title: R130_DRAFTS_TITLES[id] })),
 ];
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -512,6 +533,9 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
   if (isRelease11State(state)) return release11Scene(state, base, now);
   if (isP11State(state)) return p11Scene(state, base, now);
   if (isP12State(state)) return p12Scene(state, chat);
+  if (isR130State(state)) return r130Scene(state, base, chat, now);
+  if (isR130QuitState(state)) return r130QuitScene(state, base, chat, now);
+  if (isR130DraftsState(state)) return r130DraftsScene(state, base, chat, now);
   switch (state) {
     case "empty":
     case "new-session":

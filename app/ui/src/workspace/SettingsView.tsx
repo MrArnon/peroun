@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import type { NodeStatus } from "../agent-types";
 import { AgentSettingsSlot } from "../agents/AgentSettingsSlot";
+import { nodeStatus } from "../api";
 import { setShiftTabCycles, shiftTabCycles } from "../chat/modeCycle";
 import { defaultMode, MAIN_MODES, setDefaultMode, USE_SETTINGS } from "../chat/modes";
 import { setUnfoldedByDefault, unfoldedByDefault } from "../chat/toolFold";
@@ -31,6 +33,10 @@ import {
   setNotificationsEnabled,
   setNotifyInFront,
 } from "./attention";
+import { DraftsRow } from "./settings13/DraftsRow";
+import { KeepAwakeRows } from "./settings13/KeepAwakeRows";
+import { QuitGuardRow } from "./settings13/QuitGuardRow";
+import { SoundRows } from "./settings13/SoundRows";
 import { type FoldId, SettingsFold, useSettingsFolds } from "./settingsFolds";
 import { initGit, LIVE_REMOVAL_CHOICES, liveRemoval, setInitGit, setLiveRemoval } from "./store";
 
@@ -38,6 +44,33 @@ import { initGit, LIVE_REMOVAL_CHOICES, liveRemoval, setInitGit, setLiveRemoval 
 const TerminalNotifySettings = lazy(() =>
   import("./terminalNotify").then((m) => ({ default: m.TerminalNotifySettings })),
 );
+
+const NodePanel = lazy(() => import("./NodePanel").then((m) => ({ default: m.NodePanel })));
+
+function NodeSlot() {
+  const [status, setStatus] = useState<NodeStatus | null>(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve()
+      .then(() => nodeStatus(false))
+      .then(
+        (s) => alive && s && setStatus(s),
+        () => {},
+      );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!status || status.state === "ok") return null;
+  return (
+    <Suspense>
+      <NodePanel where="settings" status={status} />
+    </Suspense>
+  );
+}
+
+// Re-exported so opening a category from outside loads it with the view, not as a chunk of its own.
+export { unfoldSetting } from "./settingsFolds";
 
 // otherFolders' key, spelled here so the first chunk keeps no preload entry for it.
 const HIDDEN_OTHER_FOLDERS_KEY = "peroun.hiddenOtherFolders";
@@ -313,6 +346,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
                   ) : null}
                   <button
                     type="button"
+                    aria-label={`Show ${groupLabel(key)}`}
                     aria-describedby={key === NO_FOLDER ? noFolderNote : undefined}
                     onClick={() => show(key)}
                   >
@@ -335,6 +369,9 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
             {refused ? <p role="alert">Peroun could not save this change.</p> : null}
           </div>
         )}
+        <KeepAwakeRows />
+        <QuitGuardRow />
+        <DraftsRow />
       </SettingsFold>
       <SettingsFold title="Chat" {...fold("chat")}>
         <label className="settings-check">
@@ -387,6 +424,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
         <Suspense>
           <TerminalNotifySettings />
         </Suspense>
+        <SoundRows />
       </SettingsFold>
       <SettingsFold title="Connections" {...fold("connections")}>
         <ProfilesPanel onChanged={onProfilesChanged} />
@@ -398,6 +436,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
         <LanguageSettingsSlot />
       </SettingsFold>
       <SettingsFold title="Agents" {...fold("agents")}>
+        <NodeSlot />
         <AgentSettingsSlot />
       </SettingsFold>
     </div>

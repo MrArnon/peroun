@@ -246,7 +246,7 @@ test("the_plan_slot_is_lazy", () => {
     /import\(\s*["']\.\/PlanLimits(\.tsx)?["']\s*\)/,
   );
   expect(read("workspace/Workspace.tsx")).toMatch(/notePlan/);
-  expect(JSON.parse(readFileSync(`${budgets}PlanLimits.json`, "utf8"))).toEqual({ kb: 3 });
+  expect(JSON.parse(readFileSync(`${budgets}PlanLimits.json`, "utf8"))).toEqual({ kb: 4 });
 });
 
 test("the_plan_slot_is_lazy: the slot loads its module when shown", async () => {

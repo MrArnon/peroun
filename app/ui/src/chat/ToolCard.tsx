@@ -188,6 +188,7 @@ export function ToolCard({ item }: { item: ToolItem }) {
           type="button"
           className="tool-toggle"
           aria-expanded={open}
+          aria-label={!linked && summary ? `${item.name} ${visibleText(summary)}` : undefined}
           title={size?.[1]}
           onClick={toggle}
         >

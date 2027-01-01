@@ -1,6 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { AgentEvent, AgentResponse, Attachment, SentImage } from "./agent-types";
+import type {
+  ActivityReport,
+  AgentEvent,
+  AgentResponse,
+  Attachment,
+  Interrupted,
+  NodeStatus,
+  PowerView,
+  SentImage,
+} from "./agent-types";
 
 export type SessionRow = {
   id: string;
@@ -381,8 +390,34 @@ export type NotifyKind = "needsYou" | "finished" | "failed" | "test";
 export type NotifyFailure = "noService" | "refused" | "timedOut";
 export type NotifyOutcome =
   { outcome: "sent" } | { outcome: "blocked" } | { outcome: "failed"; reason: NotifyFailure };
-export const notifySend = (kind: NotifyKind, title: string) =>
-  invoke<NotifyOutcome>("notify_send", { kind, title });
+export const notifySend = (kind: NotifyKind, title: string, sound: boolean) =>
+  invoke<NotifyOutcome>("notify_send", { kind, title, sound });
+
+export const activityReport = (report: ActivityReport) =>
+  invoke<void>("activity_report", { report });
+export const powerState = () => invoke<PowerView>("power_state");
+export function onPowerState(cb: (view: PowerView) => void): () => void {
+  let active = true;
+  let unlisten: (() => void) | null = null;
+  listen<PowerView>("power://state", (e) => {
+    if (active) cb(e.payload);
+  })
+    .then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    })
+    .catch(() => {});
+  return () => {
+    active = false;
+    unlisten?.();
+  };
+}
+export const nodeStatus = (recheck: boolean) => invoke<NodeStatus>("node_status", { recheck });
+export const interruptedList = () => invoke<Interrupted[]>("interrupted_list");
+export const interruptedDismiss = (agentId: string, folder: string, agentSessionId: string) =>
+  invoke<void>("interrupted_dismiss", { agentId, folder, agentSessionId });
+export const accountSignInUrl = (loginId: string) =>
+  invoke<string | null>("account_sign_in_url", { loginId });
 
 export type ViewKind =
   "code" | "markdown" | "html" | "image" | "pdf" | "table" | "notebook" | "docx" | "pptx" | "other";

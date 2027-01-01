@@ -73,6 +73,7 @@ export function ContextMenu({ label, at, choices, onClose }: Props) {
           </>
         );
         const item = {
+          "aria-label": c.hint ? `${c.label} ${c.hint}` : undefined,
           "aria-disabled": c.disabled ? true : undefined,
           "aria-description": c.disabled,
           tabIndex: -1,

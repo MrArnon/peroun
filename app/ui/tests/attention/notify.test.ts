@@ -39,11 +39,11 @@ test("sends_when_unfocused_or_hidden", async () => {
   mocks.isFocused.mockResolvedValue(false);
   await notifyAttention("alpha", "finished", true, "k-fake");
   expect(mocks.notifySend).toHaveBeenCalledTimes(1);
-  expect(mocks.notifySend).toHaveBeenLastCalledWith("finished", "alpha");
+  expect(mocks.notifySend).toHaveBeenLastCalledWith("finished", "alpha", true);
 
   await notifyAttention("alpha", "failed", false, "k-fake");
   expect(mocks.notifySend).toHaveBeenCalledTimes(2);
-  expect(mocks.notifySend).toHaveBeenLastCalledWith("failed", "alpha");
+  expect(mocks.notifySend).toHaveBeenLastCalledWith("failed", "alpha", true);
 
   mocks.isFocused.mockResolvedValue(true);
   await notifyAttention("alpha", "finished", true, "k-fake");
@@ -69,7 +69,7 @@ test("focus_check_failure_counts_as_not_focused", async () => {
   mocks.isFocused.mockRejectedValue(new Error("no window"));
   await expect(notifyAttention("alpha", "failed", true, "k-fake")).resolves.toBeUndefined();
   expect(mocks.notifySend).toHaveBeenCalledTimes(1);
-  expect(mocks.notifySend).toHaveBeenLastCalledWith("failed", "alpha");
+  expect(mocks.notifySend).toHaveBeenLastCalledWith("failed", "alpha", true);
 });
 
 test("failure_is_recorded_not_thrown", async () => {
@@ -140,7 +140,7 @@ test("test_notification_ignores_setting_and_focus", async () => {
     inFront: true,
   });
   expect(mocks.notifySend).toHaveBeenCalledTimes(1);
-  expect(mocks.notifySend).toHaveBeenLastCalledWith("test", "");
+  expect(mocks.notifySend).toHaveBeenLastCalledWith("test", "", true);
   expect(lastNotifyProblem()).toEqual(problem);
 
   mocks.notifySend.mockResolvedValue({ outcome: "failed", reason: "refused" });

@@ -19,7 +19,8 @@ function decode(dataBase64: string): Uint8Array {
   return bytes;
 }
 
-const APP_KEY = /^(focusPane[1-4]|nextSession|previousSession|reopenTab|newTerminal)$/;
+const APP_KEY =
+  /^(focusPane[1-4]|nextSession|previousSession|nextNeedsYou|previousNeedsYou|reopenTab|newTerminal)$/;
 
 const EXITED = "\r\n[process exited]\r\n";
 

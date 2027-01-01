@@ -1,4 +1,5 @@
 import {
+  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -10,7 +11,7 @@ import {
 } from "react";
 import { type Agents, AgentsContext, withMarks } from "../agents/AgentBadge";
 import { noteAuth } from "../agents/authSeen";
-import { ListedSessionSlot } from "../agents/ListedSessionSlot";
+import { InterruptedLine, ListedSessionSlot } from "../agents/ListedSessionSlot";
 import {
   type AgentInfo,
   type AgentState,
@@ -42,6 +43,7 @@ import {
 import { ChangesSlot } from "../changes/ChangesSlot";
 import { touchedFiles } from "../changes/touched";
 import { ChatView } from "../chat/ChatView";
+import { draftKeyOf, fillUnlessDraft } from "../chat/drafts";
 import { Glyph } from "../chat/glyphs";
 import { restartMode, startMode } from "../chat/modes";
 import { forgetPlan, notePlan } from "../chat/planSeen";
@@ -67,14 +69,16 @@ import {
 import { reviewAsk } from "../viewer/review/guards";
 import { ViewerSlot } from "../viewer/ViewerSlot";
 import type { View } from "./ActivityBar";
+import { useActivityReport } from "./activityReport";
 import type { Attention, AttentionInput } from "./attention";
 import type { KeyContext } from "./closedTabs";
-import { BrandMark, EmptyState, RecentSessions } from "./EmptyState";
+import { BrandMark, EmptyState, NodeStart, RecentSessions } from "./EmptyState";
 import { ExtensionsSlot } from "./ExtensionsSlot";
 import { focusInto } from "./focus";
 import { LiveSessions, useClosedRemoval } from "./LiveSessions";
 import * as mcpWatch from "./mcpWatch";
 import type { Props as NewSessionProps, NewSessionValues } from "./NewSessionDialog";
+import { cycle, type NeedYouEntry } from "./needYouCycle";
 import { Pane } from "./Pane";
 import { paneColumns } from "./panes/paneColumns";
 import { SettingsSlot } from "./SettingsSlot";
@@ -157,6 +161,28 @@ const setUnread = (id: string, unread: boolean) => {
   writes = write;
 };
 
+const QuitDialog = lazy(() => import("./QuitDialog").then((m) => ({ default: m.QuitDialog })));
+
+// A transcript tab restored from the layout, without the row it was opened from.
+const transcriptRow = (t: { sessionId: string; title: string; cwd: string | null }) =>
+  ({ id: t.sessionId, title: t.title, cwd: t.cwd, agentSessionId: t.sessionId }) as SessionRow;
+
+// Its question or permission card when one waits, else its message box.
+const focusNeedYou = (key: string) => {
+  const panel = document.getElementById(`panel-${domId(`chat:${key}`)}`);
+  const card = panel?.querySelector<HTMLElement>(
+    ".question-card button, .permission-card button, .plan-card button",
+  );
+  (card ?? panel?.querySelector<HTMLElement>('textarea[aria-label="Message"]'))?.focus();
+};
+
+// Settings loads on demand, so the target may take a few frames to appear.
+const scrollWhenShown = (id: string, frames = 60) => {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ block: "start" });
+  else if (frames > 0) requestAnimationFrame(() => scrollWhenShown(id, frames - 1));
+};
+
 const focusComposer = (key: string) =>
   document
     .getElementById(`panel-${domId(`chat:${key}`)}`)
@@ -213,6 +239,7 @@ const CloseConfirm = lazyPart(
 );
 
 type Unsaved = import("./edits").Unsaved;
+type QuitAsk = import("./edits").QuitAsk;
 
 type ViewerOpen = Extract<WorkspaceAction, { type: "openViewer" }>;
 
@@ -321,6 +348,7 @@ export function Workspace() {
   const [quickOpen, setQuickOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
   const [unsaved, setUnsaved] = useState<Unsaved | null>(null);
+  const [quitAsk, setQuitAsk] = useState<QuitAsk | null>(null);
   const lastFolder = useRef<string | null>(null);
   const [repos, setRepos] = useState<string[] | null>(null);
   useEffect(() => {
@@ -594,12 +622,43 @@ export function Workspace() {
     );
   }, [needYou.length]);
 
-  const showNeedYou = () => {
-    const key = needYou[0];
+  // Needs you first, in Live sessions order, then the finished ones; the cycle picks the order.
+  const needYouEntries = (): NeedYouEntry[] => {
+    const s = current.current;
+    const since = (key: string) => s.attentionSince[key] ?? 0;
+    const finished = Object.keys(s.attention).filter((k) => s.attention[k] === "finished");
+    return [
+      ...needingYou(s).map((key) => ({ key, kind: "needsYou" as const, since: since(key) })),
+      ...finished.map((key) => ({ key, kind: "finished" as const, since: since(key) })),
+    ];
+  };
+  const needYouFocus = useRef<string | null>(null);
+  useEffect(() => {
+    const key = needYouFocus.current;
+    if (!key || !current.current.tabs.some((t) => t.id === `chat:${key}`)) return;
+    needYouFocus.current = null;
+    focusNeedYou(key);
+  });
+  const cycleNeedYou = (dir: 1 | -1) => {
+    const key = cycle(dir, needYouEntries(), Date.now());
     if (!key) return;
     const tabId = tabOfKey(key);
+    if (!current.current.tabs.some((t) => t.id === tabId)) return;
+    const shown = current.current.panes.some(
+      (p) => p.id === current.current.focus && p.active === tabId,
+    );
     dispatch({ type: "activate", tabId });
-    requestAnimationFrame(() => document.getElementById(`tab-${domId(tabId)}`)?.focus());
+    if (tabId.startsWith("pty:")) {
+      requestAnimationFrame(() => document.getElementById(`tab-${domId(tabId)}`)?.focus());
+    } else if (shown) focusNeedYou(key);
+    else needYouFocus.current = key;
+  };
+  const showAwake = () => {
+    shell.current?.showView("settings");
+    void import("./SettingsView")
+      .then((m) => m.unfoldSetting("sessions"))
+      .then(() => scrollWhenShown("keep-awake"))
+      .catch(() => {});
   };
 
   const loadProfileNames = useCallback(() => {
@@ -766,11 +825,25 @@ export function Workspace() {
     }
   };
 
+  // The record's connection, else the row's own unless it is the owner's settings.
+  const connectionOf = (row: SessionRow | undefined, profileId?: string | null) =>
+    profileId ?? (row?.connection && row.connection !== "inherit" ? row.connection : undefined);
+  const fillAfter = (
+    agentId: string | undefined,
+    cwd: string | null,
+    id: string,
+    fill?: string,
+  ) => {
+    const key = draftKeyOf({ agent: agentId ?? "claude-code", folder: cwd, id });
+    if (fill !== undefined && key) fillUnlessDraft(key, fill);
+  };
+
   const resume = async (
     sessionId: string,
     cwd: string | null,
     paneId: number,
     agentId?: string,
+    profileId?: string,
   ) => {
     if (!cwd) throw new Error("This session has no working directory to continue in");
     const mode = agentId ? undefined : startMode();
@@ -778,6 +851,7 @@ export function Workspace() {
       cwd,
       resumeId: sessionId,
       ...(mode ? { permissionMode: mode } : {}),
+      ...(profileId ? { profileId } : {}),
       ...(agentId ? { agentId } : {}),
       initGit: !agentId && initGit(),
     });
@@ -792,18 +866,37 @@ export function Workspace() {
         cwd,
         resumeId: sessionId,
         agentSessionId: null,
-        profileId: null,
+        profileId: profileId ?? null,
         permissionMode: mode ?? null,
         state: lastState.current.get(key) ?? "starting",
         agentId,
       },
     });
   };
-  const continueInChat = (sessionId: string, cwd: string | null, paneId: number) =>
-    resume(sessionId, cwd, paneId).catch((e) => fail(paneId, e));
+  const continueInChat = (
+    sessionId: string,
+    cwd: string | null,
+    paneId: number,
+    fill?: string,
+    profileId?: string | null,
+  ) =>
+    resume(
+      sessionId,
+      cwd,
+      paneId,
+      undefined,
+      connectionOf(openedRows.current.get(sessionId), profileId),
+    )
+      .then(() => fillAfter(undefined, cwd, sessionId, fill))
+      .catch((e) => fail(paneId, e));
 
   // A tab that already runs the agent's session is focused rather than started again.
-  const resumeListed = (row: SessionRow, paneId: number) => {
+  const resumeListed = (
+    row: SessionRow,
+    paneId: number,
+    fill?: string,
+    profileId?: string | null,
+  ) => {
     const id = row.agentSessionId;
     if (!id) return Promise.reject(new Error("This session has no agent session id"));
     const open = state.live.find(
@@ -813,7 +906,19 @@ export function Workspace() {
         (l.agentSessionId === id || l.resumeId === id) &&
         tabsById.has(`chat:${l.key}`),
     );
-    return open ? Promise.resolve(openLive(open.key)) : resume(id, row.cwd, paneId, row.agent);
+    const started = open
+      ? Promise.resolve(openLive(open.key))
+      : resume(id, row.cwd, paneId, row.agent, connectionOf(row, profileId));
+    return started.then(() => fillAfter(row.agent, row.cwd, id, fill));
+  };
+
+  const draftKeyFor = (key: string, cwd: string) => {
+    const live = sessionFor(key);
+    const id = live?.agentSessionId ?? live?.resumeId ?? null;
+    return (
+      draftKeyOf({ agent: live?.agentId ?? "claude-code", folder: cwd, id, liveKey: key }) ??
+      undefined
+    );
   };
 
   const restartFor = (key: string, paneId: number): ((texts?: string[]) => void) | undefined => {
@@ -961,7 +1066,7 @@ export function Workspace() {
   useEffect(() => {
     let stop: (() => void) | null = null;
     watch = (m) => {
-      stop ??= m.watchEdits(setUnsaved);
+      stop ??= m.watchEdits(setUnsaved, setQuitAsk);
     };
     const say = (why: string) => fail(current.current.focus, why);
     // Without the guards a quit is refused, and the line says which text it keeps.
@@ -1051,7 +1156,9 @@ export function Workspace() {
 
   // Another agent's listed session has no transcript here; its tab shows the resume panel.
   const listedRows = useRef(new Map<string, SessionRow>());
+  const openedRows = useRef(new Map<string, SessionRow>());
   const openRow = (row: SessionRow) => {
+    openedRows.current.set(row.id, row);
     if (!row.listed) return openTranscript(row);
     listedRows.current.set(row.id, row);
     openTranscript({ ...row, title: withMarks(row.title) });
@@ -1074,6 +1181,11 @@ export function Workspace() {
         ? { ...t, title: `Changes — ${tabTitle(named(chat))}` }
         : t;
   };
+  const nameOf = (key: string) => {
+    const t = tabsById.get(key) ?? tabsById.get(tabOfKey(key)) ?? tabsById.get(`pty:${key}`);
+    return t ? tabTitle(named(t)) : key;
+  };
+  useActivityReport(state, nameOf);
   const front = state.panes.find((p) => p.id === state.focus)?.active ?? "";
   const lastChat = useRef("");
   useEffect(() => {
@@ -1159,6 +1271,9 @@ export function Workspace() {
       case "split":
         if (state.panes.length < MAX_PANES) dispatch({ type: "split" });
         return;
+      case "nextNeedsYou":
+      case "previousNeedsYou":
+        return cycleNeedYou(action === "nextNeedsYou" ? 1 : -1);
       case "nextSession":
       case "previousSession":
         return withKeys((m, c) => {
@@ -1251,6 +1366,7 @@ export function Workspace() {
           <div className="start-panel">
             {nothingOpen && <BrandMark />}
             <h2 className="start-title">{nothingOpen ? "No sessions open" : "Start"}</h2>
+            <NodeStart />
             <p className="panel-hint">Choose a session in the sidebar to read it here.</p>
             <RecentSessions onOpen={openRow} />
           </div>
@@ -1258,15 +1374,36 @@ export function Workspace() {
       case "transcript": {
         const listed = listedRows.current.get(t.sessionId);
         if (listed) {
-          return <ListedSessionSlot row={listed} onResume={() => resumeListed(listed, paneId)} />;
+          return (
+            <ListedSessionSlot
+              row={listed}
+              onResume={(profileId) => resumeListed(listed, paneId, undefined, profileId)}
+              onResumeAndFill={(text, profileId) => resumeListed(listed, paneId, text, profileId)}
+            />
+          );
         }
+        const row = openedRows.current.get(t.sessionId) ?? transcriptRow(t);
         return (
-          <TranscriptPanel
-            sessionId={t.sessionId}
-            onOpenTerminal={openTerminal}
-            onContinue={(id) => void continueInChat(id, t.cwd, paneId)}
-            onError={(e) => fail(paneId, e)}
-          />
+          <>
+            <Suspense>
+              <InterruptedLine
+                row={row}
+                canResume
+                onResume={(profileId) =>
+                  void continueInChat(t.sessionId, t.cwd, paneId, undefined, profileId)
+                }
+                onResumeAndFill={(text, profileId) =>
+                  void continueInChat(t.sessionId, t.cwd, paneId, text, profileId)
+                }
+              />
+            </Suspense>
+            <TranscriptPanel
+              sessionId={t.sessionId}
+              onOpenTerminal={openTerminal}
+              onContinue={(id) => void continueInChat(id, t.cwd, paneId)}
+              onError={(e) => fail(paneId, e)}
+            />
+          </>
         );
       }
       case "chat":
@@ -1283,6 +1420,7 @@ export function Workspace() {
             onForked={(session, draft) => openForked(t.key, session, draft)}
             agentId={sessionFor(t.key)?.agentId}
             profileId={sessionFor(t.key)?.profileId}
+            draftKey={draftKeyFor(t.key, t.cwd)}
             actions={
               <ChatActions
                 sessionKey={t.key}
@@ -1420,7 +1558,14 @@ export function Workspace() {
         />
       }
       problems={problems}
-      status={<StatusBar {...focused} needYou={needYou.length} onShowNeedYou={showNeedYou} />}
+      status={
+        <StatusBar
+          {...focused}
+          needYou={needYou.length}
+          onCycleNeedYou={cycleNeedYou}
+          onShowAwake={showAwake}
+        />
+      }
     >
       <main>
         <div className="tabs">
@@ -1533,6 +1678,18 @@ export function Workspace() {
         }}
         onClose={() => setQuickOpen(false)}
       />
+      {quitAsk && (
+        <Suspense>
+          <QuitDialog
+            sessions={quitAsk.sessions}
+            onKeep={() => setQuitAsk(null)}
+            onQuit={() => {
+              setQuitAsk(null);
+              quitAsk.done();
+            }}
+          />
+        </Suspense>
+      )}
       {unsaved && edits && (
         <Suspense>
           <edits.UnsavedGuard

@@ -9,10 +9,10 @@ import { install13, pastRow } from "./helpers";
 type Entry = { key: string; kind: "needsYou" | "finished"; since: number };
 
 const h = vi.hoisted(() => ({
-  cycle: null as unknown as ReturnType<typeof vi.fn>,
+  cycle: null as unknown as ReturnType<typeof vi.fn<(...a: unknown[]) => unknown>>,
   lines: [] as Record<string, unknown>[],
   draftKeys: [] as unknown[],
-  fills: null as unknown as ReturnType<typeof vi.fn>,
+  fills: null as unknown as ReturnType<typeof vi.fn<(...a: unknown[]) => unknown>>,
 }));
 
 vi.mock("@xterm/xterm", async () => (await import("../workspace/helpers")).xtermMock());

@@ -66,7 +66,7 @@ test("notify_rule_by_focus_visibility_and_setting", async () => {
       const label = `${JSON.stringify(row)} ${state}`;
       if (row.sends) {
         expect(mocks.notifySend, label).toHaveBeenCalledTimes(1);
-        expect(mocks.notifySend, label).toHaveBeenLastCalledWith(state, "Fake alpha");
+        expect(mocks.notifySend, label).toHaveBeenLastCalledWith(state, "Fake alpha", true);
       } else {
         expect(mocks.notifySend, label).not.toHaveBeenCalled();
       }
@@ -125,7 +125,7 @@ test("in_front_raises_a_notice_too", async () => {
     mocks.notifySend.mockClear();
     await notifyAttention(`Fake bravo ${i}`, state, false, `fake-key-${i}`);
     expect(mocks.notifySend).toHaveBeenCalledTimes(1);
-    expect(mocks.notifySend).toHaveBeenLastCalledWith(state, `Fake bravo ${i}`);
+    expect(mocks.notifySend).toHaveBeenLastCalledWith(state, `Fake bravo ${i}`, true);
     expect(asks).toHaveBeenCalledTimes(1);
     expect(asks).toHaveBeenLastCalledWith({
       sessionKey: `fake-key-${i}`,

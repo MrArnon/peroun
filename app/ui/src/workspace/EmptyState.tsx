@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from "react";
-import { listSessions, type SessionRow } from "../api";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
+import type { NodeStatus } from "../agent-types";
+import { listSessions, nodeStatus, type SessionRow } from "../api";
 import { visibleText } from "../changes/visible";
 import { Icon } from "../ui/icons";
 import { lastSegment } from "./store";
@@ -25,6 +26,32 @@ function useRecentSessions(): SessionRow[] {
     };
   }, []);
   return rows;
+}
+
+const NodePanel = lazy(() => import("./NodePanel").then((m) => ({ default: m.NodePanel })));
+const URGENT = new Set<NodeStatus["state"]>(["missing", "tooOld", "pastEndOfLife"]);
+let asked: Promise<NodeStatus | undefined> | null = null;
+
+/** The Node panel in the start area, loaded only when Node is missing or too old. */
+export function NodeStart() {
+  const [status, setStatus] = useState<NodeStatus | null>(null);
+  useEffect(() => {
+    let alive = true;
+    asked ??= Promise.resolve().then(() => nodeStatus(false));
+    asked.then(
+      (s) => alive && s && setStatus(s),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!status || !URGENT.has(status.state)) return null;
+  return (
+    <Suspense>
+      <NodePanel where="start" status={status} />
+    </Suspense>
+  );
 }
 
 export function BrandMark() {
@@ -99,6 +126,7 @@ export function EmptyState(props: Props) {
         </p>
       )}
       <h2>{app ? "No sessions open" : "This pane is empty"}</h2>
+      {app && <NodeStart />}
       <p className="empty-help">
         {app
           ? "Start a session, or reopen one from your history."

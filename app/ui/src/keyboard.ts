@@ -13,6 +13,8 @@ export type Action =
   | "toggleSidebar"
   | "nextSession"
   | "previousSession"
+  | "nextNeedsYou"
+  | "previousNeedsYou"
   | "reopenTab"
   | "focusMessage"
   | "newTerminal"
@@ -69,16 +71,19 @@ const LETTERS: Record<string, Action> = {
   KeyP: "quickOpen",
 };
 
-// [action, Ctrl rather than the primary modifier, Shift, key]
-const MORE: [Action, boolean, boolean, string][] = [
-  ["nextSession", true, false, "Tab"],
-  ["previousSession", true, true, "Tab"],
-  ["reopenTab", false, true, "T"],
-  ["focusMessage", false, false, "L"],
-  ["newTerminal", true, false, "`"],
-  ["showFiles", false, true, "E"],
-  ["showSearch", false, true, "F"],
-  ["saveAs", false, true, "S"],
+// [action, Ctrl rather than the primary modifier, Shift, Alt, key]. A row with Alt is macOS
+// only: Ctrl+Alt is AltGr on many layouts.
+const MORE: [Action, boolean, boolean, boolean, string][] = [
+  ["nextSession", true, false, false, "Tab"],
+  ["previousSession", true, true, false, "Tab"],
+  ["nextNeedsYou", false, true, false, "J"],
+  ["previousNeedsYou", false, true, true, "J"],
+  ["reopenTab", false, true, false, "T"],
+  ["focusMessage", false, false, false, "L"],
+  ["newTerminal", true, false, false, "`"],
+  ["showFiles", false, true, false, "E"],
+  ["showSearch", false, true, false, "F"],
+  ["saveAs", false, true, false, "S"],
 ];
 
 const ACTIONS = new Set<string>([...Object.values(KEYS), ...MORE.map((m) => m[0]), "saveAll"]);
@@ -101,7 +106,8 @@ export function actionFor(e: KeyInput, platform: Platform): Action | null {
     (printableAscii(e.key) ? e.key.toLowerCase() === "s" : code === "KeyS")
   )
     return "saveAll";
-  for (const [action, ctrl, shift, k] of MORE) {
+  for (const [action, ctrl, shift, alt, k] of MORE) {
+    if (alt && platform !== "mac") continue;
     const mods = ctrl ? e.ctrlKey && !e.metaKey : primary && !other;
     const key =
       k === "`"
@@ -109,7 +115,7 @@ export function actionFor(e: KeyInput, platform: Platform): Action | null {
         : printableAscii(e.key)
           ? e.key.toUpperCase() === k
           : code === (k[1] ? k : `Key${k}`);
-    if (mods && key && shift === e.shiftKey && !e.altKey) return action;
+    if (mods && key && shift === e.shiftKey && alt === e.altKey) return action;
   }
   if (!primary || other || e.shiftKey || e.altKey) return null;
   if (DIGITS[code]) return DIGITS[code];
@@ -124,7 +130,7 @@ export function currentPlatform(): Platform {
 }
 
 export function shortcutLabel(action: Action, platform: Platform = currentPlatform()): string {
-  const [, ctrl, shift, more] = MORE.find((m) => m[0] === action) ?? [];
+  const [, ctrl, shift, alt, more] = MORE.find((m) => m[0] === action) ?? [];
   const key =
     more ??
     Object.keys(KEYS)
@@ -132,8 +138,8 @@ export function shortcutLabel(action: Action, platform: Platform = currentPlatfo
       ?.toUpperCase() ??
     "";
   return platform === "mac"
-    ? `${ctrl ? "⌃" : "⌘"}${shift ? "⇧" : ""}${key}`
-    : `Ctrl+${shift ? "Shift+" : ""}${key}`;
+    ? `${ctrl ? "⌃" : "⌘"}${alt ? "⌥" : ""}${shift ? "⇧" : ""}${key}`
+    : `Ctrl+${alt ? "Alt+" : ""}${shift ? "Shift+" : ""}${key}`;
 }
 
 // On macOS the native menu accelerator and the webview keydown can both report one press.

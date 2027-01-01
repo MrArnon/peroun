@@ -49,6 +49,8 @@ type Command = Pick<SlashCommand, "name"> & Partial<SlashCommand>;
 
 type Props = {
   sessionKey: string;
+  /** Where the draft is kept across reloads; none before the session is known. */
+  draftKey?: string;
   cwd?: string;
   disabled?: boolean;
   /** Full commands, or bare names as the agent's init message lists them. */
@@ -436,6 +438,9 @@ export function Composer({
               key={c.name}
               id={optionId(n)}
               role="option"
+              aria-label={[`/${bare(c.name)}`, c.argumentHint, c.description]
+                .filter(Boolean)
+                .join(" ")}
               tabIndex={-1}
               aria-selected={n === current}
               onMouseDown={(e) => {

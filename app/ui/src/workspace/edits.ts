@@ -1,6 +1,7 @@
 // Workspace parts that load after the first paint: unsaved-file guards, saving and side opens.
 import { listen } from "@tauri-apps/api/event";
 import { useEffect } from "react";
+import type { SessionRef } from "../agent-types";
 import { editorDirty, editorExit } from "../api";
 import { answerQuits, dirtyPaths, editorFor, isDirty, QUIT_EVENT, saveEach } from "../editor/dirty";
 import { lazyPart } from "../ui/lazyPart";
@@ -10,6 +11,8 @@ export { drop, move } from "../editor/dirty";
 
 // The files a guard asks about, and what runs once they are saved or discarded.
 export type Unsaved = { paths: string[]; done: () => void };
+// The sessions a quit would cut off, and what runs once the quit is confirmed.
+export type QuitAsk = { sessions: SessionRef[]; done: () => void };
 
 type GuardProps = Parameters<typeof import("./UnsavedDialog").UnsavedGuard>[0] & {
   onError: (message: string) => void;
@@ -61,7 +64,11 @@ export const save = (path: string | null) =>
   );
 
 // Reports each new count of unsaved files to the core and asks about them when it wants to quit.
-export function watchEdits(ask: (u: Unsaved) => void): () => void {
+export function watchEdits(
+  ask: (u: Unsaved) => void,
+  askSessions: (q: QuitAsk) => void,
+): () => void {
+  void askSessions;
   // The dirty set reports each change itself.
   void attempt(() => editorDirty(dirtyPaths().length)).catch(() => {});
   const stop = answerQuits();

@@ -21,6 +21,7 @@ import {
   searchSessions,
   sessionChildren,
 } from "./api";
+import { draftKeyOf } from "./chat/drafts";
 import { folderOf, groupSessions, NO_FOLDER, PINNED, repoLabel } from "./grouping";
 import {
   COLLAPSED_KEY,
@@ -34,6 +35,7 @@ import {
 import { shortcutLabel } from "./keyboard";
 import { relativeTime } from "./time";
 import { Icon } from "./ui/icons";
+import { RowMarks, type RowMarksProps, rowMarkIds, useDraftsChanged } from "./workspace/RowMarks";
 import {
   FILTERS,
   FilterButton,
@@ -96,10 +98,20 @@ function SessionOption({
   const agentId = `agent-${session.id}`;
   const folderId = `folder-${session.id}`;
   const { list } = useContext(AgentsContext);
+  useDraftsChanged();
   const agent = session.agent && session.agent !== "claude-code" ? session.agent : undefined;
   const shown = displayName(session.id, session.title);
   const name = session.listed || agent ? withMarks(shown) : shown;
   const when = session.updatedMs != null ? relativeTime(session.updatedMs) : "";
+  const ownId = session.agentSessionId ?? session.id;
+  const marks: RowMarksProps = {
+    base: session.id,
+    draftKey: draftKeyOf({ agent: session.agent ?? "claude-code", folder: session.cwd, id: ownId }),
+    interrupted:
+      session.cwd === null
+        ? null
+        : { agentId: session.agent ?? "claude-code", folder: session.cwd, agentSessionId: ownId },
+  };
   const described = [
     unread ? unreadId : "",
     when ? timeId : "",
@@ -107,6 +119,7 @@ function SessionOption({
     viaChild ? badgeId : "",
     agent ? agentId : "",
     folder ? folderId : "",
+    ...rowMarkIds(marks),
   ]
     .filter(Boolean)
     .join(" ");
@@ -159,6 +172,7 @@ function SessionOption({
           <AgentBadge agentId={agent} name={agentName(list, agent)} />
         </span>
       ) : null}
+      <RowMarks {...marks} />
       {hidden ? <span className="badge">Hidden</span> : null}
       {viaChild ? (
         <span id={badgeId} className="badge">

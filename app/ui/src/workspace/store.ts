@@ -49,6 +49,10 @@ export type WorkspaceState = {
   unseen: string[];
   /** Per session key; only sessions with a chat tab carry one. */
   attention: Record<string, Attention>;
+  /** When each attention entry took its state, in ms. */
+  attentionSince: Record<string, number>;
+  /** Terminal tabs whose agent reported working, by pty id. */
+  terminalWorking: string[];
   windowFocused: boolean;
   live: LiveSession[];
   /** What restarting needs, per session key with a chat tab; kept after it leaves Live. */
@@ -122,7 +126,8 @@ export type Action =
   | { type: "turnEnded"; cwd: string }
   | { type: "resizePanes"; sizes: number[] }
   | { type: "retargetViewer"; from: string; to: string; tab?: string }
-  | { type: "terminalAttention"; tab: string; kind: "waiting" | "finished" };
+  | { type: "terminalAttention"; tab: string; kind: "waiting" | "finished" }
+  | { type: "terminalWorking"; key: string; on: boolean };
 
 export const MAX_PANES = 4;
 /** The id 0.2.0 gave its permanent transcript tab; a fresh workspace still opens with it. */
@@ -159,6 +164,8 @@ export function initialWorkspace(layout: Layout | null = null): WorkspaceState {
     prevFocus: null,
     unseen: [],
     attention: {},
+    attentionSince: {},
+    terminalWorking: [],
     windowFocused: true,
     live: [],
     chatSessions: {},
@@ -784,6 +791,12 @@ function step(state: WorkspaceState, a: Action): WorkspaceState {
           [`pty:${a.tab}`]: a.kind === "waiting" ? "needsYou" : "finished",
         },
       };
+    case "terminalWorking": {
+      const has = state.terminalWorking.includes(a.key);
+      if (has === a.on || (a.on && !state.tabs.some((t) => t.id === `pty:${a.key}`))) return state;
+      const rest = state.terminalWorking.filter((k) => k !== a.key);
+      return { ...state, terminalWorking: a.on ? [...rest, a.key] : rest };
+    }
     case "setViewerMode": {
       const t = state.tabs.find((x) => x.id === a.tabId);
       if (t?.kind !== "viewer") return state;
@@ -898,7 +911,26 @@ export function reduce(state: WorkspaceState, a: Action): WorkspaceState {
     const unseen = next.unseen.filter((id) => id !== shown && ids.has(id));
     if (unseen.length !== next.unseen.length) next = { ...next, unseen };
   }
-  return settleAttention(next);
+  return settleWorking(settleSince(state, settleAttention(next)));
+}
+
+// An entry keeps its time while its state stays; a new or changed state takes the present.
+function settleSince(prev: WorkspaceState, next: WorkspaceState): WorkspaceState {
+  if (next.attention === prev.attention) return next;
+  const now = Date.now();
+  const since: Record<string, number> = {};
+  for (const [k, mark] of Object.entries(next.attention)) {
+    const kept = prev.attention[k] === mark ? prev.attentionSince[k] : undefined;
+    since[k] = kept ?? now;
+  }
+  return { ...next, attentionSince: since };
+}
+
+function settleWorking(state: WorkspaceState): WorkspaceState {
+  if (state.terminalWorking.length === 0) return state;
+  const ids = new Set(state.tabs.map((t) => t.id));
+  const kept = state.terminalWorking.filter((k) => ids.has(`pty:${k}`));
+  return kept.length === state.terminalWorking.length ? state : { ...state, terminalWorking: kept };
 }
 
 const LIVE_REMOVAL_KEY = "peroun.liveRemoval";

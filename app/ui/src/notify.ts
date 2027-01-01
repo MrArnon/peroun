@@ -36,7 +36,7 @@ function record(answer: TestResult): void {
 
 async function send(kind: NotifyKind, title: string): Promise<TestResult> {
   try {
-    return await notifySend(kind, title);
+    return await notifySend(kind, title, true);
   } catch {
     return UNAVAILABLE;
   }

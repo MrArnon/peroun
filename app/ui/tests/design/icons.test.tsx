@@ -61,7 +61,7 @@ test("icon_decorative_by_default_and_titled_when_named", () => {
 test("icon_set_is_within_its_cap", () => {
   const names: readonly IconName[] = ICON_NAMES;
   expect(names).toContain("config");
-  expect(names.length).toBeLessThanOrEqual(27);
+  expect(names.length).toBeLessThanOrEqual(29);
   expect(new Set(names).size, "no name repeats").toBe(names.length);
   for (const name of NAMES) expect(names, name).toContain(name);
   for (const name of names) {

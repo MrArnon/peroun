@@ -60,6 +60,8 @@ type Props = {
   /** Another agent's id; such a session can do nothing more until its `ready` says so. */
   agentId?: string | null;
   profileId?: string | null;
+  /** Where the message box keeps its draft. */
+  draftKey?: string;
 };
 
 const DEFAULT_PROFILE = "Use my settings";
@@ -98,6 +100,7 @@ function ChatSession({
   onForked,
   agentId,
   profileId,
+  draftKey,
 }: Props) {
   const store = useOwnStore(sessionKey, shared);
   const subscribe = useCallback(
@@ -208,6 +211,28 @@ function ChatSession({
     },
     [store, sessionKey, send, say],
   );
+
+  // A continue at a limit's reset goes at once when no turn runs, even past a paused queue.
+  useEffect(() => {
+    let alive = true;
+    let stop = () => {};
+    const sender = (text: string) => {
+      const m: OutgoingMessage = { text, attachments: [] };
+      if (!store.get(sessionKey).running) return void send(m);
+      if (enqueue(sessionKey, m)) say("Message queued");
+      else say("Up to 10 queued messages.", true);
+    };
+    import("./limitContinue").then(
+      (l) => {
+        if (alive) stop = l.registerSender(sessionKey, sender);
+      },
+      () => {},
+    );
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [store, sessionKey, send, say]);
 
   // The queue moves only when a turn ends, so answering a request alone sends nothing.
   const wasRunning = useRef(state.running);
@@ -359,6 +384,7 @@ function ChatSession({
       <PlanLimitsSlot sessionKey={sessionKey} connection={profileId ?? "inherit"} place="line" />
       <Composer
         sessionKey={sessionKey}
+        draftKey={draftKey}
         cwd={cwd}
         disabled={state.closed}
         slashCommands={commands}
