@@ -5,6 +5,7 @@ use std::time::SystemTime;
 use parquet::basic::{
     Compression, ConvertedType, LogicalType, Repetition, TimeUnit, Type as Physical,
 };
+use parquet::file::metadata::page_index::RowGroupPageIndex;
 use parquet::file::metadata::{ColumnChunkMetaData, ParquetMetaData, ParquetMetaDataReader};
 use parquet::file::properties::{ReaderProperties, ReaderPropertiesPtr};
 use parquet::file::reader::{FileReader, RowGroupReader};
@@ -94,7 +95,10 @@ impl FileReader for GroupReader {
         let file = Arc::clone(&self.file);
         let props = Arc::clone(&self.props);
         Ok(Box::new(SerializedRowGroupReader::new(
-            file, group, None, props,
+            file,
+            group,
+            RowGroupPageIndex::new(i, None),
+            props,
         )?))
     }
 
@@ -130,15 +134,15 @@ fn kind_of(field: &Type) -> (ColumnType, Hint) {
             return plain(ColumnType::Number);
         }
         Some(LogicalType::Date) => return plain(ColumnType::Date),
-        Some(LogicalType::Timestamp { unit, .. }) => {
-            let hint = match unit {
+        Some(LogicalType::Timestamp(t)) => {
+            let hint = match t.unit {
                 TimeUnit::NANOS => Hint::TimestampNanos,
                 _ => Hint::Plain,
             };
             return (ColumnType::Date, hint);
         }
-        Some(LogicalType::Time { unit, .. }) => {
-            let hint = match unit {
+        Some(LogicalType::Time(t)) => {
+            let hint = match t.unit {
                 TimeUnit::NANOS => Hint::TimeNanos,
                 _ => Hint::Plain,
             };
@@ -317,7 +321,7 @@ impl ParquetTable {
             if repeated > REPEATED_VALUES_MAX || held > GROUP_MAX_BYTES {
                 return Err(TableError::TooLarge(FILE_TOO_LARGE));
             }
-            delta.push(pages.delta);
+            delta.push(pages.decode);
         }
         if !delta.contains(&true) {
             return Ok(());
