@@ -283,6 +283,7 @@ impl AgentState {
                 .take();
             make.map_or_else(|| unreachable!("the host is built once"), |f| f())
         });
+        // A path kept before the build is refused, and dropped, if a sidecar already runs.
         if let Some(node) = self.next_node_guard().take() {
             built.0.set_node(&node);
         }
