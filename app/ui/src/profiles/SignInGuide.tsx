@@ -1,12 +1,7 @@
 // The guide beside a sign-in that waits: its steps, the code field and the terminal's state.
 import { type FormEvent, type JSX, useContext, useEffect, useId, useRef, useState } from "react";
 import type { PtyExit } from "../api";
-import {
-  ACCOUNT_CODE_MAX,
-  ACCOUNT_CODE_MIN,
-  ACCOUNT_STATUS_POLL_MS,
-  ACCOUNT_TAB_KEEP_MS,
-} from "../releaseLimits";
+import { ACCOUNT_CODE_MAX, ACCOUNT_CODE_MIN, ACCOUNT_STATUS_POLL_MS } from "../releaseLimits";
 import { TerminalOpener } from "../workspace/terminalOpener";
 import { onTabExit, REFUSED } from "./AccountSignIn";
 import {
@@ -185,7 +180,9 @@ const PREFIX = "Sign in: ";
 
 type Seen = { address: string | null; refused: boolean; failed: boolean; signedIn?: boolean };
 
-// The core's tab keep: a tab handed over is asked at most this long, one call a poll.
+// The core's tab keep: a tab handed over is asked at most this long, one call a poll. Kept here,
+// not in releaseLimits, so the first chunk does not carry it.
+const ACCOUNT_TAB_KEEP_MS = 60_000;
 const TAB_KEEP_CALLS = ACCOUNT_TAB_KEEP_MS / ACCOUNT_STATUS_POLL_MS;
 const followed = new Set<string>();
 

@@ -78,6 +78,10 @@
   }
 }
 
+.tool-name {
+  min-width: min(4ch, 100%);
+}
+
 .tool-group > .tool-row > .tool-toggle > .tool-name {
   font-weight: inherit;
 }
