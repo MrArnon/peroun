@@ -833,6 +833,9 @@ fn confirm_anyway(consent: &dyn EditConsent, name: &str, why: &str) -> bool {
 }
 
 fn forget(store: &ProfileStore, id: &str, name: &str, trash: &dyn Trash) -> Result<bool, String> {
+    if let Some(dir) = store.config_dir_for(id) {
+        forget_urls(&dir.to_string_lossy());
+    }
     if let Some(dir) = store.account_dir(id).filter(|d| own_entry(d)) {
         trash
             .delete(&dir)
@@ -914,6 +917,7 @@ struct Live {
     login: Mutex<Option<Kill>>,
     status: Mutex<Option<Kill>>,
     watch: Mutex<Watch>,
+    url: Mutex<Option<String>>,
 }
 
 /// The login's output and input, and what its last code met.
@@ -938,6 +942,7 @@ impl Live {
                 refused: false,
                 coded: false,
             }),
+            url: Mutex::new(None),
         }
     }
 
@@ -1057,7 +1062,23 @@ pub fn sign_in_cancel(login_id: &str) {
         live
     };
     if let Some(live) = live {
+        lock(&live.url).take();
         live.stop();
+    }
+}
+
+/// The address the waiting run `login_id` printed, if it passed the address check.
+fn kept_url(login_id: &str) -> Option<String> {
+    let live = registry().active.get(login_id).cloned()?;
+    lock(&live.url).clone()
+}
+
+fn forget_urls(key: &str) {
+    let runs = registry();
+    for live in runs.active.values().chain(&runs.ending) {
+        if live.key == key {
+            lock(&live.url).take();
+        }
     }
 }
 
@@ -1135,6 +1156,7 @@ pub(crate) fn sign_in_announced(
     };
     let (outcome, output) = watch_login(&watched, choice);
     drop(registered);
+    lock(&live.url).take();
     end_when_closed(Arc::clone(&live), output);
     emit(match outcome {
         Outcome::Done => event(SignInPhase::Done, None, None, None),
@@ -1542,6 +1564,7 @@ fn drive(w: &Watched<'_, '_>, run: &mut Run, choice: &str) -> Outcome {
                 match seen {
                     Seen::Address(url) if !shown => {
                         shown = true;
+                        *lock(&w.live.url) = Some(url.clone());
                         (w.emit)(SignInPhase::Url, Some(url));
                     }
                     Seen::BadAddress if !shown => return w.fall_back(run, choice),
@@ -2297,8 +2320,7 @@ pub async fn account_sign_in_cancel(login_id: String) -> Result<(), String> {
 /// The last good address a native login run printed; `None` once it ended.
 #[tauri::command]
 pub fn account_sign_in_url(login_id: String) -> Option<String> {
-    let _ = login_id;
-    None
+    kept_url(&login_id)
 }
 
 #[tauri::command]
