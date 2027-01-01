@@ -9,6 +9,7 @@ import {
   saveLayout,
   type WorkspaceState,
 } from "../../src/workspace/store";
+import { sameCss } from "../helpers/sameCss";
 import { installMatchMedia } from "../theme/harness";
 import { live, mocks, resetApi } from "../workspace/helpers";
 
@@ -122,7 +123,11 @@ test("layout_reads_sizes_or_equal_weights", async () => {
 test("layout_reads_sizes_or_equal_weights in the workspace", async () => {
   await show(twoPanes([3, 1]));
   await waitFor(() => expect(seen.columns.at(-1)).toEqual([3, 1]));
-  await waitFor(() => expect(columnsOf(grid())).toContain("minmax(0, 3fr) minmax(0, 1fr)"));
+  await waitFor(() =>
+    expect(columnsOf(grid())).toSatisfy((all: string[]) =>
+      all.some((c) => sameCss(c, "minmax(0, 3fr) minmax(0, 1fr)")),
+    ),
+  );
   await waitFor(() => expect(lastDivider()?.sizes).toEqual([3, 1]));
 
   await act(async () => {

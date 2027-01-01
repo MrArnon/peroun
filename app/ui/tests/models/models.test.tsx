@@ -4,6 +4,7 @@ import type { AgentEvent } from "../../src/agent-types";
 import * as api from "../../src/api";
 import { ChatView } from "../../src/chat/ChatView";
 import { ProfileForm } from "../../src/profiles/ProfileForm";
+import { sameCss } from "../helpers/sameCss";
 
 vi.mock("../../src/api", () => ({
   agentStart: vi.fn(),
@@ -220,7 +221,9 @@ test("an_open_picker_moves_left_to_stay_inside_a_narrow_pane", () => {
     mount();
     push(modelsEvent());
     fireEvent.click(screen.getByRole("button", { name: "Model: Sonnet Test" }));
-    expect(screen.getByRole("menu", { name: "Model" }).style.translate).toBe("-158px 0");
+    expect(screen.getByRole("menu", { name: "Model" }).style.translate).toSatisfy((v: string) =>
+      sameCss(v, "-158px 0"),
+    );
   } finally {
     spy.mockRestore();
   }
