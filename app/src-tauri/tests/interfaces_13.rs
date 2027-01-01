@@ -114,13 +114,11 @@ fn count(changes: &Changes, key: &str, from: &str, to: &str) -> usize {
 }
 
 fn first(changes: &Changes, key: &str, from: &str, to: &str) -> Seen {
-    changes
-        .lock()
-        .unwrap()
-        .iter()
+    let seen = changes.lock().unwrap().clone();
+    seen.iter()
         .find(|c| c.key == key && c.from == from && c.to == to)
         .cloned()
-        .unwrap_or_else(|| panic!("no {from} -> {to} for {key}: {:?}", changes.lock().unwrap()))
+        .unwrap_or_else(|| panic!("no {from} -> {to} for {key}: {seen:?}"))
 }
 
 #[test]
