@@ -859,11 +859,15 @@ pub(crate) fn own_entry(dir: &Path) -> bool {
     dir.parent().is_some_and(plain) && std::fs::symlink_metadata(dir).is_ok()
 }
 
-/// Whether `id` names an account connection, whose delete signs out and trashes its folder.
+/// Whether `id` names an account or agent connection, whose delete signs out and removes its
+/// folder.
 pub fn is_account(store: &ProfileStore, id: &str) -> bool {
-    store
-        .profile(id)
-        .is_ok_and(|p| matches!(p.kind, ProfileKind::Account { .. }))
+    store.profile(id).is_ok_and(|p| {
+        matches!(
+            p.kind,
+            ProfileKind::Account { .. } | ProfileKind::AgentAccount { .. }
+        )
+    })
 }
 
 /// `delete_with` with the native questions and the system's Trash; without the program or a
@@ -2483,7 +2487,12 @@ mod tests {
         store
             .save(profile("gw-fake-1", gateway), Some("fake-key".into()))
             .unwrap();
+        let agent = ProfileKind::AgentAccount {
+            agent: "codex-acp".into(),
+        };
+        store.save(profile("agent-fake-1", agent), None).unwrap();
         assert!(is_account(&store, "acct-fake-1"));
+        assert!(is_account(&store, "agent-fake-1"));
         assert!(!is_account(&store, "gw-fake-1"));
         assert!(!is_account(&store, INHERIT_ID));
         assert!(!is_account(&store, "none-fake"));
