@@ -69,7 +69,7 @@ export function InterruptedLine({
   };
   const keep = profileId === null ? [] : [profileId];
   // The record goes only once the start answers; a refused start keeps it with the error.
-  const resume = (run: () => void | Promise<unknown>) =>
+  const resume = (run: () => ReturnType<InterruptedLineProps["onResume"]>) =>
     why
       ? undefined
       : () => {
