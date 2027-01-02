@@ -131,3 +131,6 @@ budget: `SignInChooser` 4, `AccountSignIn` 5, `SignInGuide` 4 KiB; the first chu
 - **Harness fix**: `tests/p14-sign-in/harness.tsx` imports the mocked `src/api` when it loads, so
   the mock's factory (which resets its answers) runs before `resetAll` sets the world; without it
   the first mount of each file read the default profile list. No assertion changed.
+- **Fix round 1** (gate encoder): first chunk 173,193 B, the same 550,327 raw bytes as before
+  the round (0 B from this lane). `AccountSignIn` 5,070 B of 5 KiB (50 B left), `SignInGuide`
+  3,093 B, `SignInChooser` 2,487 B. Lane tests for the round: `tests/p14-sign-in-fix/`.
