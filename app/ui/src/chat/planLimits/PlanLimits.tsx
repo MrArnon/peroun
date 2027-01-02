@@ -8,9 +8,9 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { PlanLimit } from "../../agent-types";
-import { boxes } from "../drafts";
+import { boxes, subscribeDrafts } from "../drafts";
 import {
-  cancelContinue,
+  cancelToBox,
   continueAt,
   continueOf,
   moveContinue,
@@ -84,8 +84,15 @@ const shareOf = (l: PlanLimit) => (l.status === "reached" ? "limit reached" : sh
 function Continue({ sessionKey, top }: { sessionKey: string; top: PlanLimit }) {
   const sub = useCallback((cb: () => void) => subscribeContinue(cb), []);
   const pending = useSyncExternalStore(sub, () => continueOf(sessionKey));
+  const open = useSyncExternalStore(subscribeDrafts, () => boxes.has(sessionKey));
   const reset = top.status === "reached" ? top.resetsAt : null;
   const id = `${top.window}:${top.label}`;
+  const pressed = useRef(false);
+  // The pressed button gives way to the other one, which takes the focus.
+  const button = useCallback((el: HTMLButtonElement | null) => {
+    if (el && pressed.current) el.focus();
+    if (el) pressed.current = false;
+  }, []);
   useEffect(() => {
     if (reset !== null) moveContinue(sessionKey, continueAt(reset), id);
   }, [sessionKey, reset, id]);
@@ -94,11 +101,11 @@ function Continue({ sessionKey, top }: { sessionKey: string; top: PlanLimit }) {
       <p className="plan-limits-continue">
         Continues at {when(pending)} ·{" "}
         <button
+          ref={button}
           type="button"
           onClick={() => {
-            const back = cancelContinue(sessionKey);
-            const box = boxes.get(sessionKey);
-            if (back && box) box.set(box.get() ? `${box.get()}\n\n${back}` : back);
+            pressed.current = true;
+            cancelToBox(sessionKey);
           }}
         >
           Cancel
@@ -107,14 +114,16 @@ function Continue({ sessionKey, top }: { sessionKey: string; top: PlanLimit }) {
     );
   }
   // Only a chat with its message box open can continue.
-  if (reset === null || !boxes.has(sessionKey)) return null;
+  if (reset === null || !open) return null;
   const at = continueAt(reset);
   return (
     <button
+      ref={button}
       type="button"
       className="plan-limits-continue"
       onClick={() => {
         const box = boxes.get(sessionKey);
+        pressed.current = true;
         scheduleContinue(sessionKey, at, box?.get() ?? "", id);
         box?.set("");
       }}

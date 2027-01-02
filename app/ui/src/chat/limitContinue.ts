@@ -1,4 +1,5 @@
 import { setContinues } from "../workspace/continuesList";
+import { boxes } from "./drafts";
 
 type Send = (text: string) => void;
 type Entry = {
@@ -84,6 +85,13 @@ export function cancelContinue(key: string): string | null {
   entries.delete(key);
   changed();
   return e.back;
+}
+
+/** Drops the continue and puts its text back in the message box. */
+export function cancelToBox(key: string): void {
+  const back = cancelContinue(key);
+  const box = boxes.get(key);
+  if (back && box) box.set(box.get() ? `${box.get()}\n\n${back}` : back);
 }
 
 export const continueOf = (key: string): number | null => entries.get(key)?.at ?? null;

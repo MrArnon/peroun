@@ -414,7 +414,13 @@ export function Composer({
   }, [has]);
 
   useEffect(() => {
-    if (disabled) clearPendingAttachments(sessionKey);
+    if (!disabled) return;
+    clearPendingAttachments(sessionKey);
+    // The session ended: a continue waiting for a limit's reset goes, and its text comes back.
+    import("./limitContinue").then(
+      (l) => l.cancelToBox(sessionKey),
+      () => {},
+    );
   }, [disabled, sessionKey]);
 
   const send = () => {
