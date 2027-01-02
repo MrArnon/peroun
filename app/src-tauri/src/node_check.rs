@@ -102,9 +102,14 @@ impl EmptyDir {
         for _ in 0..8 {
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
             let dir = base.join(format!("peroun-node-check-{}-{n}", std::process::id()));
-            let mut builder = std::fs::DirBuilder::new();
             #[cfg(unix)]
-            std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+            let builder = {
+                let mut builder = std::fs::DirBuilder::new();
+                std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+                builder
+            };
+            #[cfg(not(unix))]
+            let builder = std::fs::DirBuilder::new();
             if builder.create(&dir).is_ok() {
                 return Some(EmptyDir(dir));
             }
