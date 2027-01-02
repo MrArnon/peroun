@@ -38,6 +38,7 @@ const renderApp = async (list: Promise<Record13[]>) => {
     defaultRow("fake-sid-8", { title: "Fake other work", updatedMs: 50 }),
   ]);
   mocks.interruptedList = vi.fn(() => list);
+  mocks.sessionParent = vi.fn().mockResolvedValue(null);
   const App = (await import("../../src/App")).default;
   render(<App />);
 };
