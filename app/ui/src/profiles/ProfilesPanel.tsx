@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
+import type { AgentAccountRow } from "../agent-types";
 import { type Profile, profileDelete, profileSave, profilesList } from "../api";
 import { PlanLimitsSlot } from "../chat/planLimits/PlanLimitsSlot";
 import { lazyPart, whenIdle } from "../ui/lazyPart";
@@ -16,6 +17,9 @@ const accountApi = () => import("./accountApi");
 
 const INHERIT = "inherit";
 const NEW = "\u0000new";
+const NOT_HERE = "Connections for this agent are not available on this system";
+
+const agentOf = (p: Profile) => (p.kind?.type === "agentAccount" ? p.kind.agent : null);
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -28,7 +32,24 @@ export function ProfilesPanel({ onChanged }: Props) {
   const [account, setAccount] = useState(false);
   const [defaultId, setDefaultId] = useState(INHERIT);
   const [error, setError] = useState<string | null>(null);
+  // Unknown until the rows load; a failed load keeps today's list.
+  const [rows, setRows] = useState<AgentAccountRow[] | null>(null);
+  const [newAgent, setNewAgent] = useState<string | undefined>(undefined);
   const rowId = useId();
+  const groupId = useId();
+
+  useEffect(() => {
+    let alive = true;
+    void accountApi()
+      .then((a) => a.agentsAccountRows())
+      .then(
+        (r) => alive && setRows(Array.isArray(r) ? r : null),
+        () => {},
+      );
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const reload = useCallback(async () => {
     try {
@@ -61,14 +82,29 @@ export function ProfilesPanel({ onChanged }: Props) {
     }
   };
 
-  const newForm = (asAccount: boolean) => {
+  const newForm = (asAccount: boolean, agent?: string) => {
     setSelected(NEW);
     setAccount(asAccount);
+    setNewAgent(agent);
     setFresh((n) => n + 1);
   };
+  const newConnection = (agent: string) => newForm(false, agent);
 
-  // A default whose connection is gone reads as "Use my settings".
-  const shownDefault = profiles.some((p) => p.id === defaultId) ? defaultId : INHERIT;
+  // A default whose connection is gone, or another agent's, reads as "Use my settings".
+  const shownDefault = profiles.some((p) => p.id === defaultId && !agentOf(p))
+    ? defaultId
+    : INHERIT;
+
+  const rowFor = (agent: string) => rows?.find((r) => r.id === agent) ?? null;
+  const offSystem = (p: Profile) => {
+    const agent = agentOf(p);
+    return agent !== null && rows !== null && rowFor(agent)?.kind !== "folder";
+  };
+  const others = (rows ?? []).filter(
+    (r) =>
+      r.ready &&
+      (r.kind === "own" || (r.kind === "folder" && !profiles.some((p) => agentOf(p) === r.id))),
+  );
 
   useEffect(() => {
     reload();
@@ -115,18 +151,29 @@ export function ProfilesPanel({ onChanged }: Props) {
             >
               {p.name}
             </button>
-            {(p.id === INHERIT || p.kind.type === "account") && (
-              <Suspense>
-                <AccountSignIn
-                  connection={p.id}
-                  place="row"
-                  onSignedIn={reload}
-                  onAddAccount={() => newForm(true)}
-                  describedBy={`${rowId}-${i}`}
-                />
-              </Suspense>
+            {agentOf(p) && (
+              <span className="profile-agent">
+                {" "}
+                (<code>{rowFor(agentOf(p) ?? "")?.command ?? agentOf(p)}</code>)
+              </span>
             )}
-            {p.id === shownDefault ? (
+            {offSystem(p) ? (
+              <span className="settings-hint">{NOT_HERE}</span>
+            ) : (
+              (p.id === INHERIT || p.kind.type === "account" || agentOf(p)) && (
+                <Suspense>
+                  <AccountSignIn
+                    connection={p.id}
+                    place="row"
+                    onSignedIn={reload}
+                    onAddAccount={() => newForm(true)}
+                    onNewConnection={newConnection}
+                    describedBy={`${rowId}-${i}`}
+                  />
+                </Suspense>
+              )
+            )}
+            {agentOf(p) ? null : p.id === shownDefault ? (
               <span className="profile-default">Default</span>
             ) : (
               <button
@@ -138,7 +185,7 @@ export function ProfilesPanel({ onChanged }: Props) {
                 Make default
               </button>
             )}
-            <PlanLimitsSlot connection={p.id} kind={p.kind?.type} place="row" />
+            {!agentOf(p) && <PlanLimitsSlot connection={p.id} kind={p.kind?.type} place="row" />}
             {p.id !== INHERIT && (
               <button
                 type="button"
@@ -152,6 +199,44 @@ export function ProfilesPanel({ onChanged }: Props) {
           </li>
         ))}
       </ul>
+      {others.length > 0 && (
+        <section className="profiles-other-agents" aria-labelledby={groupId}>
+          <h4 id={groupId}>Other agents</h4>
+          <ul>
+            {others.map((r) => (
+              <li key={r.id}>
+                <span id={`${groupId}-${r.id}`}>
+                  <code>{r.command}</code>
+                  {r.kind === "folder" && ": a folder of its own"}
+                </span>
+                {r.kind === "own" ? (
+                  <Suspense>
+                    <AccountSignIn
+                      own={r.id}
+                      place="row"
+                      onSignedIn={reload}
+                      onNewConnection={newConnection}
+                      describedBy={`${groupId}-${r.id}`}
+                    />
+                  </Suspense>
+                ) : (
+                  <button
+                    type="button"
+                    className="dialog-button"
+                    aria-describedby={`${groupId}-${r.id}`}
+                    onClick={() => newConnection(r.id)}
+                  >
+                    New connection…
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <Suspense>
+        <AccountSignIn place="list" onSignedIn={reload} onNewConnection={newConnection} />
+      </Suspense>
       <button type="button" className="dialog-button" onClick={() => newForm(false)}>
         New profile
       </button>
@@ -165,6 +250,9 @@ export function ProfilesPanel({ onChanged }: Props) {
             onSave={save}
             focusFirst={!current && fresh > 0}
             account={!current && account}
+            rows={rows}
+            agent={current ? undefined : newAgent}
+            onNewConnection={newConnection}
           />
         </Suspense>
       )}

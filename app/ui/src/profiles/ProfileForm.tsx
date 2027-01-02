@@ -1,7 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import type { AgentAccountRow } from "../agent-types";
 import type { Models, Profile, ProfileKind } from "../api";
 import { useFieldText } from "../ui/field";
 import { Icon } from "../ui/icons";
+
+const AccountSignIn = lazy(() => import("./AccountSignIn"));
 
 type KindType =
   | Exclude<ProfileKind["type"], "inherit" | "account" | "agentAccount">
@@ -36,7 +39,42 @@ type Props = {
   focusFirst?: boolean;
   // A new profile that starts on the subscription account kind.
   account?: boolean;
+  // The agents' rows; none keeps the default agent's form.
+  rows?: AgentAccountRow[] | null;
+  // A new connection's agent, chosen elsewhere.
+  agent?: string;
+  onNewConnection?: (agent: string) => void;
 };
+
+const NOT_INSTALLED = "Not installed";
+const FOLDER_LINE = "A folder of its own.";
+const OWN_LINE = "Its own sign-in, one account, in your own setup.";
+const OWN_FORM_LINE =
+  "Peroun adds no connection for this agent: its sessions use its own sign-in and settings.";
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+function optionText(r: AgentAccountRow): string {
+  if (r.kind === "folder") return `${r.command}, a folder of its own`;
+  if (r.kind === "own") return `${r.command}, its own sign-in, one account, in your own setup`;
+  return r.command;
+}
+
+function reason(r: AgentAccountRow) {
+  if (r.missing)
+    return (
+      <>
+        <code>{r.command}</code>: needs <code>{r.missing}</code>
+      </>
+    );
+  if (r.unavailable)
+    return (
+      <>
+        <code>{r.command}</code>: {lowerFirst(r.unavailable)}
+      </>
+    );
+  return null;
+}
 
 const blank = (v: string): string | null => (v.trim() === "" ? null : v.trim());
 
@@ -55,7 +93,35 @@ function initialType(kind: ProfileKind | undefined, account: boolean): KindType 
   return account ? "account:subscription" : "anthropicApiKey";
 }
 
-export function ProfileForm({ profile, onSave, focusFirst = false, account = false }: Props) {
+export function ProfileForm({
+  profile,
+  onSave,
+  focusFirst = false,
+  account = false,
+  rows,
+  agent,
+  onNewConnection,
+}: Props) {
+  const listed = (rows ?? []).filter((r) => r.unavailable !== NOT_INSTALLED);
+  const savedAgent = profile?.kind?.type === "agentAccount" ? profile.kind.agent : null;
+  const [agentId, setAgentId] = useState(() =>
+    !profile && agent && listed.some((r) => r.id === agent && r.ready) ? agent : "",
+  );
+  const chosenAgent = savedAgent ?? agentId;
+  const chosenRow = listed.find((r) => r.id === chosenAgent) ?? null;
+  const mode: "default" | "folder" | "own" = savedAgent
+    ? "folder"
+    : chosenRow?.kind === "own"
+      ? "own"
+      : chosenRow?.kind === "folder"
+        ? "folder"
+        : "default";
+  const showAgent = !profile && listed.length > 0;
+  const reasons = listed.filter((r) => !r.ready && reason(r));
+  const agentFieldId = useId();
+  const reasonsId = useId();
+  const kindLineId = useId();
+  const agentField = useRef<HTMLSelectElement>(null);
   const [name, setName] = useState(profile?.name ?? "");
   const [type, setType] = useState<KindType>(() => initialType(profile?.kind, account));
   const [baseUrl, setBaseUrl] = useState(profile ? field(profile.kind, "baseUrl") : "");
@@ -77,12 +143,14 @@ export function ProfileForm({ profile, onSave, focusFirst = false, account = fal
   const savedId = useId();
   const headingId = useId();
 
-  const needsKey = type === "anthropicApiKey" || type === "gateway";
+  const forDefault = mode === "default";
+  const needsKey = forDefault && (type === "anthropicApiKey" || type === "gateway");
   const show = attempts > 0;
   const nameMissing = name.trim() === "";
-  const baseUrlMissing = type === "gateway" && baseUrl.trim() === "";
-  const regionMissing = (type === "bedrock" || type === "vertex") && region.trim() === "";
-  const projectMissing = type === "vertex" && projectId.trim() === "";
+  const baseUrlMissing = forDefault && type === "gateway" && baseUrl.trim() === "";
+  const regionMissing =
+    forDefault && (type === "bedrock" || type === "vertex") && region.trim() === "";
+  const projectMissing = forDefault && type === "vertex" && projectId.trim() === "";
   const valid = !nameMissing && !baseUrlMissing && !regionMissing && !projectMissing;
 
   const nameText = useFieldText(
@@ -125,15 +193,27 @@ export function ProfileForm({ profile, onSave, focusFirst = false, account = fal
   // Tiers saved for another connection stay visible so they can still be changed or cleared.
   const showAdvanced = type === "gateway" || hasTiers;
 
+  // The agent field may arrive with the rows, after the name field had focus.
   useEffect(() => {
-    if (focusFirst) nameField.current?.focus();
-  }, [focusFirst]);
+    if (!focusFirst) return;
+    const at = document.activeElement;
+    if (at && at !== nameField.current && form.current?.contains(at)) return;
+    (showAgent ? agentField.current : nameField.current)?.focus();
+  }, [focusFirst, showAgent]);
 
   useEffect(() => {
     if (attempts > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [attempts]);
 
   function build(): Profile {
+    if (mode === "folder")
+      return {
+        id: profile?.id ?? newId(),
+        name: name.trim(),
+        kind: { type: "agentAccount", agent: chosenAgent },
+        models: null,
+        hasSecret: profile?.hasSecret ?? false,
+      };
     let kind: ProfileKind;
     if (type === "gateway") kind = { type, baseUrl: baseUrl.trim() };
     else if (type === "bedrock")
@@ -178,182 +258,277 @@ export function ProfileForm({ profile, onSave, focusFirst = false, account = fal
       }}
     >
       {!profile && <h4 id={headingId}>New profile</h4>}
-      <fieldset className="field-group">
-        <legend>Profile</legend>
+      {showAgent && (
         <div className="field">
-          <label>
-            Name
-            <input
-              ref={nameField}
-              value={name}
-              aria-required="true"
-              aria-invalid={nameText.invalid}
-              aria-describedby={nameText.describedBy}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          {nameText.note}
-        </div>
-        <div className="field">
-          <label>
-            Connection
-            <select
-              value={type}
-              aria-describedby={typeText.describedBy}
-              onChange={(e) => setType(e.target.value as KindType)}
-            >
-              {(Object.keys(KIND_LABEL) as KindType[]).map((k) => (
-                <option key={k} value={k}>
-                  {KIND_LABEL[k]}
-                </option>
+          <label htmlFor={agentFieldId}>Agent</label>
+          <select
+            id={agentFieldId}
+            ref={agentField}
+            value={agentId}
+            aria-describedby={
+              [reasons.length > 0 ? reasonsId : "", chosenRow?.kind ? kindLineId : ""]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
+            onChange={(e) => setAgentId(e.target.value)}
+          >
+            <option value="">Default agent</option>
+            {listed.map((r) => (
+              <option key={r.id} value={r.id} disabled={!r.ready}>
+                {optionText(r)}
+              </option>
+            ))}
+          </select>
+          {reasons.length > 0 && (
+            <ul id={reasonsId} className="settings-hint">
+              {reasons.map((r) => (
+                <li key={r.id}>{reason(r)}</li>
               ))}
-            </select>
-          </label>
-          {typeText.note}
+            </ul>
+          )}
         </div>
-      </fieldset>
-      <fieldset className="field-group">
-        <legend>Access</legend>
-        {type.startsWith("account:") && (
-          <p className="settings-hint">
-            Signs in to the default agent, <code>claude</code>, with a sign-in of its own in a
-            folder of its own. {ACCOUNT_HINT}
-          </p>
-        )}
-        {type === "gateway" && (
-          <div className="field">
-            <label>
-              Base URL
-              <input
-                value={baseUrl}
-                aria-required="true"
-                aria-invalid={baseUrlText.invalid}
-                aria-describedby={baseUrlText.describedBy}
-                onChange={(e) => setBaseUrl(e.target.value)}
-              />
-            </label>
-            {baseUrlText.note}
-          </div>
-        )}
-        {(type === "bedrock" || type === "vertex") && (
-          <div className="field">
-            <label>
-              Region
-              <input
-                value={region}
-                aria-required="true"
-                aria-invalid={regionText.invalid}
-                aria-describedby={regionText.describedBy}
-                onChange={(e) => setRegion(e.target.value)}
-              />
-            </label>
-            {regionText.note}
-          </div>
-        )}
-        {type === "bedrock" && (
-          <div className="field">
-            <label>
-              Credentials profile
-              <input
-                value={awsProfile}
-                aria-describedby={awsText.describedBy}
-                onChange={(e) => setAwsProfile(e.target.value)}
-              />
-            </label>
-            {awsText.note}
-          </div>
-        )}
-        {type === "vertex" && (
-          <div className="field">
-            <label>
-              Project ID
-              <input
-                value={projectId}
-                aria-required="true"
-                aria-invalid={projectText.invalid}
-                aria-describedby={projectText.describedBy}
-                onChange={(e) => setProjectId(e.target.value)}
-              />
-            </label>
-            {projectText.note}
-          </div>
-        )}
-        {needsKey && (
-          <div className="field">
-            <label>
-              API key
-              <input
-                type="password"
-                autoComplete="off"
-                value={secret}
-                aria-describedby={keyText.describedBy}
-                onChange={(e) => setSecret(e.target.value)}
-              />
-            </label>
-            {profile?.hasSecret && (
-              <span id={savedId} className="field-saved">
-                Key saved
-              </span>
-            )}
-            {keyText.note}
-          </div>
-        )}
-      </fieldset>
-      <fieldset className="field-group">
-        <legend>Models</legend>
-        <div className="field">
-          <label>
-            Default model
-            <input
-              value={defaultModel}
-              placeholder="Provider's default"
-              spellCheck={false}
-              autoComplete="off"
-              aria-describedby={defaultModelText.describedBy}
-              onChange={(e) => setDefaultModel(e.target.value)}
+      )}
+      {savedAgent && (
+        <p className="settings-hint">
+          Agent: <code>{savedAgent}</code>
+        </p>
+      )}
+      {chosenRow?.kind && (
+        <p id={kindLineId} className="settings-hint">
+          {chosenRow.kind === "folder" ? FOLDER_LINE : OWN_LINE} {chosenRow.why}
+        </p>
+      )}
+      {mode === "own" && chosenRow ? (
+        <>
+          <p className="settings-hint">{OWN_FORM_LINE}</p>
+          <Suspense>
+            <AccountSignIn
+              place="form"
+              own={chosenRow.id}
+              focus={{ to: "agent", id: chosenRow.id }}
+              onNewConnection={onNewConnection}
             />
-          </label>
-          {defaultModelText.note}
-        </div>
-        {showAdvanced && (
-          <>
-            <button
-              type="button"
-              className="field-disclosure"
-              aria-expanded={advanced}
-              aria-controls={advanced ? advancedId : undefined}
-              onClick={() => setAdvanced((v) => !v)}
-            >
-              <Icon name={advanced ? "chevron-down" : "chevron-right"} />
-              Advanced
-            </button>
-            {advanced && (
-              <div id={advancedId} className="field-advanced">
-                {MODEL_KEYS.map((m) => (
-                  <div className="field" key={m}>
+          </Suspense>
+        </>
+      ) : (
+        <>
+          <fieldset className="field-group">
+            <legend>Profile</legend>
+            <div className="field">
+              <label>
+                Name
+                <input
+                  ref={nameField}
+                  value={name}
+                  aria-required="true"
+                  aria-invalid={nameText.invalid}
+                  aria-describedby={nameText.describedBy}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              {nameText.note}
+            </div>
+            <div className="field">
+              <label>
+                Connection
+                <select
+                  value={forDefault ? type : "subscription"}
+                  aria-describedby={typeText.describedBy}
+                  onChange={(e) => forDefault && setType(e.target.value as KindType)}
+                >
+                  {forDefault ? (
+                    (Object.keys(KIND_LABEL) as KindType[]).map((k) => (
+                      <option key={k} value={k}>
+                        {KIND_LABEL[k]}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="subscription">Subscription account</option>
+                  )}
+                </select>
+              </label>
+              {typeText.note}
+            </div>
+          </fieldset>
+          {mode === "folder" && (
+            <>
+              <p className="settings-hint">
+                Signs in to <code>{chosenAgent}</code> with a sign-in of its own in a folder of its
+                own. Starts with none of your own settings for it.
+              </p>
+              {!profile ? (
+                <p className="settings-hint">Save this connection, then sign in to it.</p>
+              ) : chosenRow?.kind === "folder" ? (
+                <Suspense>
+                  <AccountSignIn
+                    place="form"
+                    connection={profile.id}
+                    focus={{ to: "connection", id: profile.id }}
+                    onNewConnection={onNewConnection}
+                  />
+                </Suspense>
+              ) : null}
+            </>
+          )}
+          {forDefault && (
+            <>
+              <fieldset className="field-group">
+                <legend>Access</legend>
+                {type.startsWith("account:") && (
+                  <p className="settings-hint">
+                    Signs in to the default agent, <code>claude</code>, with a sign-in of its own in
+                    a folder of its own. {ACCOUNT_HINT}
+                  </p>
+                )}
+                {type === "gateway" && (
+                  <div className="field">
                     <label>
-                      {TIER_LABEL[m]}
+                      Base URL
                       <input
-                        value={models[m]}
-                        spellCheck={false}
-                        autoComplete="off"
-                        aria-describedby={modelsText.describedBy}
-                        onChange={(e) => setModels((cur) => ({ ...cur, [m]: e.target.value }))}
+                        value={baseUrl}
+                        aria-required="true"
+                        aria-invalid={baseUrlText.invalid}
+                        aria-describedby={baseUrlText.describedBy}
+                        onChange={(e) => setBaseUrl(e.target.value)}
                       />
                     </label>
+                    {baseUrlText.note}
                   </div>
-                ))}
-                {modelsText.note}
-              </div>
-            )}
-          </>
-        )}
-      </fieldset>
-      <div className="form-actions">
-        <button type="submit" className="dialog-button" data-variant="primary">
-          Save
-        </button>
-      </div>
+                )}
+                {(type === "bedrock" || type === "vertex") && (
+                  <div className="field">
+                    <label>
+                      Region
+                      <input
+                        value={region}
+                        aria-required="true"
+                        aria-invalid={regionText.invalid}
+                        aria-describedby={regionText.describedBy}
+                        onChange={(e) => setRegion(e.target.value)}
+                      />
+                    </label>
+                    {regionText.note}
+                  </div>
+                )}
+                {type === "bedrock" && (
+                  <div className="field">
+                    <label>
+                      Credentials profile
+                      <input
+                        value={awsProfile}
+                        aria-describedby={awsText.describedBy}
+                        onChange={(e) => setAwsProfile(e.target.value)}
+                      />
+                    </label>
+                    {awsText.note}
+                  </div>
+                )}
+                {type === "vertex" && (
+                  <div className="field">
+                    <label>
+                      Project ID
+                      <input
+                        value={projectId}
+                        aria-required="true"
+                        aria-invalid={projectText.invalid}
+                        aria-describedby={projectText.describedBy}
+                        onChange={(e) => setProjectId(e.target.value)}
+                      />
+                    </label>
+                    {projectText.note}
+                  </div>
+                )}
+                {needsKey && (
+                  <div className="field">
+                    <label>
+                      API key
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        value={secret}
+                        aria-describedby={keyText.describedBy}
+                        onChange={(e) => setSecret(e.target.value)}
+                      />
+                    </label>
+                    {profile?.hasSecret && (
+                      <span id={savedId} className="field-saved">
+                        Key saved
+                      </span>
+                    )}
+                    {keyText.note}
+                  </div>
+                )}
+              </fieldset>
+              <fieldset className="field-group">
+                <legend>Models</legend>
+                <div className="field">
+                  <label>
+                    Default model
+                    <input
+                      value={defaultModel}
+                      placeholder="Provider's default"
+                      spellCheck={false}
+                      autoComplete="off"
+                      aria-describedby={defaultModelText.describedBy}
+                      onChange={(e) => setDefaultModel(e.target.value)}
+                    />
+                  </label>
+                  {defaultModelText.note}
+                </div>
+                {showAdvanced && (
+                  <>
+                    <button
+                      type="button"
+                      className="field-disclosure"
+                      aria-expanded={advanced}
+                      aria-controls={advanced ? advancedId : undefined}
+                      onClick={() => setAdvanced((v) => !v)}
+                    >
+                      <Icon name={advanced ? "chevron-down" : "chevron-right"} />
+                      Advanced
+                    </button>
+                    {advanced && (
+                      <div id={advancedId} className="field-advanced">
+                        {MODEL_KEYS.map((m) => (
+                          <div className="field" key={m}>
+                            <label>
+                              {TIER_LABEL[m]}
+                              <input
+                                value={models[m]}
+                                spellCheck={false}
+                                autoComplete="off"
+                                aria-describedby={modelsText.describedBy}
+                                onChange={(e) =>
+                                  setModels((cur) => ({ ...cur, [m]: e.target.value }))
+                                }
+                              />
+                            </label>
+                          </div>
+                        ))}
+                        {modelsText.note}
+                      </div>
+                    )}
+                  </>
+                )}
+              </fieldset>
+            </>
+          )}
+          {forDefault && showAgent && (
+            <Suspense>
+              <AccountSignIn
+                place="form"
+                focus={{ to: "default" }}
+                onNewConnection={onNewConnection}
+              />
+            </Suspense>
+          )}
+          <div className="form-actions">
+            <button type="submit" className="dialog-button" data-variant="primary">
+              Save
+            </button>
+          </div>
+        </>
+      )}
     </form>
   );
 }

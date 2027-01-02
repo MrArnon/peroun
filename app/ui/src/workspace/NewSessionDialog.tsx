@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
+import type { AgentAccountRow } from "../agent-types";
 import {
   type AgentInfo,
   agentsList,
   chooseFolder,
   knownRepos,
+  type Profile,
   type ProfileOption,
   profilesList,
   usableFolders,
@@ -62,12 +64,41 @@ const readAgent = () => {
 const CHOOSE = "\u0000choose";
 const INHERIT: ProfileOption = { id: "inherit", name: "Use my settings" };
 
+type Option = ProfileOption & { kind?: Profile["kind"] };
+const agentOf = (p: Option) => (p.kind?.type === "agentAccount" ? p.kind.agent : null);
+
+// The Profile choices and the line under them, for the chosen agent.
+function profileChoice(
+  agent: string,
+  profiles: Option[],
+  rows: AgentAccountRow[] | null,
+): { options: Option[]; line: string } {
+  if (!agent)
+    return {
+      options: profiles.filter((p) => !agentOf(p)),
+      line: "The connection and models this session uses.",
+    };
+  if (!rows)
+    return {
+      options: [INHERIT],
+      line: "Only the default agent uses connection profiles; this agent uses its own configuration",
+    };
+  if (rows.find((r) => r.id === agent)?.kind !== "folder")
+    return { options: [INHERIT], line: "This agent uses its own sign-in and settings." };
+  const own = profiles.filter((p) => agentOf(p) === agent);
+  return own.length > 0
+    ? { options: [INHERIT, ...own], line: "Use my settings, or a connection of this agent's own." }
+    : { options: [INHERIT], line: "Add a connection for this agent under Settings, Connections." };
+}
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
   const [known, setKnown] = useState<string[]>([]);
   const [recent, setRecent] = useState<string[]>(readRecent);
-  const [profiles, setProfiles] = useState<ProfileOption[]>([INHERIT]);
+  const [profiles, setProfiles] = useState<Option[]>([INHERIT]);
+  // Unknown until the rows load; without them another agent keeps today's line.
+  const [rows, setRows] = useState<AgentAccountRow[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [folder, setFolder] = useState("");
   const [mode, setMode] = useState(() => startMode() ?? "");
@@ -125,12 +156,9 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
       : "What the agent may do without asking. Use my settings keeps the mode from your agent's own settings.",
     null,
   );
-  const profileText = useFieldText(
-    agent
-      ? "Only the default agent uses connection profiles; this agent uses its own configuration"
-      : "The connection and models this session uses.",
-    null,
-  );
+  const choice = profileChoice(agent, profiles, rows);
+  const profileShown = choice.options.some((o) => o.id === profileId) ? profileId : INHERIT.id;
+  const profileText = useFieldText(choice.line, null);
   const worktreeText = useFieldText(
     "Starts on a new branch in its own folder, so your checkout stays as it is.",
     null,
@@ -166,9 +194,14 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
       );
     }
     // The Profile starts on the stored default; one that is gone reads as "Use my settings".
-    const storedDefault = import("../profiles/accountApi")
-      .then((a) => a.profilesDefaultGet())
-      .catch(() => INHERIT.id);
+    const account = import("../profiles/accountApi");
+    const storedDefault = account.then((a) => a.profilesDefaultGet()).catch(() => INHERIT.id);
+    account
+      .then((a) => a.agentsAccountRows())
+      .then(
+        (r) => alive && Array.isArray(r) && setRows(r),
+        () => {},
+      );
     Promise.all([profilesList(), storedDefault]).then(
       ([p, chosen]) => {
         if (!alive) return;
@@ -258,7 +291,7 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
           onStart({
             repo,
             permissionMode: agent ? "" : mode,
-            profileId: agent ? INHERIT.id : profileId,
+            profileId: profileShown,
             agentId: agent || null,
             worktree: useWorktree ? { description, ticket: needsTicket ? ticket : "" } : null,
           });
@@ -316,6 +349,8 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
                 aria-describedby={agentText.describedBy}
                 onChange={(e) => {
                   agentTouched.current = true;
+                  profileTouched.current = true;
+                  setProfileId(INHERIT.id);
                   setAgent(e.target.value);
                 }}
               >
@@ -361,15 +396,15 @@ export function NewSessionDialog({ onStart, onCancel, onError }: Props) {
             <label>
               Profile
               <select
-                value={agent ? INHERIT.id : profileId}
-                disabled={!!agent}
+                value={profileShown}
+                disabled={!!agent && choice.options.length < 2}
                 aria-describedby={profileText.describedBy}
                 onChange={(e) => {
                   profileTouched.current = true;
                   setProfileId(e.target.value);
                 }}
               >
-                {profiles.map((p) => (
+                {choice.options.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
