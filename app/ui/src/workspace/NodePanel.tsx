@@ -70,7 +70,17 @@ export function NodePanel({ where, status }: NodePanelProps) {
   const titleId = useId();
   const os = osName();
   const install = os === "linux" ? null : LINES[os];
-  const closed = cur.state === "ok" || (where === "start" && cur.state === "endingSoon");
+  const closes = (s: NodeStatus) =>
+    s.state === "ok" || (where === "start" && s.state === "endingSoon");
+  const closed = closes(cur);
+  const checkButton = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+
+  useEffect(() => {
+    if (checking || !refocus.current) return;
+    refocus.current = false;
+    checkButton.current?.focus();
+  }, [checking]);
 
   useEffect(() => {
     if (!closed || !focusTo.current) return;
@@ -86,19 +96,25 @@ export function NodePanel({ where, status }: NodePanelProps) {
   if (closed || hidden) return null;
 
   const recheck = () => {
+    refocus.current = document.activeElement === checkButton.current;
     setChecking(true);
     setLine("");
     new Promise<NodeStatus>((answer) => answer(nodeStatus(true)))
       .then(
         (next) => {
-          if (next.state === "ok" && root.current) {
+          if (closes(next) && root.current) {
+            refocus.current = false;
             focusTo.current =
               where === "settings"
                 ? (root.current.parentElement?.closest("section") ?? null)
                 : startTarget(root.current);
           }
           setCur(next);
-          setLine(next.path ? `Still Node.js ${next.version ?? ""}` : "Still not found");
+          setLine(
+            next.state === "missing" || next.state === "unreadable"
+              ? "Still not found"
+              : `Still Node.js ${next.version}`,
+          );
         },
         () => {},
       )
@@ -153,7 +169,7 @@ export function NodePanel({ where, status }: NodePanelProps) {
         </button>
       </p>
       <div className="node-panel-actions">
-        <button type="button" disabled={checking} onClick={recheck}>
+        <button ref={checkButton} type="button" disabled={checking} onClick={recheck}>
           {checking ? "Checking…" : "Check again"}
         </button>
         <button type="button" onClick={notNow}>
