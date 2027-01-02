@@ -21,6 +21,10 @@ pub trait PowerBackend: Send + Sync {
     fn holding(&self) -> bool {
         true
     }
+    /// False while a hold just taken may still end at once; it shows as held only after.
+    fn confirmed(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -184,7 +188,7 @@ impl PowerState {
     }
 
     fn view_of(&self, c: &Counts) -> PowerView {
-        let held = c.held.is_some();
+        let held = c.held.is_some() && self.backend.confirmed();
         PowerView {
             held,
             working: c.chat.saturating_add(c.reported),
@@ -198,18 +202,21 @@ impl PowerState {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+const NO_HOLD: &str = "Keeping awake is not available on this system yet.";
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 struct NoHold;
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 impl PowerBackend for NoHold {
     fn hold(&self, _display: bool) -> Result<(), String> {
-        Ok(())
+        Err(NO_HOLD.to_string())
     }
 
     fn release(&self) {}
 
     fn note(&self) -> Option<String> {
-        None
+        Some(NO_HOLD.to_string())
     }
 }
 
@@ -219,17 +226,21 @@ impl PowerBackend for NoHold {
 mod child {
     use std::io::{BufRead, BufReader};
     use std::process::{Child, ChildStdin, Command, Stdio};
-    use std::sync::mpsc::{self, Receiver};
+    use std::sync::mpsc::{self, Receiver, TryRecvError};
     use std::time::{Duration, Instant};
 
     const REAP_WAIT: Duration = Duration::from_secs(5);
     const FIRST_LINE_WAIT: Duration = Duration::from_millis(500);
+    // A child that refuses (no logind or bus) exits at once; one that lives this long holds.
+    const CONFIRM: Duration = Duration::from_millis(500);
     const ENDED: &str = "The system ended the keep-awake hold.";
 
     pub(super) struct Held {
         child: Option<Child>,
         stdin: Option<ChildStdin>,
         first_err: Receiver<Option<String>>,
+        started: Instant,
+        exited: Option<Instant>,
     }
 
     impl Held {
@@ -254,17 +265,27 @@ mod child {
                 child: Some(child),
                 stdin,
                 first_err,
+                started: Instant::now(),
+                exited: None,
             })
         }
 
-        /// Once the child has ended by itself, its first line on stderr.
+        pub(super) fn confirmed(&self) -> bool {
+            self.exited.is_none() && self.started.elapsed() >= CONFIRM
+        }
+
+        /// Once the child has ended by itself, its first line on stderr; never waits for it.
         pub(super) fn ended(&mut self) -> Option<String> {
             let child = self.child.as_mut()?;
             if matches!(child.try_wait(), Ok(None)) {
                 return None;
             }
-            let line = self.first_err.recv_timeout(FIRST_LINE_WAIT).ok().flatten();
-            Some(line.unwrap_or_else(|| ENDED.to_string()))
+            let exited = *self.exited.get_or_insert_with(Instant::now);
+            match self.first_err.try_recv() {
+                Ok(line) => Some(line.unwrap_or_else(|| ENDED.to_string())),
+                Err(TryRecvError::Empty) if exited.elapsed() < FIRST_LINE_WAIT => None,
+                Err(_) => Some(ENDED.to_string()),
+            }
         }
     }
 
@@ -325,6 +346,12 @@ impl PowerBackend for ChildBackend {
         self.missing.clone().or_else(|| lock(&self.ended).clone())
     }
 
+    fn confirmed(&self) -> bool {
+        lock(&self.held)
+            .as_ref()
+            .is_some_and(child::Held::confirmed)
+    }
+
     fn holding(&self) -> bool {
         let mut held = lock(&self.held);
         let Some(line) = held.as_mut().map(child::Held::ended) else {
@@ -379,10 +406,25 @@ pub fn linux_backend_in(dirs: Vec<std::path::PathBuf>) -> Box<dyn PowerBackend> 
     let path = std::env::join_paths(dirs).unwrap_or_default();
     let found = peroun_paths::find_program(&["systemd-inhibit"], &path, None);
     let build = found.map(|program| -> Build {
+        // Read off the caller's thread while the app starts, so a first hold seldom waits.
+        let probe = {
+            let program = program.clone();
+            std::thread::Builder::new()
+                .name("peroun-inhibit-help".to_string())
+                .spawn(move || offers_no_ask_password(&program))
+                .ok()
+        };
+        let probe = Mutex::new(probe);
         let asks = std::sync::OnceLock::new();
         Box::new(move |_display: bool| {
             let mut command = std::process::Command::new(&program);
-            if *asks.get_or_init(|| offers_no_ask_password(&program)) {
+            let flag = asks.get_or_init(|| {
+                lock(&probe)
+                    .take()
+                    .and_then(|read| read.join().ok())
+                    .unwrap_or_else(|| offers_no_ask_password(&program))
+            });
+            if *flag {
                 command.arg("--no-ask-password");
             }
             command
@@ -444,4 +486,100 @@ pub fn keep_awake_thread_alive() -> bool {
 #[tauri::command]
 pub fn power_state(state: tauri::State<'_, PowerState>) -> PowerView {
     state.view()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[test]
+    fn no_hold_never_claims_a_hold() {
+        let power = PowerState::new(Box::new(NoHold), Box::new(Instant::now), Box::new(|_| {}));
+        power.chat_running(1);
+        let view = power.view();
+        assert!(!view.held);
+        assert_eq!(view.note.as_deref(), Some(NO_HOLD));
+    }
+
+    #[cfg(unix)]
+    fn shell_backend(script: &'static str) -> Box<dyn PowerBackend> {
+        let build = move |_display: bool| {
+            let mut command = std::process::Command::new("/bin/sh");
+            command.args(["-c", script]);
+            command
+        };
+        Box::new(ChildBackend {
+            build: Some(Box::new(build)),
+            missing: None,
+            held: Mutex::default(),
+            ended: Mutex::default(),
+        })
+    }
+
+    #[cfg(unix)]
+    fn recording(backend: Box<dyn PowerBackend>) -> (PowerState, std::sync::Arc<Mutex<Vec<bool>>>) {
+        let seen = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let sink = std::sync::Arc::clone(&seen);
+        let emit = Box::new(move |v: &PowerView| lock(&sink).push(v.held));
+        (PowerState::new(backend, Box::new(Instant::now), emit), seen)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_immediate_exit_never_shows_as_held() {
+        let (power, seen) = recording(shell_backend("echo 'fake bus refusal' >&2; exit 1"));
+        power.chat_running(1);
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(3) {
+            power.tick();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            !lock(&seen).contains(&true),
+            "emitted held: {:?}",
+            lock(&seen)
+        );
+        assert_eq!(power.view().note.as_deref(), Some("fake bus refusal"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_living_child_shows_as_held_after_the_confirm() {
+        let (power, seen) = recording(shell_backend("exec cat"));
+        power.chat_running(1);
+        assert!(!power.view().held);
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(5) && !lock(&seen).contains(&true) {
+            std::thread::sleep(Duration::from_millis(50));
+            power.tick();
+        }
+        assert!(power.view().held);
+        assert_eq!(
+            *lock(&seen),
+            vec![false, true],
+            "working shown, then held once"
+        );
+        power.release_all();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_exit_with_stderr_kept_open_does_not_block() {
+        let backend = shell_backend("sleep 2 >&2 & exit 1");
+        backend.hold(false).expect("spawned");
+        std::thread::sleep(Duration::from_millis(300));
+        let start = Instant::now();
+        let first = backend.holding();
+        assert!(
+            start.elapsed() < Duration::from_millis(100),
+            "holding() waited"
+        );
+        let start = Instant::now();
+        while backend.holding() && start.elapsed() < Duration::from_secs(3) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(!backend.holding(), "first {first}");
+        assert!(backend.note().is_some());
+    }
 }
