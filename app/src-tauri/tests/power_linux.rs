@@ -39,6 +39,14 @@ fn help_text(with_flag: bool) -> String {
         .collect::<String>()
 }
 
+// The `cat` the backend looks for beside the inhibitor; the fakes never run it.
+fn fake_cat(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("cat");
+    fs::write(&path, "#!/bin/sh\nwhile read -r _; do :; done\n").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 // A fake `systemd-inhibit` in `dir`: it records its pid and arguments, then reads stdin to end.
 fn fake_inhibit(dir: &Path, with_flag: bool) {
     use std::os::unix::fs::PermissionsExt;
@@ -55,6 +63,7 @@ fn fake_inhibit(dir: &Path, with_flag: bool) {
     let path = dir.join("systemd-inhibit");
     fs::write(&path, body).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    fake_cat(dir);
 }
 
 fn failing_inhibit(dir: &Path) {
@@ -68,6 +77,7 @@ fn failing_inhibit(dir: &Path) {
     let path = dir.join("systemd-inhibit");
     fs::write(&path, body).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    fake_cat(dir);
 }
 
 fn wait_for(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
