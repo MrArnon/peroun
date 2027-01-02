@@ -2,10 +2,11 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, Window, WindowEvent};
 
 use super::lsp_types::QUIT_EVENT;
-use crate::activity::{ActivityReport, ActivityState};
+use crate::activity::{ActivityReport, ActivityState, SessionRef};
 
 const MAIN: &str = "main";
 
@@ -42,8 +43,9 @@ impl GuardState {
 
     /// Whether this exit waits for the window's answer.
     pub fn decide(&self, user_quit: bool, report: &ActivityReport) -> bool {
-        let _ = (user_quit, report);
-        self.should_hold()
+        !self.confirmed.load(Ordering::SeqCst)
+            && (self.dirty.load(Ordering::SeqCst) > 0
+                || (user_quit && report.quit_guard && !report.sessions.is_empty()))
     }
 
     pub fn reset(&self) {
@@ -52,18 +54,31 @@ impl GuardState {
     }
 }
 
-fn holds<R: Runtime>(app: &AppHandle<R>) -> bool {
+#[derive(Clone, Serialize)]
+struct QuitAsked<'a> {
+    dirty: u32,
+    sessions: &'a [SessionRef],
+}
+
+// Sessions ride along only when they are what may hold this quit.
+fn held<R: Runtime>(app: &AppHandle<R>) -> bool {
     let Some(state) = app.try_state::<GuardState>() else {
         return false;
     };
     let report = app
         .try_state::<ActivityState>()
         .map_or_else(|| ActivityState::default().union(), |a| a.union());
-    state.decide(state.take_user_quit(), &report)
-}
-
-fn ask<R: Runtime>(app: &AppHandle<R>) {
-    let _ = app.emit_to(MAIN, QUIT_EVENT, ());
+    let user_quit = state.take_user_quit();
+    if !state.decide(user_quit, &report) {
+        return false;
+    }
+    let asked = user_quit && report.quit_guard;
+    let payload = QuitAsked {
+        dirty: state.dirty.load(Ordering::SeqCst),
+        sessions: if asked { &report.sessions } else { &[] },
+    };
+    let _ = app.emit_to(MAIN, QUIT_EVENT, payload);
+    true
 }
 
 #[tauri::command]
@@ -80,9 +95,8 @@ pub fn editor_exit(app: AppHandle) -> Result<(), String> {
 }
 
 pub fn on_exit_requested<R: Runtime>(app: &AppHandle<R>, api: &tauri::ExitRequestApi) {
-    if holds(app) {
+    if held(app) {
         api.prevent_exit();
-        ask(app);
     }
 }
 
@@ -97,9 +111,8 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if let Some(state) = app.try_state::<GuardState>() {
         state.user_quit();
     }
-    if holds(app) {
+    if held(app) {
         api.prevent_close();
-        ask(app);
     }
 }
 

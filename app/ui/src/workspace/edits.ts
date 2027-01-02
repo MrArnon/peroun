@@ -68,14 +68,16 @@ export function watchEdits(
   ask: (u: Unsaved) => void,
   askSessions: (q: QuitAsk) => void,
 ): () => void {
-  void askSessions;
   // The dirty set reports each change itself.
   void attempt(() => editorDirty(dirtyPaths().length)).catch(() => {});
   const stop = answerQuits();
+  const quit = () => void attempt(editorExit).catch(() => {});
   const off = attempt(() =>
-    listen(QUIT_EVENT, () =>
-      guardPaths(dirtyPaths(), () => void attempt(editorExit).catch(() => {}), ask),
-    ),
+    listen<{ sessions?: SessionRef[] } | null>(QUIT_EVENT, (e) => {
+      const sessions = e.payload?.sessions ?? [];
+      const next = () => (sessions.length ? askSessions({ sessions, done: quit }) : quit());
+      guardPaths(dirtyPaths(), next, ask);
+    }),
   ).catch(() => () => {});
   return () => {
     stop();

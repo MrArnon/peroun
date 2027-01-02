@@ -1,4 +1,7 @@
-import type { SessionRow } from "../api";
+import { useEffect, useId, useRef, useState } from "react";
+import { interruptedDismiss, profilesList, type SessionRow } from "../api";
+import { type Key, same, setInterrupted, useInterrupted } from "../workspace/interruptedMarks";
+import "./interrupted.css";
 
 export type InterruptedLineProps = {
   /** A restored transcript tab gives only `id`, `title`, `cwd` and `agentSessionId`. */
@@ -9,8 +12,104 @@ export type InterruptedLineProps = {
   onResumeAndFill: (text: string, profileId?: string | null) => void;
 };
 
-export function InterruptedLine(_props: InterruptedLineProps) {
-  return null;
+const FILL = "Continue where you stopped.";
+
+// The resumed chat opens in this pane; its message box takes the focus once shown.
+const focusBox = (pane: Element | null | undefined, frames = 60) => {
+  const box = pane?.querySelector<HTMLElement>('textarea[aria-label="Message"]');
+  if (box && box.offsetParent !== null) box.focus();
+  else if (frames > 0) requestAnimationFrame(() => focusBox(pane, frames - 1));
+};
+
+function dismissInterrupted(k: Key): void {
+  setInterrupted((records) => records?.filter((r) => !same(r, k)));
+  void interruptedDismiss(k.agentId, k.folder, k.agentSessionId).catch(() => {});
+}
+
+export function InterruptedLine({
+  row,
+  canResume,
+  onResume,
+  onResumeAndFill,
+}: InterruptedLineProps) {
+  const id = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  const key = {
+    agentId: row.agent ?? "claude-code",
+    folder: row.cwd ?? "",
+    agentSessionId: row.agentSessionId ?? row.id,
+  };
+  const record = useInterrupted(key);
+  const profileId = record?.profileId ?? null;
+  const [deleted, setDeleted] = useState(false);
+  useEffect(() => {
+    setDeleted(false);
+    if (profileId === null) return;
+    let on = true;
+    profilesList().then(
+      (list) => on && setDeleted(!list.some((p) => p.id === profileId)),
+      () => {},
+    );
+    return () => {
+      on = false;
+    };
+  }, [profileId]);
+  if (!record) return null;
+  const why = canResume
+    ? deleted
+      ? "This connection was deleted"
+      : null
+    : "This agent cannot resume a session";
+  // The focus target is found before the line goes away.
+  const done = (run: () => void, then: () => void) => {
+    dismissInterrupted(key);
+    run();
+    setTimeout(then);
+  };
+  const keep = profileId === null ? [] : [profileId];
+  const resume = (run: () => void) =>
+    why
+      ? undefined
+      : () => {
+          const pane = ref.current?.closest("[data-pane-id]");
+          done(run, () => focusBox(pane));
+        };
+  const dismiss = () => {
+    const to = ref.current?.nextElementSibling?.querySelector<HTMLElement>("button");
+    done(
+      () => {},
+      () => to?.focus(),
+    );
+  };
+  return (
+    <div ref={ref} role="status" className="interrupted-line">
+      <span>
+        {record.quit ? "Interrupted when Peroun quit" : "Interrupted: Peroun stopped unexpectedly"}
+      </span>
+      {why ? (
+        <span id={id} hidden>
+          {why}
+        </span>
+      ) : null}
+      {(["Resume", "Resume and continue"] as const).map((name) => (
+        <button
+          key={name}
+          type="button"
+          aria-disabled={why ? "true" : undefined}
+          aria-describedby={why ? id : undefined}
+          title={why ?? undefined}
+          onClick={resume(
+            name === "Resume" ? () => onResume(...keep) : () => onResumeAndFill(FILL, ...keep),
+          )}
+        >
+          {name}
+        </button>
+      ))}
+      <button type="button" onClick={dismiss}>
+        Dismiss
+      </button>
+    </div>
+  );
 }
 
 export default InterruptedLine;
