@@ -35,7 +35,7 @@ Ruling R3 of Plan 14 (2027-01-02), every item in:
 
 | Item | Spec | Task |
 | --- | --- | --- |
-| 1. The four subscriptions side by side (owner's R6, first priority): a folder of its own for `codex-acp` and `kimi` (Linux, macOS, P11-T10), the agent's own sign-in for the five other rows, the chooser (R7) | A1–A8, O1–O9, DR1–DR25 | P14-S1, P14-T02, P14-T03, P14-T04, P14-T08, P14-T09, P14-T10 |
+| 1. The four subscriptions side by side (owner's R6, first priority): a folder of its own for `codex-acp` and `kimi` (Linux, macOS, P11-T10), the agent's own sign-in for the five other rows, the chooser (R7) | A1–A8, O1–O9, DR1–DR30 | P14-S1, P14-T02, P14-T03, P14-T04, P14-T08, P14-T09, P14-T10 |
 | 2. UI M1: the start area follows the newest Node answer | L1 | P14-T06 |
 | 3. UI M2: an interrupted line stays until its resume starts | L2 | P14-T02, P14-T06 |
 | 4. UI M3: Settings follows the keep-awake note | L3 | P14-T06 |

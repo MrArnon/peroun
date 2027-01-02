@@ -59,12 +59,11 @@ blind author: the tests pin signatures and plumbing).
   `account_sign_out` and `delete_account`, one `if let Some(agent) = agent_connection(&app,
   &connection)` dispatch into `agent_account`'s stubs (choices: `Ok(vec![])`; `account_sign_in`:
   `Err`). `cancel_waiting`, `forget_urls`, `own_entry` and `open_tab_with` become `pub(crate)`.
-- `app/src-tauri/src/agent/host.rs` (real, frozen): `start_agent(&self, req, launch, env:
-  Option<&ConnectionEnv>)`; `agent_params(launch, env)` adds `"env": {name: value}`,
+- `app/src-tauri/src/agent/host.rs` (real, frozen): `start_agent` and `start_agent_in` as the
+  design review section below; `agent_params(launch, env)` adds `"env": {name: value}`,
   `"unset": [..]`, `"unsetPrefixes": [..]` only when `Some`; the session keeps `req.profile_id`;
   `pub fn session_profile(&self, key: &str) -> Option<String>`.
-- `app/src-tauri/src/agent/commands.rs`: `start_request` passes `None` (lane A fills the
-  connection part).
+- `app/src-tauri/src/agent/commands.rs`: as the design review section below.
 - `app/src-tauri/src/power.rs` and `lib.rs`: `PowerState::chat_source(&self, source: Box<dyn Fn()
   -> u32 + Send + Sync>)` (stub: kept, unused); `lib.rs` passes `running_count` at setup.
 
@@ -85,8 +84,9 @@ blind author: the tests pin signatures and plumbing).
   start's promise from their handlers (no other change).
 - `demo/{main.tsx,scenes.ts}`: scene names `p14-agent-connection`, `p14-agent-guide` pointing at
   lane B's `demo/release131.ts` (a stub module the lane fills).
-- `app/ui/lazy-chunks.d/`: `ProfileForm` 5, `SignInGuide` 4, `NewSessionDialog` 4; `accountApi`
-  as measured. Record the first chunk and each of these at the base and after the change.
+- `app/ui/lazy-chunks.d/`: `SignInGuide` 4, `NewSessionDialog` 4 (`ProfileForm` below);
+  `accountApi` as measured. Record the first chunk and each of these at the base and after the
+  change.
 
 ## For the owner's rulings R6 and R7 (spec O1 to O9)
 
@@ -101,10 +101,10 @@ blind author: the tests pin signatures and plumbing).
   (empty) and `agents_own_sign_in(id: String) -> Result<TerminalOpened, String>` (`Err`), both
   registered in `lib.rs`.
 - UI: `agent-types.ts` `AgentAccountRow` as O3 and `ChooserFocus`; `accountApi.ts`
-  `agentsAccountRows()` and `agentsOwnSignIn(id)`; `AccountSignInProps` gains `place: "row" |
-  "card" | "form"`, `own?: string`, `focus?: ChooserFocus`, `onNewConnection?: (agent: string) =>
-  void` (the type hunk only; lane E owns the file's body); `GuideProps` gains `own?: { step:
-  string | null }` (the type hunk only).
+  `agentsAccountRows()` and `agentsOwnSignIn(id)`; `AccountSignInProps` gains `place` (the one
+  union in the design review section below), `own?: string`, `focus?: ChooserFocus`,
+  `onNewConnection?: (agent: string) => void` (the type hunk only; lane E owns the file's body);
+  `GuideProps` gains `own?: { step: string | null }` (the type hunk only).
 - Demo: scene names `p14-sign-in-chooser`, and `p14-agent-guide` moved, pointing at
   `demo/release131Chooser.ts` (a stub module lane E fills); `p14-side-by-side` in lane B's
   `demo/release131.ts`.
@@ -113,14 +113,15 @@ blind author: the tests pin signatures and plumbing).
 - The sidecar layer of spec O6 (below): no code change is expected; a failure is a bug in the
   plumbing above, fixed here.
 
-## From the design review (spec DR1 to DR25; they win over the lines above)
+## From the design review (spec DR1 to DR30; they win over the lines above)
 
 Rust (real unless marked):
 
 - `agent/acp.rs`: `start_refusal` refuses a profile other than "inherit" ("Only the default agent
-  uses connection profiles") unless the agent is a table row whose `account_on(row, this_os())`
-  holds a spec; `start_with_agent` calls `start_request_in` with the app's `ProfileStore`;
-  `agent_authenticate` calls `connection_start::refuse_on_connection` first (DR4).
+  uses connection profiles") unless the agent is a table row whose `account` is `Some`, whatever
+  its `systems` (DR26: off its systems `launch_env` answers A3's line); `start_with_agent` calls
+  `start_request_in` with the app's `ProfileStore`; `agent_authenticate` calls
+  `connection_start::refuse_on_connection` first (DR4).
 - `agents/signin.rs`: `agent_sign_in_terminal` calls `refuse_on_connection` first (no other line).
 - `agent/commands.rs`: `consented_launch_on(agents, consent, id, path: &OsStr)` (the body of
   `consented_launch`, which passes `login_path`); `start_request_in(host, agents, profiles:
@@ -138,9 +139,12 @@ Rust (real unless marked):
   the dispatch passes it on).
 - `agents/agent_account.rs`: `AgentAccountDeps` gains `consented: bool`; `sign_out_with(deps, name,
   live: &dyn Fn(&str) -> bool)` and `delete_with(store, id, deps, consent, live)` (DR7).
-- `agents/own_sign_in.rs`: `own_sign_in_with(host, ptys, agents, consent, id, path: &OsStr, os,
-  cwd: &Path) -> Result<Option<TerminalOpened>, String>` (stub `Err`); `agents_own_sign_in` a
-  wrapper over it (DR8).
+- `agents/own_sign_in.rs`: `own_sign_in_with(host, ptys, agents, agent_consent: &dyn
+  AgentConsent, tab_consent: &dyn EditConsent, id, path: &OsStr, os, cwd: &Path) ->
+  Result<Option<TerminalOpened>, String>` (stub `Err`; the first asks before the program first
+  runs, as `consented_launch_on`; the second is the terminal's question, as
+  `sign_in_terminal_for_agent_with`); `agents_own_sign_in` a wrapper over it (DR8, DR-F re-review
+  Minor 3).
 
 Sidecar (real): `server.ts` `parseLaunch` keeps `env`, `unset`, `unsetPrefixes` and `connection`
 within the spec's Limits ("Limits added"), anything else `INVALID_PARAMS` (DR5); the ACP backend's
@@ -154,6 +158,8 @@ scene's profiles, and `agents_auth_status` of an own row from `DemoScene.ownStat
 `DemoScene` type gains both fields.
 
 Tests added: `interfaces_14.rs` `a_profile_for_a_row_without_a_spec_is_refused_as_before`,
+`a_spec_row_off_its_systems_passes_the_refusal` (`start_refusal` answers `None` for a fake row
+whose `account` is `Some` with `systems` leaving this system out; DR26),
 `start_request_passes_the_connection_env` (through the `launch_env` stub answering a fixture),
 `a_session_on_a_connection_sends_its_connection`, `own_sign_in_with_is_the_seam` (it compiles with
 a test `PtyHub` and a temporary path; no `login_path`); `acp-connection-env.test.ts`

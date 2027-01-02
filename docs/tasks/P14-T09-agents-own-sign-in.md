@@ -18,7 +18,8 @@ hosted runners (`ci/p14-f`) before its merge, Windows among them.
 ## Files
 
 - Modify: `app/src-tauri/src/agents/own_sign_in.rs` (the stubs' bodies),
-  `crates/peroun-agents/src/own.rs` (`own_sign_in`'s table of the five rows)
+  `crates/peroun-agents/src/own.rs` (`own_sign_in`'s table: the five rows, and `codex-acp` and
+  `kimi` as DR1)
 - Changelog: `changelog.d/agents-own-sign-in.added.md`
 
 ## Behaviour
@@ -36,12 +37,13 @@ hosted runners (`ci/p14-f`) before its merge, Windows among them.
 - **The tab** (O2, DR3, DR8, DR-S-M1, DR-F Minor 4): `own_tab_parts` answers `terminal_command`'s
   program and arguments for the row's program or companion with `sign_in` (the row's own arguments
   never added), no variable, with the Windows rule. `own_sign_in_with` resolves the row on the given
-  path as `consented_launch_on` does (its consent asked once); a companion (`vibe` for `vibe-acp`,
-  `codex` for `codex-acp` on Windows) is resolved with P14-T02's `companion` and asked for with
-  `ensure_consent` by its own path before it runs; then it opens the tab through
-  `sign_in_terminal_for_agent_with` with a built `Launch { program: <the resolved path>, name: <the
-  command>, args: vec![] }` and `AuthMethodRecord { terminal: true, args: sign_in, env: {} }`
-  (today's question and the title "Sign in: <command>"; no line of `signin.rs` changes), cwd an
+  path as `consented_launch_on` does (`agent_consent` asked once); a companion (`vibe` for
+  `vibe-acp`, `codex` for `codex-acp` on Windows) is resolved with P14-T02's `companion` and asked
+  for with `agent_consent`'s `ensure_consent` by its own path before it runs; then it opens the tab
+  through `sign_in_terminal_for_agent_with` (with `tab_consent`) and a built `Launch { agent_id:
+  <the row id>, name: <the command>, program: <the resolved path>, args: vec![] }` and
+  `AuthMethodRecord { terminal: true, args: sign_in, env: {} }` (today's question and the title
+  "Sign in: <command>"; no line of `signin.rs` changes), cwd an
   empty private folder `own-sign-in/` under the app's data folder (`private_dir`), `Runs::Agent`.
   `agents_own_sign_in` passes the app's host and hub, the login path, this system and that folder.
   Every refusal of O2, word for word.

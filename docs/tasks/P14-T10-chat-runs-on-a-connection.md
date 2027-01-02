@@ -12,8 +12,8 @@ feat_commit: null
 
 Lane A2, branch `lane/p14-a2` from `lane/p14-int` after lane A's merge (it calls lane A's
 `connection_env` and `write_fixed_config`); its blind tests may be written on P14-T02's base.
-Spec A7, O6's core layer and the design review's DR4, DR6 and DR-F Minor 8 (R6's acceptance
-test). Runs on the hosted runners (`ci/p14-a2`) before its merge, Windows among them.
+Spec A7, O6's core layer and the design review's DR4, DR6, DR26, DR27 and DR-F Minor 8 (R6's
+acceptance test). Runs on the hosted runners (`ci/p14-a2`) before its merge, Windows among them.
 
 ## Files
 
@@ -23,12 +23,15 @@ test). Runs on the hosted runners (`ci/p14-a2`) before its merge, Windows among 
 
 ## Behaviour
 
-- **`launch_env`** (DR4): no profile or "Use my settings" answers `Ok(None)`; an unknown profile
-  id "This session's connection was deleted" (a resume never falls back to "Use my settings");
-  a kind other than `AgentAccount` for another agent "Only the default agent uses connection
-  profiles"; an `AgentAccount` whose `agent` is not `req.agent_id` "This connection is for
-  another agent"; off the spec's `systems` A3's line; else `write_fixed_config` (its refusal
-  passed on) and `Some(connection_env(folder, spec, owner_env))`.
+- **`launch_env`** (DR4, DR26, DR27), in this order: no profile or "Use my settings" answers
+  `Ok(None)`; a row off its spec's `systems` A3's line ("This agent has no account connection on
+  this system"; `start_refusal` lets every row with an `account` through, so this is the line
+  Windows shows); no store (`profiles` is `None`) or an unknown profile id "This session's
+  connection was deleted" (a resume never falls back to "Use my settings"); a kind other than
+  `AgentAccount` for another agent "Only the default agent uses connection profiles"; an
+  `AgentAccount` whose `agent` is not `req.agent_id` "This connection is for another agent"; else
+  `write_fixed_config` (its refusal passed on) and `Some(connection_env(folder, spec,
+  owner_env))`.
 - **`refuse_on_connection`** (A7): a session whose `session_profile` is an agent connection
   refuses the agent's own protocol and terminal sign-in ("Sign in to this connection in
   Settings, under Connections"); any other session `Ok(())`.
@@ -45,7 +48,8 @@ never `login_path`, `owner()` or a real agent (DR8).
 
 `app/src-tauri/tests/agent_account_runs.rs`: `a_run_on_a_connection_gets_its_env`;
 `a_connection_of_another_agent_is_refused`; `use_my_settings_passes_no_env`;
-`a_deleted_connection_is_refused_on_resume`;
+`a_deleted_connection_is_refused_on_resume`; `no_store_is_a_deleted_connection` (`None` with a
+real profile id, DR27);
 `a_session_on_a_connection_refuses_the_agent_s_own_sign_in` (`agent_authenticate` and
 `agent_sign_in_terminal`); `the_default_is_never_the_kind`; `a_bad_fixed_config_refuses_the_run`;
 `windows_refuses_the_kind` (`cfg(windows)`, hosted).

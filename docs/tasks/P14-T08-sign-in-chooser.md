@@ -12,8 +12,8 @@ feat_commit: null
 
 Lane E, branch `lane/p14-e` from `lane/p14-int` after P14-T02's merge. Spec A5 (its UI part,
 taken from lane B) and, from the owner's rulings R6 and R7, O2, O4 and O5, as the design
-review's DR3, DR6, DR15 to DR17 and DR22 to DR25 and its Minors change them. Everything here loads
-lazily: the first chunk gets 0 B from this lane.
+review's DR3, DR6, DR15 to DR17, DR22 to DR25 and DR28 and its Minors change them. Everything
+here loads lazily: the first chunk gets 0 B from this lane.
 
 ## Files
 
@@ -33,7 +33,8 @@ lazily: the first chunk gets 0 B from this lane.
   connection (every default-agent account connection, subscription or organization, and each
   agent connection) and for "Use my settings"; `agentsAuthStatus(id)` without check for own
   rows; no agent program starts when it opens, and an unconsented one reads "Not checked" with
-  "Check" (`accountAuthStatus(connection, false, true)`, DR3). Kind lines: "A folder of its own",
+  "Check" (`accountAuthStatus(connection, false, true)` for an agent connection,
+  `agentsAuthStatus(id, true)` for an own row, DR3). Kind lines: "A folder of its own",
   "Its own sign-in, one account, in your own setup" (own rows and "Use my settings"); default
   entries reuse `stateLine`. A routed "Use my settings" is focusable, `aria-disabled`, described
   by "Sends every run to <routed>; a sign-in here would not be used" (DR24). Focus opens as DR17
@@ -42,16 +43,20 @@ lazily: the first chunk gets 0 B from this lane.
   "Close" close; focus returns to the pressed button, or to the row's name button when it is
   gone. "New connection for `<command>`…" entries show only with `onNewConnection`; otherwise
   the line "Add a connection under Settings, Connections.".
-- **Choosing** (DR16): a choice closes the chooser first. The default agent or a default-agent
-  connection then opens today's panel with the original "Sign in…" as its opener (one dialog at
-  a time); an agent connection (A5) opens its terminal at once (no choices) with the agent guide,
-  the tab keeping focus; a refusal ("This connection is signed in already") shows in the
-  chooser's status line with "Sign out" next to it, the chooser staying open; an own row calls
-  `agentsOwnSignIn(id)`, opens the tab and the own guide, the tab keeping focus; "New
-  connection…" calls `onNewConnection(agent)`; any failure shows its line in the status.
-- **The card on a connection** (DR6): `SignInCard` already mounts `<AccountSignIn
-  connection={account} place="card">` when the event names a connection; for an agent
-  connection it opens the chooser focused on it (no protocol method buttons).
+- **Choosing** (DR16, DR28): a choice that opens a panel (the default agent or a default-agent
+  connection) closes the chooser first, then opens today's panel with the original "Sign in…" as
+  its opener (one dialog at a time). A choice that opens a tab calls first with the chooser open
+  and the chosen entry `aria-busy="true"`: an agent connection (A5) its terminal (no choices) with
+  the agent guide, an own row `agentsOwnSignIn(id)` with the own guide; once the tab opened, the
+  chooser closes with no focus return, the tab keeping focus. A refusal or failure keeps the
+  chooser open, its line in the chooser's `role="status"` line and focus on the chosen entry; for
+  "This connection is signed in already" a "Sign out" sits next to it. "New connection…" calls
+  `onNewConnection(agent)`.
+- **The card on a connection** (DR6, DR-F re-review Minor 2): `SignInCard` already mounts
+  `<AccountSignIn connection={account} place="card">` when the event names a connection; for an
+  agent connection it opens the chooser focused on it (no protocol method buttons), then the tab
+  and the agent guide; when that connection's status reads signed in (the guide's wait ends),
+  `AccountSignIn` calls the card's `onSignedIn`, so the chat starts again.
 - **The start card**: the inline sign-in keeps its choices and gains "Sign in somewhere else…",
   which opens the chooser focused on the session's connection.
 - **The agent guide** (DR22, word for word; `agent` set): heading "Finish signing in in the
@@ -69,7 +74,8 @@ lazily: the first chunk gets 0 B from this lane.
 - **Tokens** (DR25): the three CSS files use the theme's tokens only (`--muted-fg` for kind,
   state and "Not offered" lines, `--focus` for the entries' ring).
 - **An own row** (`own` prop): its status line (O2's lines, "Unknown" with "The agent shows its
-  sign-in in its own screen."; "Not checked" with "Check"), "Sign in…" (the chooser on it) and
+  sign-in in its own screen."; "Not checked" with "Check", which calls `agentsAuthStatus(id,
+  true)`), "Sign in…" (the chooser on it) and
   "How to sign out" (the row's `signOut` text, or "This agent signs out in its own way; see its
   help."); no Sign out button.
 
@@ -92,13 +98,16 @@ lazily: the first chunk gets 0 B from this lane.
   `an_agent_connection_opens_the_terminal_at_once`; `a_signed_in_refusal_offers_sign_out`;
   `an_own_row_opens_its_tab_and_guide`; `a_failure_shows_in_the_status`;
   `the_card_offers_somewhere_else`; `an_agent_connection_session_card_opens_the_chooser`;
+  `the_card_s_sign_in_starts_the_chat_again` (`onSignedIn` once the connection reads signed in);
+  `a_tab_choice_waits_busy_in_the_chooser` (the entry `aria-busy` until the tab opens);
   `the_list_button_opens_on_the_first_entry`.
 - `guide.test.tsx`: `the_agent_guide_has_no_code_field`;
   `the_agent_guide_shows_no_default_agent_text`; `the_address_shows_with_copy`;
   `signed_in_ends_the_wait`; `the_own_guide_reads_in_order`; `the_own_guide_has_no_address`;
   `check_asks_with_check`; `the_own_guide_never_polls`; `the_own_guide_shows_its_answer`
   (signed in keeps it open, "Close" focused); `the_own_guide_shows_the_terminal`.
-- `own-row.test.tsx`: `unknown_says_where_the_sign_in_shows`; `not_checked_offers_check`;
+- `own-row.test.tsx`: `unknown_says_where_the_sign_in_shows`; `not_checked_offers_check` (it calls
+  `agentsAuthStatus(id, true)`);
   `how_to_sign_out_shows_the_row_s_text`; `no_sign_out_button`.
 - `css.test.ts`: `the_new_css_uses_tokens_only` (as `tests/p10-scm/scm-css.test.ts`);
   `the_chooser_uses_tokens_in_both_themes` (`tests/theme/harness.ts`).
