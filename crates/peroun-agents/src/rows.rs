@@ -89,6 +89,7 @@ static KIMI: AccountSpec = AccountSpec {
 };
 
 static ROWS: [AgentRow; 7] = [
+    // Its npm package moved to `@agentclientprotocol/codex-acp`.
     AgentRow {
         id: "codex-acp",
         programs: &["codex-acp"],
