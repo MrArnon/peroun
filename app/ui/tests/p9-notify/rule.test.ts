@@ -29,6 +29,8 @@ const load = async () => {
 beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
+  // Every sound tick on, so each kind asks for its sound.
+  localStorage.setItem("peroun.notifySounds", '{"finished":true}');
   for (const fn of Object.values(mocks)) fn.mockReset();
   mocks.notifySend.mockResolvedValue({ outcome: "sent" });
   mocks.windowIsFocused.mockResolvedValue(false);

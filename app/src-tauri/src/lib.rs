@@ -72,7 +72,7 @@ pub use links::{
 pub use menu::{MenuSpec, menu_items};
 pub use notify::{
     NOTIFY_TIMEOUT, NOTIFY_TITLE_MAX_BYTES, Notifier, NotifyFailure, NotifyKind, NotifyOutcome,
-    Readiness, notify_body, notify_title, notify_with, notify_with_sound,
+    Readiness, notify_body, notify_title, notify_with, notify_with_sound, sound_name,
 };
 pub use peroun_index::SessionMeta;
 pub use peroun_index::{ListQuery, MatchField, SearchHit, SessionRow, SyncReport, TranscriptItem};

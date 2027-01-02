@@ -8,6 +8,15 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { PlanLimit } from "../../agent-types";
+import { boxes, subscribeDrafts } from "../drafts";
+import {
+  cancelToBox,
+  continueAt,
+  continueOf,
+  moveContinue,
+  scheduleContinue,
+  subscribeContinue,
+} from "../limitContinue";
 import { onPlanSeen, planSeen } from "../planSeen";
 import { readLastKnown, writeLastKnown } from "./lastKnown";
 import type { PlanLimitsProps } from "./PlanLimitsSlot";
@@ -71,6 +80,64 @@ const ordered = (limits: PlanLimit[]) =>
 
 const shareOf = (l: PlanLimit) => (l.status === "reached" ? "limit reached" : share(l));
 
+/** "Continue at" once a reached limit names its reset, then "Continues at" with "Cancel". */
+function Continue({ sessionKey, top }: { sessionKey: string; top: PlanLimit }) {
+  const sub = useCallback((cb: () => void) => subscribeContinue(cb), []);
+  const pending = useSyncExternalStore(sub, () => continueOf(sessionKey));
+  const open = useSyncExternalStore(subscribeDrafts, () => boxes.get(sessionKey)?.off === false);
+  const reset = top.status === "reached" ? top.resetsAt : null;
+  const id = `${top.window}:${top.label}`;
+  const said = useId();
+  const pressed = useRef(false);
+  // The pressed button gives way to the other one, which takes the focus.
+  const button = useCallback((el: HTMLButtonElement | null) => {
+    if (el && pressed.current) el.focus();
+  }, []);
+  // A press whose button does not come back hands the focus to nothing later.
+  useEffect(() => {
+    pressed.current = false;
+  });
+  useEffect(() => {
+    if (reset !== null) moveContinue(sessionKey, continueAt(reset), id);
+  }, [sessionKey, reset, id]);
+  if (pending !== null) {
+    return (
+      <p className="plan-limits-continue">
+        <span id={said}>Continues at {when(pending)}</span> ·{" "}
+        <button
+          ref={button}
+          type="button"
+          aria-describedby={said}
+          onClick={() => {
+            pressed.current = true;
+            cancelToBox(sessionKey);
+          }}
+        >
+          Cancel
+        </button>
+      </p>
+    );
+  }
+  // Only a chat with its message box open can continue.
+  if (reset === null || !open) return null;
+  const at = continueAt(reset);
+  return (
+    <button
+      ref={button}
+      type="button"
+      className="plan-limits-continue"
+      onClick={() => {
+        const box = boxes.get(sessionKey);
+        pressed.current = true;
+        scheduleContinue(sessionKey, at, box?.get() ?? "", id);
+        box?.set("");
+      }}
+    >
+      Continue at {when(at)}
+    </button>
+  );
+}
+
 function Line({ sessionKey, connection }: { sessionKey: string; connection: string }) {
   const sub = useCallback((cb: () => void) => onPlanSeen(sessionKey, cb), [sessionKey]);
   const state = useSyncExternalStore(sub, () => planSeen(sessionKey));
@@ -123,6 +190,7 @@ function Line({ sessionKey, connection }: { sessionKey: string; connection: stri
       >
         {summary(top)}
       </button>
+      <Continue sessionKey={sessionKey} top={top} />
       {open && (
         <div className="plan-limits-popover" id={`${id}-d`} role="dialog" aria-labelledby={id}>
           <h3 id={id}>Plan limits</h3>

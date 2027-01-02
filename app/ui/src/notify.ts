@@ -34,9 +34,32 @@ function record(answer: TestResult): void {
   for (const listener of listeners) listener(next);
 }
 
-async function send(kind: NotifyKind, title: string): Promise<TestResult> {
+export type Sounds = Record<Exclude<NotifyKind, "test">, boolean>;
+export const SOUNDS_KEY = "peroun.notifySounds";
+const SOUNDS: Sounds = { needsYou: true, finished: false, failed: true };
+
+export function sounds(): Sounds {
+  let got: Record<string, unknown> = {};
   try {
-    return await notifySend(kind, title, true);
+    got = JSON.parse(localStorage.getItem(SOUNDS_KEY) ?? "{}") ?? {};
+  } catch {}
+  const out = { ...SOUNDS };
+  for (const k of Object.keys(SOUNDS) as (keyof Sounds)[])
+    if (typeof got[k] === "boolean") out[k] = got[k];
+  return out;
+}
+
+export function setSounds(next: Sounds): void {
+  try {
+    localStorage.setItem(SOUNDS_KEY, JSON.stringify(next));
+  } catch {}
+}
+
+async function send(kind: NotifyKind, title: string): Promise<TestResult> {
+  const ticks = sounds();
+  const sound = kind === "test" ? Object.values(ticks).some(Boolean) : ticks[kind];
+  try {
+    return await notifySend(kind, title, sound);
   } catch {
     return UNAVAILABLE;
   }
