@@ -596,7 +596,9 @@ impl AgentHost {
         self.start_agent_in(req, launch, None)
     }
 
-    /// As [`AgentHost::start_agent`], on an agent connection when `env` is given.
+    /// As [`AgentHost::start_agent`], on an agent connection when `env` is given. An `env`
+    /// skips the profile refusal, so it must come from `commands::start_request_in`'s
+    /// `launch_env`, which resolved the connection for this agent.
     pub fn start_agent_in(
         &self,
         req: StartRequest,
