@@ -1,6 +1,7 @@
 import { draftKeyOf } from "../chat/drafts";
 import { continueAt, scheduleContinue } from "../chat/limitContinue";
 import { notePlan } from "../chat/planSeen";
+import { COLLAPSE_DEFAULT_KEY } from "../groupPrefs";
 import { dir, HOUR } from "./parts";
 import type { DemoScene } from "./scenes";
 
@@ -37,7 +38,9 @@ export function r130DraftsScene(
       draft("h1", "alpha", "Also retry when the server answers 503", now - 20 * MINUTE),
       draft("h3", "beta", "Keep the old keys readable for one release", now - 3 * HOUR),
     ]);
-    return { ...chat, storage: { ...chat.storage, "peroun.drafts": JSON.stringify(drafts) } };
+    // The pencils sit on history rows, which a first start shows folded.
+    const storage = { [COLLAPSE_DEFAULT_KEY]: "false", "peroun.drafts": JSON.stringify(drafts) };
+    return { ...chat, storage: { ...chat.storage, ...storage } };
   }
   // The agent's report and the press come before the app starts: no history event carries them.
   const reset = Math.floor((now + 2 * HOUR) / 1000);

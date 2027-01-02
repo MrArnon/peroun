@@ -1,4 +1,8 @@
+import { emit } from "@tauri-apps/api/event";
+import { interruptedList } from "../api";
+import { QUIT_EVENT } from "../editor/dirty";
 import { notifyAttention } from "../notify";
+import { setInterrupted } from "../workspace/interruptedMarks";
 import { AGENT_STEPS } from "./agentSteps";
 import { COMPOSER_STEPS } from "./composerSteps";
 import { CONFIG_STEPS } from "./configSteps";
@@ -8,6 +12,7 @@ import { sendAgentEvent } from "./fake";
 import { FOLLOW_UP_STEPS } from "./followUpSteps";
 import { RELEASE11_STEPS } from "./release11Steps";
 import { P11_STEPS } from "./release111Steps";
+import { CUT_OFF, UNFINISHED } from "./release130Quit";
 import { RELEASE_STEPS } from "./releaseSteps";
 import type { CheckState, DemoState, ManagerState } from "./scenes";
 import { VIEWER_STEPS } from "./viewerSteps";
@@ -172,6 +177,40 @@ const CHECK_STEPS: Record<CheckState, () => Promise<void>> = {
   },
 };
 
+// Each scene is a new window, which asks for its records again.
+const askInterrupted = async () => {
+  const list = await interruptedList();
+  setInterrupted(() => list ?? []);
+};
+
+// Repeats an action until its result shows, as the listener may not be set up yet.
+const repeatUntil = async (act: () => void, shown: () => boolean, tries = 100) => {
+  for (let i = 0; i < tries && !shown(); i++) {
+    act();
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!shown()) throw new Error("demo: the expected element never appeared");
+};
+
+// Nothing a user does opens these, so the steps bring them up once the app listens.
+const QUIT_STEPS = {
+  "p13-quit-dialog": async () => {
+    await askInterrupted();
+    await repeatUntil(
+      () => void emit(QUIT_EVENT, { dirty: 0, sessions: UNFINISHED }).catch(() => {}),
+      () => document.querySelector('[role="alertdialog"]') !== null,
+    );
+  },
+  "p13-interrupted": async () => {
+    await askInterrupted();
+    await repeatUntil(
+      () =>
+        document.querySelector<HTMLElement>(`[role="option"][aria-label^="${CUT_OFF}"]`)?.click(),
+      () => document.querySelector(".interrupted-line") !== null,
+    );
+  },
+};
+
 // Steps that bring the rendered app to the state, as a user would.
 export const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
   ...MANAGER_STEPS,
@@ -185,6 +224,7 @@ export const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
   ...RELEASE_STEPS,
   ...RELEASE11_STEPS,
   ...P11_STEPS,
+  ...QUIT_STEPS,
   settings: async () => (await until(() => button("Settings"))).click(),
   "p12-settings-folds": async () => (await until(() => button("Settings"))).click(),
   "p12-activity-ticks": P11_STEPS["p11-activity-menu"],
