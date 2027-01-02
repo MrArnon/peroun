@@ -336,7 +336,14 @@ fn drop_echo(g: &mut Gate, last: bool) {
     let mut from = watch.next.min(end);
     while let Some(nl) = g.backlog[from..end].iter().position(|&b| b == b'\n') {
         let to = from + nl + 1;
-        if echo_matches(&g.backlog[from..to], &watch.written) {
+        if let Some(cut) = echo_end(&g.backlog[from..to], &watch.written) {
+            let cut = from + cut;
+            // Output painted after the echo on the same line stays.
+            if !without_sequences(&g.backlog[cut..to]).is_empty() {
+                zero(&mut g.backlog[from..cut]);
+                g.backlog.drain(from..cut);
+                return;
+            }
             // After a prompt on the same line the line end stays, so the next output starts anew.
             let keep = if from > 0 && g.backlog[from - 1] != b'\n' {
                 g.backlog[from..to]
@@ -354,9 +361,17 @@ fn drop_echo(g: &mut Gate, last: bool) {
         from = to;
     }
     let looked = g.backlog.len() >= watch.origin + ECHO_LOOK;
-    if last && !looked && echo_matches(&g.backlog[from..end], &watch.written) {
-        zero(&mut g.backlog[from..]);
-        g.backlog.truncate(from);
+    if last && !looked {
+        if let Some(cut) = echo_end(&g.backlog[from..end], &watch.written) {
+            let cut = from + cut;
+            if without_sequences(&g.backlog[cut..]).is_empty() {
+                zero(&mut g.backlog[from..]);
+                g.backlog.truncate(from);
+            } else {
+                zero(&mut g.backlog[from..cut]);
+                g.backlog.drain(from..cut);
+            }
+        }
     } else if !last && !looked {
         watch.next = from;
         g.echo = Some(watch);
@@ -366,19 +381,32 @@ fn drop_echo(g: &mut Gate, last: bool) {
 /// Whether an output line is the terminal's echo of `written`: the line with its VT/ANSI
 /// sequences and CR/LF removed holds `written` without its line end.
 pub fn echo_matches(line: &[u8], written: &[u8]) -> bool {
+    echo_end(line, written).is_some()
+}
+
+// The index in `line` just past the first echo of `written`.
+fn echo_end(line: &[u8], written: &[u8]) -> Option<usize> {
     let end = written
         .iter()
         .rposition(|&b| b != b'\r' && b != b'\n')
         .map_or(0, |i| i + 1);
     let written = &written[..end];
     if written.is_empty() {
-        return false;
+        return None;
     }
-    let text = without_sequences(line);
-    text.windows(written.len()).any(|w| w == written)
+    let shown = visible(line);
+    shown
+        .windows(written.len())
+        .find(|w| w.iter().map(|&(b, _)| b).eq(written.iter().copied()))
+        .map(|w| w[w.len() - 1].1 + 1)
 }
 
 fn without_sequences(line: &[u8]) -> Vec<u8> {
+    visible(line).into_iter().map(|(b, _)| b).collect()
+}
+
+// The shown bytes of `line` with their indices, without VT/ANSI sequences and CR/LF.
+fn visible(line: &[u8]) -> Vec<(u8, usize)> {
     const ESC: u8 = 0x1b;
     let mut out = Vec::with_capacity(line.len());
     let mut i = 0;
@@ -388,7 +416,7 @@ fn without_sequences(line: &[u8]) -> Vec<u8> {
         match b {
             b'\r' | b'\n' => {}
             ESC => i = sequence_end(line, i),
-            _ => out.push(b),
+            _ => out.push((b, i - 1)),
         }
     }
     out
@@ -883,6 +911,23 @@ mod tests {
         output(&mut g, b"CODE-1");
         drop_echo(&mut g, true);
         assert!(g.backlog.is_empty());
+        assert!(g.echo.is_none());
+    }
+
+    #[test]
+    fn output_painted_after_the_echo_on_its_line_stays() {
+        let mut g = watching(b"");
+        output(&mut g, b"\x1b[1;1HCODE-1\x1b[2;1Hafter\r\n");
+        assert_eq!(g.backlog, b"\x1b[2;1Hafter\r\n");
+        assert!(g.echo.is_none());
+    }
+
+    #[test]
+    fn output_after_an_unfinished_echo_stays_at_the_attach() {
+        let mut g = watching(b"");
+        output(&mut g, b"CODE-1\x1b[2;1Hafter");
+        drop_echo(&mut g, true);
+        assert_eq!(g.backlog, b"\x1b[2;1Hafter");
         assert!(g.echo.is_none());
     }
 

@@ -454,6 +454,10 @@ mod tests {
                 assert_eq!(item.label, "Save All");
                 continue;
             }
+            if item.id == "previousNeedsYou" {
+                assert_eq!(item.label, "Previous Session That Needs You");
+                continue;
+            }
             assert!(item.label.contains("Ctrl+"), "{}", item.label);
             assert!(!item.label.contains("CmdOrCtrl"), "{}", item.label);
         }
