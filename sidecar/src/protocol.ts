@@ -63,7 +63,17 @@ export type PluginsReloaded = {
 export type Request = { jsonrpc: "2.0"; id: number; method: Method; params: unknown };
 
 /** `program` is an absolute path. */
-export type AgentLaunch = { program: string; args: string[]; name: string };
+export type AgentLaunch = {
+  program: string;
+  args: string[];
+  name: string;
+  /** Set over the agent's environment after `unset` and `unsetPrefixes` are removed. */
+  env?: Record<string, string>;
+  unset?: string[];
+  unsetPrefixes?: string[];
+  /** The agent connection's profile id, when the session runs on one. */
+  connection?: string;
+};
 
 export type Feature =
   "images" | "agentModes" | "options" | "rewind" | "fork" | "mcp" | "plugins" | "tasks" | "effort";

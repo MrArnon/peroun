@@ -21,6 +21,8 @@ export type SignIn = {
 export function createSignIn(deps: {
   push(e: AgentEvent): void;
   methods(): AuthMethod[];
+  /** The agent connection the session runs on: its card signs in there, with no methods. */
+  account?: string;
   /** Sends `authenticate` for the method. */
   signIn(methodId: string): Promise<unknown>;
   /** Opens the session again and makes it ready; rejects when it does not open. */
@@ -32,7 +34,12 @@ export function createSignIn(deps: {
 
   const ask = () => {
     state = "waiting";
-    deps.push({ kind: "authRequired", methods: deps.methods() });
+    const account = deps.account;
+    deps.push(
+      account === undefined
+        ? { kind: "authRequired", methods: deps.methods() }
+        : { kind: "authRequired", methods: [], account },
+    );
   };
 
   const run = async (methodId: string) => {

@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn as nodeSpawn } from "node:child_process";
 import type { AgentLaunch } from "../protocol.js";
-import { agentEnv, clean, cut, maskSecrets } from "./limits.js";
+import { clean, cut, launchEnv, maskSecrets } from "./limits.js";
 import { acquireSlot, reportProcess, trackAgent } from "./processes.js";
 import {
   MASK,
@@ -290,7 +290,7 @@ class Connection implements AgentConnection {
       this.child = this.spawn(file, args, {
         shell: false,
         cwd,
-        env: agentEnv(env),
+        env: launchEnv(env, launch, this.windows),
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
         ...(this.windows ? { windowsVerbatimArguments: verbatim } : { detached: true }),

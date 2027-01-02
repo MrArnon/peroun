@@ -261,7 +261,8 @@ function createSession(
 
   const signIn = createSignIn({
     push: pipe.push,
-    methods: () => authMethods,
+    methods: () => (agent.connection === undefined ? authMethods : []),
+    ...(agent.connection === undefined ? {} : { account: agent.connection }),
     signIn: (methodId) => conn.request("authenticate", { methodId }, timeouts.authenticate),
     async reopen() {
       const answer = await opening();

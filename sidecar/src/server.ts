@@ -89,7 +89,55 @@ function parseLaunch(v: unknown): AgentLaunch {
     throw new RpcError(INVALID_PARAMS, "agent.args are not valid");
   }
   const name = boundedString(v.name, 1, MAX_LAUNCH_NAME_CHARS, "agent.name");
-  return { program, args: args as string[], name };
+  const out: AgentLaunch = { program, args: args as string[], name };
+  if (v.env !== undefined) out.env = parseLaunchEnv(v.env);
+  const unset = v.unset === undefined ? undefined : parseNames(v.unset, "agent.unset");
+  const prefixes =
+    v.unsetPrefixes === undefined ? undefined : parseNames(v.unsetPrefixes, "agent.unsetPrefixes");
+  if ((unset?.length ?? 0) + (prefixes?.length ?? 0) > MAX_LAUNCH_UNSET) {
+    throw new RpcError(INVALID_PARAMS, "agent.unset is too long");
+  }
+  if (unset !== undefined) out.unset = unset;
+  if (prefixes !== undefined) out.unsetPrefixes = prefixes;
+  if (v.connection !== undefined)
+    out.connection = parseConnection(v.connection, "agent.connection");
+  return out;
+}
+
+const MAX_LAUNCH_ENV = 64;
+const MAX_LAUNCH_UNSET = 256;
+const MAX_ENV_NAME_CHARS = 256;
+const MAX_ENV_VALUE_BYTES = 32 * 1024;
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+const envName = (n: unknown): n is string =>
+  isString(n) && n.length <= MAX_ENV_NAME_CHARS && ENV_NAME.test(n);
+
+function parseLaunchEnv(v: unknown): Record<string, string> {
+  if (!isObject(v) || Array.isArray(v))
+    throw new RpcError(INVALID_PARAMS, "agent.env is not valid");
+  const entries = Object.entries(v);
+  const valueOk = (x: unknown) =>
+    isString(x) &&
+    Buffer.byteLength(x, "utf8") <= MAX_ENV_VALUE_BYTES &&
+    !LINE_BREAK_OR_NUL.test(x);
+  if (entries.length > MAX_LAUNCH_ENV || !entries.every(([k, x]) => envName(k) && valueOk(x))) {
+    throw new RpcError(INVALID_PARAMS, "agent.env is not valid");
+  }
+  return Object.fromEntries(entries) as Record<string, string>;
+}
+
+function parseNames(v: unknown, what: string): string[] {
+  if (!Array.isArray(v) || v.length > MAX_LAUNCH_UNSET || !v.every(envName)) {
+    throw new RpcError(INVALID_PARAMS, `${what} is not valid`);
+  }
+  return v as string[];
+}
+
+function parseConnection(v: unknown, what: string): string {
+  const id = boundedString(v, 1, CONNECTION_ID_CHARS, what);
+  if (!CONNECTION_ID.test(id)) throw new RpcError(INVALID_PARAMS, `${what} is not valid`);
+  return id;
 }
 
 function parseStart(params: unknown): StartParams {
@@ -119,11 +167,7 @@ function parseStart(params: unknown): StartParams {
   }
   if (isObject(p.env)) out.env = p.env as Record<string, string>;
   if (p.configDir !== undefined) out.configDir = absolutePath(p.configDir, "configDir");
-  if (p.connection !== undefined) {
-    const id = boundedString(p.connection, 1, CONNECTION_ID_CHARS, "connection");
-    if (!CONNECTION_ID.test(id)) throw new RpcError(INVALID_PARAMS, "connection is not valid");
-    out.connection = id;
-  }
+  if (p.connection !== undefined) out.connection = parseConnection(p.connection, "connection");
   return out;
 }
 

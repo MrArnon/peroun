@@ -175,3 +175,30 @@ export function agentEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   out[SESSION_MARKER] = "1";
   return out;
 }
+
+export type ConnectionVars = {
+  env?: Record<string, string>;
+  unset?: string[];
+  unsetPrefixes?: string[];
+};
+
+/** `agentEnv`, then a connection's names and prefixes removed, then its variables set. */
+export function launchEnv(
+  env: NodeJS.ProcessEnv,
+  vars: ConnectionVars,
+  windows = process.platform === "win32",
+): NodeJS.ProcessEnv {
+  const out = agentEnv(env);
+  const eq = (a: string, b: string) => (windows ? a.toUpperCase() === b.toUpperCase() : a === b);
+  const unset = vars.unset ?? [];
+  const prefixes = vars.unsetPrefixes ?? [];
+  const removed = (name: string) =>
+    unset.some((u) => eq(name, u)) ||
+    prefixes.some((p) => p !== "" && name.length >= p.length && eq(name.slice(0, p.length), p));
+  for (const key of Object.keys(out)) if (removed(key)) delete out[key];
+  for (const [name, value] of Object.entries(vars.env ?? {})) {
+    for (const key of Object.keys(out)) if (eq(key, name)) delete out[key];
+    out[name] = value;
+  }
+  return out;
+}
