@@ -105,10 +105,10 @@ mechanics or fixture changes its report names.
   needs-you cycle, its focus wait and the indicator's scroll into the lazy `needYouNav` chunk
   (799 B of 2 KiB), which left T02 at +1,434 B (171,161 B by the gate's encoder), accepted by
   R11; the hint says three entries; the Alt row off macOS shows no shortcut (m2). Left as notes
-  for the lanes: `canResume` is always true in both mounts (m5), the history row's
-  `interrupted-…` reference needs lane F's element, lane E's check of a tool row's name under
-  `jsdom` 31 (m7), the sender's optional `idle` argument (m8) and the lazy mounts' default
-  exports (m9).
+  for the lanes: `canResume` is always true in both mounts (m5, fixed in P13-T11, `b1b50297`),
+  the history row's `interrupted-…` reference needs lane F's element, lane E's check of a tool
+  row's name under `jsdom` 31 (m7), the sender's optional `idle` argument (m8) and the lazy
+  mounts' default exports (m9).
 - Lane A: the first review (Critical C1) found no Windows hold while the state claimed one; R14
   put the system's keep-awake call in `crates/peroun-winproc/src/power.rs`, a thread
   `peroun-keep-awake` behind a safe API, and until then a backend with no hold returns an error,
@@ -147,8 +147,9 @@ mechanics or fixture changes its report names.
 - Lane F: the first review (I1) found the interrupted list answering the records of turns running
   now, so a resumed running session could read "Interrupted"; the command now answers only the
   previous run's records. Left: the quit scenes' driver lives in the scene, not `demo/steps.ts`
-  (M1); dropped records leave the file until its next write (M2); `canResume` never false (M4);
-  the history row's mark has no style of its own (M5); a hunk over 80 lines (M6); a shadowed
+  (M1, fixed in P13-T11, `4aa8b447`); dropped records leave the file until its next write (M2);
+  `canResume` never false (M4, fixed in P13-T11, `b1b50297`); the history row's mark has no style
+  of its own (M5, fixed in P13-T11, `b1b50297`); a hunk over 80 lines (M6); a shadowed
   name (N1); and, parked, a quit marks an earlier crash's undismissed records as quit (P1), a
   dismiss may remove a live record (P2).
 - Lane G: the first review found an emptied box keeping its stored draft (Important 1), no cancel
@@ -160,7 +161,8 @@ mechanics or fixture changes its report names.
   on the continue's buttons; only the three sound ticks read as booleans; the size check in
   UTF-8 bytes. The first chunk at +837 B was accepted by R15. Left: two interfaces tests seeded
   with the sound ticks (Minor 1); the sound rows follow the notifications switch through a
-  document listener (Minor 2); continues are published with an empty name (Minor 3, R15); the
+  document listener (Minor 2, fixed in P13-T11, `447465c3`); continues are published with an
+  empty name (Minor 3, R15, fixed in P13-T11, `b1b50297`); the
   lane's own fix tests in `app/ui/tests/p13-g-fixes/` (Minor 4).
 - Lane H: the gate was red on one 1.2.0 expectation of the tool name's floor, changed by R12
   (Important 1). Fixed: the backlog keeps the line end after a prompt and zeroes the dropped
@@ -253,7 +255,8 @@ subject:
   binary-packed count past the page, a bit-packed level count past the page, the schema's depth).
   New: files nested deeper than 32 groups are refused, which closes a stack overflow 1.2.0 also
   had. `cargo deny check` then reported an advisory in the notification plugin's message bus
-  crate, outside the reader's tree (lane D's concern 1).
+  crate, outside the reader's tree (lane D's concern 1), fixed by moving `zbus` to 5.19.3 and
+  6.12.0 for RUSTSEC-2026-0752 with the notices regenerated (P13-T11, `181c4ad7`).
 - A pull request opened after the tag waits for 1.3.1.
 
 ## Rulings
@@ -329,8 +332,7 @@ tool rows; and "About Peroun shows 1.3.0" once at its end.
 - "This agent cannot resume a session" is shown only for an agent this app run has described
   (Settings → Agents "Check" or the sign-in menu) as able neither to load nor to resume a session;
   until then Resume stays offered, since describing every agent at start would run each agent's
-  program (lane F M4). The history row's "Interrupted" mark and its draft pencil have no style of
-  their own (M5).
+  program (lane F M4). The history row's draft pencil has no style of its own (M5).
 - Drafts live in each window's storage: another window does not see a draft until it reloads;
   before the agent names a session, its draft survives a reload only (R2); the webview's storage
   is in the user's backups (Decision 13). The session-list prune skips an empty list and a full

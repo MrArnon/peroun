@@ -839,7 +839,8 @@ On every system:
   at Sessions.
 - [ ] The hold released within about 2 s after the turn ends: `pmset -g assertions` (macOS),
   `powercfg /requests` (Windows, in an administrator's terminal) and `systemd-inhibit --list`
-  (Linux) list Peroun's hold while the turn runs and not after.
+  (Linux) list Peroun's hold (on macOS, `caffeinate`'s `PreventUserIdleSystemSleep`
+  assertion) while the turn runs and not after.
 - [ ] A closed lid still sleeps while a session works (unless a Mac is on power with an external
   display).
 - [ ] The Node panel on a machine without Node.js: the start area and Settings → Agents show it,
