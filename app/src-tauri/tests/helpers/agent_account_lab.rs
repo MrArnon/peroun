@@ -71,7 +71,92 @@ if [ -f "$ctl.exit" ]; then exit "$(cat "$ctl.exit")"; fi
 exit 0
 "#;
 
+// The same fake for Windows, run by node behind a `.cmd` named like the program; `at` orders
+// the runs there, where process ids are not increasing.
+const FAKE_NODE: &str = r#"const fs = require("node:fs");
+const path = require("node:path");
+const [name, ...args] = process.argv.slice(2);
+const lab = path.dirname(process.argv[1]);
+const rec = path.join(lab, "runs", String(process.pid));
+let text = `program ${name}\n`;
+for (const a of args) text += `arg ${a}\n`;
+text += `tty ${process.stdin.isTTY ? "yes" : "no"}\nat ${Date.now()}\n`;
+fs.writeFileSync(rec + ".tmp", text);
+const env = Object.entries(process.env).map(([k, v]) => `${k}=${v}`).join("\n");
+fs.writeFileSync(rec + ".env", env + "\n");
+const folder = process.env.CODEX_HOME || process.env.KIMI_CODE_HOME;
+if (folder && fs.existsSync(path.join(folder, "config.toml"))) {
+  fs.copyFileSync(path.join(folder, "config.toml"), rec + ".config");
+}
+fs.renameSync(rec + ".tmp", rec + ".run");
+const ctl = path.join(lab, "ctl", [name, ...args].join("."));
+const has = (what) => fs.existsSync(`${ctl}.${what}`);
+const finish = () => {
+  const code = has("exit") ? parseInt(fs.readFileSync(`${ctl}.exit`, "utf8"), 10) : 0;
+  process.exit(code);
+};
+if (has("hang")) {
+  setTimeout(() => {}, 60000);
+} else {
+  if (has("out")) fs.writeSync(1, fs.readFileSync(`${ctl}.out`));
+  if (has("wait")) {
+    const input = path.join(lab, "ctl", `${name}.input`);
+    process.stdin.on("data", (d) => fs.appendFileSync(input, d));
+    process.stdin.on("error", () => {});
+    const end = path.join(lab, "ctl", "end");
+    setInterval(() => {
+      if (fs.existsSync(end)) finish();
+    }, 100);
+  } else {
+    finish();
+  }
+}
+"#;
+
 pub const PROGRAMS: [&str; 4] = ["codex", "codex-acp", "kimi", "claude"];
+
+fn find_node() -> PathBuf {
+    let path = std::env::var_os("PATH").expect("PATH is not set");
+    std::env::split_paths(&path)
+        .map(|d| d.join(if cfg!(windows) { "node.exe" } else { "node" }))
+        .find(|c| c.is_file())
+        .expect("node not found on PATH")
+}
+
+// The file a program name is found as: the `.cmd` on Windows, as the program lookup finds it.
+pub fn program_file(name: &str) -> String {
+    if cfg!(windows) {
+        format!("{name}.cmd")
+    } else {
+        name.to_string()
+    }
+}
+
+fn write_fakes(root: &Path, bin: &Path) {
+    if cfg!(windows) {
+        let script = root.join("fake.cjs");
+        fs::write(&script, FAKE_NODE).unwrap();
+        let node = find_node();
+        for name in PROGRAMS {
+            let shim = format!(
+                "@echo off\r\n\"{}\" \"{}\" {name} %*\r\nexit /b %ERRORLEVEL%\r\n",
+                node.display(),
+                script.display()
+            );
+            fs::write(bin.join(program_file(name)), shim).unwrap();
+        }
+        return;
+    }
+    for name in PROGRAMS {
+        let program = bin.join(name);
+        fs::write(&program, FAKE).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+}
 
 pub fn this_os() -> Os {
     if cfg!(windows) {
@@ -128,6 +213,7 @@ pub fn connection(id: &str, name: &str, agent: &str) -> Profile {
 #[derive(Debug, Clone, Default)]
 pub struct Run {
     pub pid: u32,
+    pub at: u64,
     pub program: String,
     pub args: Vec<String>,
     pub tty: bool,
@@ -234,7 +320,16 @@ pub fn alive(pid: u32) -> bool {
     out.status.success() && !stat.trim().is_empty() && !stat.trim().starts_with('Z')
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+pub fn alive(pid: u32) -> bool {
+    let out = std::process::Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\""))
+}
+
+#[cfg(not(any(unix, windows)))]
 pub fn alive(_pid: u32) -> bool {
     false
 }
@@ -274,15 +369,7 @@ impl Lab {
         for dir in [&bin, &ctl, &runs, &home, &app] {
             fs::create_dir_all(dir).unwrap();
         }
-        for name in PROGRAMS {
-            let program = bin.join(name);
-            fs::write(&program, FAKE).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-            }
-        }
+        write_fakes(root.path(), &bin);
         let mut owner_env: Vec<(String, String)> = ["PATH", "SystemRoot", "TEMP", "TMP"]
             .iter()
             .filter_map(|n| std::env::var(n).ok().map(|v| (n.to_string(), v)))
@@ -332,12 +419,43 @@ impl Lab {
         Ok(self.folder(id))
     }
 
+    // Saved where the kind is offered; elsewhere refused, then kept as a profiles file written
+    // on another system holds it, with its folder.
+    pub fn place(&self, id: &str, agent: &str) -> PathBuf {
+        if peroun_agents::table::account_on(agent_row(agent), this_os()).is_some() {
+            return self.save(id, agent).unwrap();
+        }
+        assert_eq!(self.save(id, agent), Err(NO_KIND.to_string()));
+        let file = self.app.join("profiles.json");
+        let mut text: serde_json::Value = fs::read_to_string(&file)
+            .map(|t| serde_json::from_str(&t).unwrap())
+            .unwrap_or_else(|_| serde_json::json!([]));
+        let list = match text.as_array_mut() {
+            Some(_) => &mut text,
+            None => text
+                .as_object_mut()
+                .unwrap()
+                .values_mut()
+                .find(|v| v.is_array())
+                .expect("the profiles list"),
+        };
+        let record = connection(id, &format!("Fake {agent}"), agent);
+        list.as_array_mut()
+            .unwrap()
+            .push(serde_json::to_value(record).unwrap());
+        fs::write(&file, text.to_string()).unwrap();
+        let folder = self.folder(id);
+        fs::create_dir_all(&folder).unwrap();
+        assert!(self.listed(id), "a stored connection is listed");
+        folder
+    }
+
     pub fn listed(&self, id: &str) -> bool {
         self.store.list().unwrap().iter().any(|p| p.id == id)
     }
 
     pub fn program(&self, name: &str) -> PathBuf {
-        self.bin.join(name)
+        self.bin.join(program_file(name))
     }
 
     // The program a call runs: `codex-acp`'s companion found beside it, or the row's own.
@@ -425,6 +543,7 @@ impl Lab {
                     "program" => run.program = rest.to_string(),
                     "arg" => run.args.push(rest.to_string()),
                     "tty" => run.tty = rest == "yes",
+                    "at" => run.at = rest.trim().parse().unwrap_or(0),
                     _ => {}
                 }
             }
@@ -437,7 +556,7 @@ impl Lab {
             run.config = fs::read_to_string(path.with_extension("config")).ok();
             runs.push(run);
         }
-        runs.sort_by_key(|r| r.pid);
+        runs.sort_by_key(|r| (r.at, r.pid));
         runs
     }
 

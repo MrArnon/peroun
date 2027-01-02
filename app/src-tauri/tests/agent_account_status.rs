@@ -14,8 +14,8 @@ const CODEX_STATUS: [&str; 2] = ["login", "status"];
 const KIMI_STATUS: [&str; 2] = ["provider", "list"];
 
 fn saved(lab: &Lab) {
-    lab.save(CODEX, "codex-acp").unwrap();
-    lab.save(KIMI, "kimi").unwrap();
+    lab.place(CODEX, "codex-acp");
+    lab.place(KIMI, "kimi");
     lab.answer("codex", &CODEX_STATUS, CODEX_SIGNED_IN, 0);
     lab.answer("kimi", &KIMI_STATUS, KIMI_SIGNED_IN, 0);
 }
@@ -36,9 +36,7 @@ fn read(agent: &str, code: i32, out: &str) -> String {
 #[test]
 fn a_fresh_folder_is_signed_out_without_a_run() {
     let lab = Lab::new();
-    if refused_here(&lab, "codex-acp") {
-        return;
-    }
+    refused_here(&lab, "codex-acp");
     saved(&lab);
     for (agent, id) in [("codex-acp", CODEX), ("kimi", KIMI)] {
         assert_eq!(status(&lab, agent, id), "signedOut", "{agent}: empty");
@@ -66,9 +64,7 @@ fn a_fresh_folder_is_signed_out_without_a_run() {
 #[test]
 fn codex_answers_read_by_exit_and_line() {
     let lab = Lab::new();
-    if refused_here(&lab, "codex-acp") {
-        return;
-    }
+    refused_here(&lab, "codex-acp");
     saved(&lab);
     lab.signed_in_file(CODEX);
     for (out, code, state) in [
@@ -102,9 +98,7 @@ fn codex_answers_read_by_exit_and_line() {
 #[test]
 fn kimi_answers_read_by_line() {
     let lab = Lab::new();
-    if refused_here(&lab, "kimi") {
-        return;
-    }
+    refused_here(&lab, "kimi");
     saved(&lab);
     lab.signed_in_file(KIMI);
     let listed = format!("Providers:\n  {KIMI_SIGNED_IN}");
@@ -127,9 +121,7 @@ fn kimi_answers_read_by_line() {
 #[test]
 fn escapes_and_cr_are_cleaned() {
     let lab = Lab::new();
-    if refused_here(&lab, "kimi") {
-        return;
-    }
+    refused_here(&lab, "kimi");
     saved(&lab);
     lab.signed_in_file(KIMI);
     lab.signed_in_file(CODEX);
@@ -174,9 +166,7 @@ fn escapes_and_cr_are_cleaned() {
 #[test]
 fn a_slow_status_is_unknown() {
     let lab = Lab::new();
-    if refused_here(&lab, "codex-acp") {
-        return;
-    }
+    refused_here(&lab, "codex-acp");
     saved(&lab);
     lab.signed_in_file(CODEX);
     lab.hang("codex", &CODEX_STATUS);
@@ -222,9 +212,7 @@ fn a_slow_status_is_unknown() {
 #[test]
 fn an_unconsented_companion_never_runs() {
     let lab = Lab::new();
-    if refused_here(&lab, "codex-acp") {
-        return;
-    }
+    refused_here(&lab, "codex-acp");
     saved(&lab);
     lab.signed_in_file(CODEX);
     lab.signed_in_file(KIMI);
@@ -261,9 +249,7 @@ fn an_unconsented_companion_never_runs() {
 #[test]
 fn a_marked_folder_reads_unknown_without_a_run() {
     let lab = Lab::new();
-    if refused_here(&lab, "kimi") {
-        return;
-    }
+    refused_here(&lab, "kimi");
     saved(&lab);
     for (agent, id) in [("kimi", KIMI), ("codex-acp", CODEX)] {
         let folder = lab.folder(id);
