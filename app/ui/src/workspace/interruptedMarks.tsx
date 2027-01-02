@@ -45,5 +45,9 @@ export const useInterrupted = (k: Key): Interrupted | undefined =>
   useSyncExternalStore(watch, () => records)?.find((r) => same(r, k));
 
 export function InterruptedMark({ id, ...k }: InterruptedMarkProps) {
-  return useInterrupted(k) ? <span id={id}>Interrupted</span> : null;
+  return useInterrupted(k) ? (
+    <span id={id} className="interrupted-mark">
+      Interrupted
+    </span>
+  ) : null;
 }

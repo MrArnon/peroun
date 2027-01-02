@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import type { SessionRow } from "../api";
+import { canResume } from "./resumeAbility";
 
 const ListedSession = lazy(() => import("./ListedSession"));
 /** The interrupted line, loaded on demand for both places a listed session opens. */
@@ -16,7 +17,7 @@ export function ListedSessionSlot({ row, onResume, onResumeAndFill }: Props) {
     <Suspense fallback={<p role="status">Loading…</p>}>
       <InterruptedLine
         row={row}
-        canResume
+        canResume={canResume(row.agent)}
         onResume={onResume}
         onResumeAndFill={onResumeAndFill ?? ((_, profileId) => onResume(profileId))}
       />

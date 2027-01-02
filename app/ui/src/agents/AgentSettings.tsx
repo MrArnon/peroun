@@ -14,6 +14,7 @@ import { useModal } from "../workspace/useModal";
 import { AgentBadge, withMarks } from "./AgentBadge";
 import * as api from "./agentsApi";
 import { noteSignedOut, seenState } from "./authSeen";
+import { described } from "./resumeAbility";
 import "./agent-settings.css";
 
 const MAX_NAME = 100;
@@ -236,8 +237,8 @@ function Confirm({
   );
 }
 
-// Descriptions made this app run; sign-in methods and sign-out come from them.
-const known = new Map<string, AgentDescription>();
+// Sign-in methods, sign-out and the resume ability come from these descriptions.
+const known = described;
 
 const SEEN = {
   signedIn: "Signed in",
