@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { powerState } from "../../api";
+import type { PowerView } from "../../agent-types";
 import { osName } from "../../ui/platform";
 import { readSwitch, refusedSwitches, SWITCH_EVENT } from "../activityReport";
+import { watchPower } from "../awakeReport";
 
 const KEEP = "peroun.keepAwake";
 const DISPLAY = "peroun.keepAwakeDisplaySleep";
@@ -35,20 +36,10 @@ const useSwitch = (key: string) => useSyncExternalStore(subscribe, () => readSwi
 export function KeepAwakeRows() {
   const keep = useSwitch(KEEP);
   const display = useSwitch(DISPLAY);
-  const [note, setNote] = useState<string | null>(null);
+  const [view, setView] = useState<PowerView | null>(null);
   const linux = osName() === "linux";
-  useEffect(() => {
-    let alive = true;
-    Promise.resolve()
-      .then(() => powerState())
-      .then(
-        (v) => alive && setNote(v?.note ?? null),
-        () => {},
-      );
-    return () => {
-      alive = false;
-    };
-  }, []);
+  useEffect(() => watchPower(setView), []);
+  const note = view?.note;
   return (
     <>
       <label id="keep-awake" className="settings-check">
@@ -76,7 +67,7 @@ export function KeepAwakeRows() {
         A closed lid (unless a Mac is on power with a display attached), a low battery or Sleep
         still put the computer to sleep.{linux ? " Some desktops ignore this." : ""}
       </p>
-      {note ? <p className="settings-hint">{note}</p> : null}
+      <div role="status">{note ? <p className="settings-hint">{note}</p> : null}</div>
     </>
   );
 }
