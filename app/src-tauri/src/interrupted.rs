@@ -32,6 +32,7 @@ pub struct InterruptedState {
     write: WriteFn,
     frozen: AtomicBool,
     records: Mutex<Vec<Interrupted>>,
+    loaded: Vec<Interrupted>,
 }
 
 impl InterruptedState {
@@ -39,17 +40,24 @@ impl InterruptedState {
     pub fn load_with(dir: &Path, now: Now, write: WriteFn) -> InterruptedState {
         let file = dir.join("interrupted.json");
         let at = now();
-        let records = read(&file)
+        let read = read(&file);
+        let count = read.len();
+        let records: Vec<Interrupted> = read
             .into_iter()
             .filter(|r| at.saturating_sub(r.started_at) <= MAX_AGE_MS)
             .collect();
-        InterruptedState {
+        let state = InterruptedState {
             file,
             now,
             write,
             frozen: AtomicBool::new(false),
-            records: Mutex::new(records),
+            records: Mutex::new(records.clone()),
+            loaded: records,
+        };
+        if state.loaded.len() != count {
+            state.save(&state.loaded);
         }
+        state
     }
 
     pub fn load(dir: &Path, now: Now) -> InterruptedState {
@@ -97,6 +105,21 @@ impl InterruptedState {
 
     pub fn list(&self) -> Vec<Interrupted> {
         lock(&self.records).clone()
+    }
+
+    /// The records left from the previous run; turns running now are not interrupted.
+    pub fn previous(&self) -> Vec<Interrupted> {
+        let records = lock(&self.records);
+        records
+            .iter()
+            .filter(|r| {
+                self.loaded.iter().any(|l| {
+                    l.is(&r.agent_id, &r.folder, &r.agent_session_id)
+                        && l.started_at == r.started_at
+                })
+            })
+            .cloned()
+            .collect()
     }
 
     pub fn dismiss(&self, agent_id: &str, folder: &str, agent_session_id: &str) {
@@ -174,7 +197,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 #[tauri::command]
 pub fn interrupted_list(state: tauri::State<'_, InterruptedState>) -> Vec<Interrupted> {
-    state.list()
+    state.previous()
 }
 
 #[tauri::command]
@@ -185,4 +208,62 @@ pub fn interrupted_dismiss(
     agent_session_id: String,
 ) {
     state.dismiss(&agent_id, &folder, &agent_session_id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const T0: u64 = 1_800_000_000_000;
+
+    fn state(dir: &Path, at: u64) -> InterruptedState {
+        InterruptedState::load_with(dir, Box::new(move || at), Box::new(write_private))
+    }
+
+    fn turn(sid: &str, to: &str) -> TurnChange {
+        TurnChange {
+            key: "s-1".into(),
+            agent_id: Some("fake-agent".into()),
+            agent_session_id: Some(sid.into()),
+            cwd: "/fake/work".into(),
+            profile_id: None,
+            from: "ready".into(),
+            to: to.into(),
+        }
+    }
+
+    fn sids(records: &[Interrupted]) -> Vec<&str> {
+        records
+            .iter()
+            .map(|r| r.agent_session_id.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn a_turn_of_this_run_is_not_answered() {
+        let dir = tempfile::tempdir().expect("temp data folder");
+        let now = state(dir.path(), T0);
+        now.on_turn(&turn("fake-sid-live", "running"));
+        assert!(now.previous().is_empty());
+        assert_eq!(sids(&now.list()), ["fake-sid-live"]);
+    }
+
+    #[test]
+    fn a_record_from_the_file_is_answered() {
+        let dir = tempfile::tempdir().expect("temp data folder");
+        state(dir.path(), T0).on_turn(&turn("fake-sid-old", "running"));
+        let later = state(dir.path(), T0 + 1_000);
+        assert_eq!(sids(&later.previous()), ["fake-sid-old"]);
+
+        later.on_turn(&turn("fake-sid-old", "running"));
+        assert!(later.previous().is_empty(), "resumed and running again");
+    }
+
+    #[test]
+    fn old_records_leave_the_file_at_load() {
+        let dir = tempfile::tempdir().expect("temp data folder");
+        state(dir.path(), T0).on_turn(&turn("fake-sid-old", "running"));
+        drop(state(dir.path(), T0 + 25 * 3_600_000));
+        assert!(read(&dir.path().join("interrupted.json")).is_empty());
+    }
 }
