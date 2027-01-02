@@ -14,18 +14,21 @@ then the eleven Minors 1.3.0 left and every open pull request of the dependency 
 **Architecture:** `AgentRow.account` carries each row's `AccountSpec`; a new
 `agents/agent_account.rs` computes one `connection_env` for every call, writes the fixed config,
 reads the status by the spec's answers, opens the sign-in tab and signs out or removes the folder;
-`account.rs`'s commands hand an `AgentAccount` connection to it; `start_request` passes the
-environment to the host, the host to the sidecar, the sidecar over `agentEnv`. The lazy connection
+`account.rs`'s commands hand an `AgentAccount` connection to it, each sign-in tab keyed
+`agent:<profile id>`; a new `agent/connection_start.rs` checks a chat start's connection and
+refuses the agent's own sign-in on it; `start_request_in` passes the environment to the host, the
+host to the sidecar (its launch parsed within limits), the sidecar over `agentEnv`. Every program
+a connection runs (the companion included) asks before it first runs. The lazy connection
 form chooses the agent first; the new-session dialog offers the agent's connections. A new
 `agents/own_sign_in.rs` lists every row with its kind and opens an own row's documented sign-in
 command in a terminal tab; the lazy `SignInChooser` is where every "Sign in…" leads (spec O1 to
-O9).
+O9, and the design review's DR1 to DR25).
 
 **Tech stack:** as 1.3.0; no new crate, no new npm package.
 
 **Base:** `lane/p14-design` (this design, from `lane/p14-s1` at `aee86e58`, on 1.3.0's line:
 `e41ed119` is `release/1.3.0`'s tip `e8de4e0c` plus the 1.3.0 record). After the design review,
-`lane/p14-int` is made from it. P14-T02 starts from `lane/p14-int` and merges first; lanes A to D
+`lane/p14-int` is made from it. P14-T02 starts from `lane/p14-int` and merges first; lanes A to F
 branch after that merge. Every test branch starts where its lane does; P14-T07 after all merges.
 Local `main` stays.
 
@@ -73,6 +76,9 @@ Plan 1's and Plan 2's Global Constraints apply unchanged, plus the owner rules:
 - **One environment per call** (A4): status, sign-in tab, sign-out, chat run and delete each get
   `connection_env`; every `clear_env` name absent or empty, prefixed names included; the folder
   variable set; the recorded environment asserted in tests, the sidecar's included.
+- **Consent and tab keys** (DR2, DR3): no program runs for a connection before its consent, none
+  when Connections or the chooser opens unconsented; each agent connection's tab is its own
+  (`agent:<profile id>`), takes no code, and ends before its sign-out or delete (DR7).
 - **The default agent's paths are untouched** by the kind: `settings_for_start`,
   `config_dir_for`, `account_roots`, the default connection and the default agent's terminals
   never take an agent connection's folder; the default agent's `auth logout` never runs for it.
@@ -82,10 +88,15 @@ Plan 1's and Plan 2's Global Constraints apply unchanged, plus the owner rules:
   the link; nothing outside the folder is followed or removed.
 - **No sign-in over a signed-in connection** (A5); the chat's sign-in card never signs the owner's
   setup in for a session on a connection (A7).
-- **Windows refuses** the kind everywhere, with the line.
+- **Windows refuses** the folder kind everywhere, with the line, and offers `codex-acp` and
+  `kimi` as their own sign-in (DR1).
+- **The sidecar's launch parse** keeps `env`, `unset`, `unsetPrefixes` and `connection` within the
+  Limits and refuses anything else (DR5); a deleted connection never resumes on "Use my settings".
+- **The fixed config's read-back** refuses a quoted, dotted, tabled or profiled key (DR10).
 - **The Minors' fixes** each close what the record named, with a test that fails on 1.3.0.
 - **Accessibility**: the "Agent" select has a name; the guide's agent steps read in order; the
-  "needs `codex`" line is text, not only a disabled option.
+  "needs `codex`" line is text in the select's description, not only a disabled option; one
+  dialog at a time, focus where DR16 and DR17 say; the new CSS on tokens only (DR25).
 - **Budgets** as the spec's table (the first chunk within the 173,610 B cap); **blind tests
   unchanged**: `git diff <test_commit> HEAD -- <test paths>` is empty per lane.
 
@@ -97,8 +108,9 @@ concern to the controller.
 | Lane | Task | Files (implementation) | Tests |
 | --- | --- | --- | --- |
 | — | P14-S1 | none (done: spike S17, `docs/spikes/s17-*`) | — |
-| — | P14-T02 | the frozen hunks below (types, stubs and small real parts) | `app/src-tauri/tests/interfaces_14.rs`, `sidecar/tests/{acp-connection-env,agents-side-by-side}.test.ts`, `app/ui/tests/interfaces-14/**`; the named `AgentRow` literals in `crates/peroun-agents/tests/{table,smoke}.rs` |
-| A | P14-T03 | `app/src-tauri/src/agents/agent_account.rs` (the stubs' bodies), `agents/account.rs`, `profiles.rs`, `agents/signin.rs` (the refusal), `agent/commands.rs` (`start_request`'s connection part), `crates/peroun-agents/src/{rows.rs,table.rs}` (the bodies and the two specs) | `app/src-tauri/tests/{agent_account_env,agent_account_status,agent_account_sign_in,agent_account_delete,agent_account_runs,agents_side_by_side}.rs`, `crates/peroun-agents/tests/account_specs.rs` |
+| — | P14-T02 | the frozen hunks below (types, stubs, the run plumbing, the two specs' data) | `app/src-tauri/tests/interfaces_14.rs`, `sidecar/tests/{acp-connection-env,agents-side-by-side}.test.ts`, `app/ui/tests/interfaces-14/**`, `crates/peroun-agents/tests/account_specs.rs`; the named `AgentRow` literal in `crates/peroun-agents/tests/smoke.rs` |
+| A | P14-T03 | `app/src-tauri/src/agents/agent_account.rs` (the stubs' bodies), `agents/account.rs`, `profiles.rs` | `app/src-tauri/tests/{agent_account_env,agent_account_status,agent_account_sign_in,agent_account_delete}.rs` |
+| A2 | P14-T10 | `app/src-tauri/src/agent/connection_start.rs` (the stubs' bodies) | `app/src-tauri/tests/{agent_account_runs,agents_side_by_side}.rs` |
 | B | P14-T04 | `app/ui/src/profiles/{ProfileForm.tsx,ProfilesPanel.tsx}`, `workspace/NewSessionDialog.tsx`, `demo/release131.ts` (new) | `app/ui/tests/p14-connections/**`, `app/ui/tests/demo/release131-scenes.test.tsx` |
 | E | P14-T08 | `app/ui/src/profiles/{AccountSignIn.tsx,SignInGuide.tsx,signInGuide.css,account.css}`, `profiles/SignInChooser.tsx` and `profiles/signInChooser.css` (new), `demo/release131Chooser.ts` (new) | `app/ui/tests/p14-sign-in/**`, `app/ui/tests/demo/release131-chooser.test.tsx` |
 | F | P14-T09 | `app/src-tauri/src/agents/own_sign_in.rs` (the stubs' bodies), `crates/peroun-agents/src/own.rs` (the five rows' table) | `app/src-tauri/tests/{agent_own_sign_in,agent_rows_listing}.rs`, `crates/peroun-agents/tests/own_specs.rs` |
@@ -125,22 +137,34 @@ For R6 and R7 (spec O7) also: `crates/peroun-agents/src/lib.rs` (`pub mod own;`)
 signatures and `AgentAccountRow`, then lane F's), `lib.rs` (`agents_own_sign_in` registered),
 `accountApi.ts` (`agentsOwnSignIn`), `agent-types.ts` (`ChooserFocus`), the props types in
 `AccountSignIn.tsx` and `SignInGuide.tsx` (then lane E's), `demo/release131Chooser.ts` (a stub
-module lane E fills).
+module lane E fills). From the design review (spec DR4 to DR13): `rows.rs` (the two specs and
+`codex-acp`'s hint, real), `agent/acp.rs` (`start_refusal`'s spec rule, `start_with_agent`'s call,
+`agent_authenticate`'s refusal call), `agents/signin.rs` (`agent_sign_in_terminal`'s refusal
+call), `agent/commands.rs` (`consented_launch_on`, `start_request_in`, real), `agent/host.rs`
+(`start_agent_in`, the launch's `connection`), `agent/mod.rs` (`pub mod connection_start;`),
+`agent/connection_start.rs` (the signatures, then lane A2's), `agents/account.rs`
+(`account_auth_status`'s `check`), `agent_account.rs` (`AgentAccountDeps.consented`, the `live`
+arguments), `own_sign_in.rs` (`own_sign_in_with`'s signature), `sidecar/src/server.ts`
+(`parseLaunch`), the sidecar's ACP `authRequired` (`account` from the launch's `connection`),
+`demo/fake.ts` and the `DemoScene` type (the new calls' handlers, `accountRows`, `ownStatus`).
 
 **Changelog fragments**, each lane its own: `agent-connections-core.added.md` (A),
-`agent-connections-form.added.md` (B), `known-limits-core.fixed.md` (C),
-`known-limits-ui.fixed.md` (D), `sign-in-chooser.added.md` (E), `agents-own-sign-in.added.md`
-(F); P14-T07 writes `quit-keys.changed.md` (L7) and any bot update's.
+`agent-connections-form.added.md` (B), `known-limits-core.fixed.md` (C), `known-limits-ui.fixed.md`
+(D), `sign-in-chooser.added.md` (E), `agents-own-sign-in.added.md` (F),
+`agent-connections-runs.added.md` (A2); P14-T07 writes `quit-keys.changed.md` (L7) and any bot
+update's.
 
-**Merges** into `lane/p14-int` in the order T02, C, D, A, F, B, E; each followed by the
-controller's full gate. Lanes A, C and F run on the hosted runners (`ci/p14-a`, `ci/p14-c`,
-`ci/p14-f`, Windows among them) before their merge; the controller pushes.
+**Merges** into `lane/p14-int` in the order T02, C, D, A, A2, F, B, E; each followed by the
+controller's full gate. Lane A2 branches after lane A's merge (it calls A's `connection_env` and
+`write_fixed_config`); its blind tests may be written earlier. Lanes A, A2, C and F run on the
+hosted runners (`ci/p14-a`, `ci/p14-a2`, `ci/p14-c`, `ci/p14-f`, Windows among them) before their
+merge; the controller pushes.
 
 ## Estimate
 
-Design review 30 min; P14-T02 75 min; blind tests 45 min (in parallel); lanes 90 min (A up to
-150; E and F in parallel with the others); merges and gates 90 min; P14-T07 (the bot's pull
-requests, final review, one fix wave, dry run, pre-release) 180 min.
+Design review 30 min and its fixes 30 min; P14-T02 120 min; blind tests 45 min (in parallel); lanes
+90 min (A up to 120, then A2 45; E and F in parallel with the others); merges and gates 90 min;
+P14-T07 (the bot's pull requests, final review, one fix wave, dry run, pre-release) 180 min.
 
 ### P14-S1: The probe
 
@@ -150,7 +174,7 @@ requests, final review, one fix wave, dry run, pre-release) 180 min.
 
 - [ ] Types, stubs and the frozen hunks; interface tests green.
 
-### P14-T03 to P14-T06, P14-T08 and P14-T09: Lanes A to F
+### P14-T03 to P14-T06, P14-T08 to P14-T10: Lanes A to F and A2
 
 - [ ] Blind tests per task file; implementation inside the lane's files.
 

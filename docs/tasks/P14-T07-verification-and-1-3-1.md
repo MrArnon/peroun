@@ -3,14 +3,14 @@ id: P14-T07
 title: "Verification and 1.3.1"
 plan: plan-14-release-1-3-1
 status: todo
-depends_on: [P14-T03, P14-T04, P14-T05, P14-T06, P14-T08, P14-T09]
+depends_on: [P14-T03, P14-T04, P14-T05, P14-T06, P14-T08, P14-T09, P14-T10]
 test_commit: null
 feat_commit: null
 ---
 
 # P14-T07: Verification and 1.3.1
 
-Runs on `lane/p14-int` after lanes A to F have merged. It verifies everything since 1.3.0 in
+Runs on `lane/p14-int` after lanes A to F and A2 have merged. It verifies everything since 1.3.0 in
 **one** round and releases it as **1.3.1**. The browser demo with the test browser driver,
 headless, is used for the visual checks. Tag and push without asking, within the release rule.
 
@@ -71,11 +71,13 @@ including while the guide's Copy is pressed. Findings fixed in one wave and shot
   and `gemini` on "Use my settings" start one after another while the others run; four sessions
   show live at once, each with its agent and profile in its start request.
 - `every_sign_in_leads_to_the_chooser` (R7): the "Use my settings" row, a connection's row, an
-  own row, the form and the start card each open it, focused where pressed.
+  own row, the form, "Sign in somewhere else…", the start card and a connection session's sign-in
+  card each open it, focused where pressed (spec DR15 to DR17, DR6).
 
 The core tests of lanes A, C and F run on the hosted runners of all three systems. The record
-names the version of each agent program whose documentation spec O1 read (2027-01-02) and
-restates the own sign-in's commands, so a later release checks them again.
+names the version of each agent program whose documentation spec O1 read (2027-01-02), the
+documentation line behind each own sign-in command and what S17 observed for it (spec DR-F
+Minor 5), so a later release checks them again.
 
 ## Manual checks added to P2-T16
 
@@ -84,7 +86,8 @@ installed) and a `kimi` one with a test account the owner chooses; sign in throu
 the status reads signed in; a chat session on each runs in its folder (the owner's own agent
 setup untouched); sign out; delete (the folder gone, not in the Trash); no new keychain item for
 either agent, the sign-in file in the connection's folder instead; on
-Windows: no "Agent" select, a stored agent connection shows the line; the start area after "Check
+Windows: the "Agent" select offers only own sign-ins (`codex-acp` and `kimi` among them, spec
+DR1), a stored folder connection shows the line and deletes with no run; the start area after "Check
 again" with Node installed; a resume refused while offline keeps the interrupted line; "About
 Peroun shows 1.3.1" at its end.
 
@@ -93,8 +96,10 @@ Peroun shows 1.3.1" at its end.
 Four reviewers, fresh: **UI** (lanes B and D against the spec, accessibility, budgets), **core**
 (lanes A and C; the Review Focus; clippy; the Windows build), **spec** (the spec, the plan, the
 tasks, the record and the README against what was built; product-name sweep), **security** (A4's
-environment on every call, the sidecar's included; the fixed config's link and mode rules; A6's
-link-safe removal; the chat sign-in refusal; L9's hostile files; L10's zeroing). One wave of
+environment on every call, the sidecar's included and its launch limits (DR5); consent before
+every program a connection runs (DR3); the tab keys (DR2); the fixed config's link, mode and
+read-back rules (DR10); A6's link-safe removal with DR7 and DR9; the chat sign-in refusal and a
+deleted connection's resume (DR4); L9's hostile files; L10's zeroing). One wave of
 fixes; a re-review of what changed.
 
 ## Release
@@ -106,11 +111,12 @@ fixes; a re-review of what changed.
   (file sizes only; nothing run).
 - Product-name sweep over every line added since `e8de4e0c` (`release/1.3.0`).
 - `brew style` on the rendered cask on a machine with Homebrew's gems, or left to the owner.
-- `docs/verification/plan-14.md` in `plan-13.md`'s shape, with "Dependency updates", "Known
-  limits" (the five rows without a kind and why, Windows, a connection's past sessions, `kimi`'s
-  status reading the config entry, the rule-5 re-probe on a row's version bump; each of the eleven
-  Minors removed from 1.3.0's list with the fix commit), "Rulings", "Release" and the owner's
-  steps after the check (1.3.0's steps first, then 1.3.1's).
+- `docs/verification/plan-14.md` in `plan-13.md`'s shape, with "Dependency updates", "Known limits"
+  (the five rows without a kind and why, Windows, a connection's past sessions, `kimi`'s status
+  reading the config entry, the rule-5 re-probe on a row's version bump, a token refresh during a
+  `codex-acp` run not observed, `codex`'s tool-server sign-in store not forced; each of the eleven
+  Minors removed from 1.3.0's list with the fix commit), "Rulings", "Release" and the owner's steps
+  after the check (1.3.0's steps first, then 1.3.1's).
 - `cargo xtask changelog 1.3.1`; fragments deleted; version 1.3.1; `cargo xtask tasks`; P14-S1 to
   P14-T07, P14-T01 and P11-T10 done.
 - Commits on `lane/p14-int`: `test(P14-T07): cross-lane release tests`, `docs(P14-T07): Plan 14

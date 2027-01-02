@@ -29,9 +29,11 @@ encoder.
   `nodeStatus(false)` again.
 - **L2**: "Resume" and "Resume and continue" dismiss the record only after the handler's promise
   resolves; a rejection keeps the line, shows the error's text under it, and the buttons work
-  again; a handler that answers `void` behaves as today.
+  again, focus staying on the pressed button (spec DR-U Minor 9); a handler that answers `void`
+  behaves as today.
 - **L3**: while the keep-awake rows are mounted they follow `power://state` and show its `note`
-  (a later failure appears, a cleared note goes); the listener is removed on unmount.
+  (a later failure appears, a cleared note goes) in a `role="status"` line (DR-U Minor 9); the
+  listener is removed on unmount.
 - **L4**: `rowMarkIds` includes the interrupted id only when `InterruptedMark` would render (the
   same record lookup); a row with no record names no missing id.
 
@@ -43,9 +45,10 @@ encoder.
 - `node-answer.test.tsx`: `a_check_again_answer_reaches_the_start_area`;
   `a_later_mount_asks_again`; `a_fixed_node_hides_the_start_line`.
 - `interrupted-resume.test.tsx`: `the_record_stays_until_the_resume_starts`;
-  `a_refused_resume_keeps_the_line_with_its_error`; `a_void_handler_dismisses_as_before`.
-- `awake-note.test.tsx`: `a_later_note_shows_in_settings`; `a_cleared_note_goes`;
-  `the_listener_is_removed_on_unmount`.
+  `a_refused_resume_keeps_the_line_with_its_error` (focus kept on the button);
+  `a_void_handler_dismisses_as_before`.
+- `awake-note.test.tsx`: `a_later_note_shows_in_settings` (announced as a status);
+  `a_cleared_note_goes`; `the_listener_is_removed_on_unmount`.
 - `row-marks.test.tsx`: `no_record_names_no_mark`; `a_record_names_its_mark`.
 
 ## Gate

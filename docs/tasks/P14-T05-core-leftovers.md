@@ -28,7 +28,8 @@ runners (`ci/p14-c`, Windows for L8) before its merge.
   meaning (the tests' fakes).
 - **L11**: the Linux backend finds `cat` in the same folders as `systemd-inhibit` (`/usr/bin`,
   `/bin`, then the absolute `PATH` folders) and passes its path; with no `cat`, the backend is
-  missing with the note "The system's keep-awake tool was not found" and never holds.
+  missing with the note "Keeping awake needs cat, which was not found." (spec DR-F Minor 10; the
+  systemd-inhibit note is unchanged) and never holds.
 - **L6**: past the 4 KiB look, the echo watch also compares the unfinished last line of the held
   output with `echo_matches`; a match cuts that line as a finished one is cut; no match keeps it.
 - **L8** (Windows): a repaint watch keeps the last unfinished line of one read (at most the
