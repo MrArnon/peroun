@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { readSwitch, refusedSwitches, SWITCH_EVENT } from "../activityReport";
 
 export const QUIT_GUARD_KEY = "peroun.quitGuard";
@@ -17,18 +17,20 @@ function setQuitGuard(on: boolean): void {
   dispatchEvent(new Event(SWITCH_EVENT));
 }
 
+const follow = (fn: () => void) => {
+  addEventListener(SWITCH_EVENT, fn);
+  addEventListener("storage", fn);
+  return () => {
+    removeEventListener(SWITCH_EVENT, fn);
+    removeEventListener("storage", fn);
+  };
+};
+
 export function QuitGuardRow() {
-  const [on, setOn] = useState(quitGuard);
+  const on = useSyncExternalStore(follow, quitGuard);
   return (
     <label className="settings-check">
-      <input
-        type="checkbox"
-        checked={on}
-        onChange={(e) => {
-          setOn(e.target.checked);
-          setQuitGuard(e.target.checked);
-        }}
-      />
+      <input type="checkbox" checked={on} onChange={(e) => setQuitGuard(e.target.checked)} />
       Ask before quitting while sessions work
     </label>
   );
