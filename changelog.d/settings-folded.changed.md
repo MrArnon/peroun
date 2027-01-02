@@ -1,1 +1,2 @@
-- Settings opens with every category folded; unfold the ones you use, and Settings remembers them.
+- Settings starts with every category folded; folds you set in 1.2.0 stay, and Settings remembers
+  the ones you unfold.

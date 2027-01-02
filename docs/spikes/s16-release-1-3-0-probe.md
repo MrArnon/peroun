@@ -20,7 +20,7 @@ puts the credential in the folder when the credential store is available (rule 5
 
 | Row | Folder variable | Credential with the store available | Forcing (`fixed_env`) | Verdict |
 | --- | --- | --- | --- | --- |
-| `codex-acp` | `CODEX_HOME` (read by the Codex core it runs; not named in its README) | `cli_auth_credentials_store` in `$CODEX_HOME/config.toml`: `file` (`auth.json`), `keyring`, `auto` (store when available), `ephemeral`; default not documented | none as a variable; a config key (`-c cli_auth_credentials_store="file"` on the `codex` program) | not verified; no pass |
+| `codex-acp` | `CODEX_HOME` (read by the agent core it runs; not named in its README) | `cli_auth_credentials_store` in `$CODEX_HOME/config.toml`: `file` (`auth.json`), `keyring`, `auto` (store when available), `ephemeral`; default not documented | none as a variable; a config key (`-c cli_auth_credentials_store="file"` on the `codex` program) | not verified; no pass |
 | `gemini` | `GEMINI_CLI_HOME` (replaces the home: folder is `$GEMINI_CLI_HOME/.gemini`) | OS keychain through `@github/keytar`, service `gemini-cli-oauth`; WSL skips it | `GEMINI_FORCE_FILE_STORAGE=true` (source only, undocumented): encrypted `gemini-credentials.json` in the folder, key from host name and user name | not verified; no pass |
 | `copilot` | `COPILOT_HOME`, or `--config-dir` | OS keychain, service `copilot-cli` (not keyed by folder); plaintext `config.json` only with no keychain and consent | none as a variable; config key `storeTokenPlaintext` | not verified; no pass |
 | `opencode` | none: config under `$XDG_CONFIG_HOME/opencode`, credentials in SQLite `$XDG_DATA_HOME/opencode/opencode.db`; `OPENCODE_DB` moves the database file only | file (SQLite); no keychain | not needed | not verified; rule 1 not met by the docs |
@@ -75,7 +75,7 @@ keyed by folder). `opencode` needs a second variable for its configuration.
 
 | Row | Sign-in | Status without sign-in | Sign-out |
 | --- | --- | --- | --- |
-| `codex-acp` | ACP authenticate: ChatGPT (browser; `NO_BROWSER=1` hides it), API key; `codex login`, `codex login --device-auth` (the separate `codex` program) | `codex login status` (`codex` program) | `codex logout` |
+| `codex-acp` | ACP authenticate: the vendor's account (browser; `NO_BROWSER=1` hides it), API key; `codex login`, `codex login --device-auth` (the separate `codex` program) | `codex login status` (`codex` program) | `codex logout` |
 | `gemini` | `/auth signin` in the terminal UI (browser); ACP auth methods | none as a command | `/auth signout` (alias `logout`), terminal UI only |
 | `copilot` | `copilot login` (`--web-flow`, `--device-code`), `/login` | `/user` in the terminal UI | `/logout` in the terminal UI |
 | `opencode` | `opencode auth login [provider] [--method key]` | `opencode auth list` | `opencode auth logout <provider> <name>` |
@@ -88,7 +88,7 @@ keyed by folder). `opencode` needs a second variable for its configuration.
 - `codex-acp`: the `zed-industries/codex-acp` repository is archived; it points to
   `agentclientprotocol/codex-acp` (Apache-2.0) and the npm package `@agentclientprotocol/codex-acp`.
 - `kimi`: the Python `kimi-cli` (Apache-2.0, `uv`) is archived and "will stop working". The row
-  (`kimi acp`, npm, MIT) matches its successor, Kimi Code CLI (`@moonshot-ai/kimi-code`, MIT), so
+  (`kimi acp`, npm, MIT) matches its successor command-line tool (`@moonshot-ai/kimi-code`, MIT), so
   the row stands; the task file's `uv tool install` for `kimi` is stale.
 - `copilot`: no public source; only its documentation and changelog were read.
 

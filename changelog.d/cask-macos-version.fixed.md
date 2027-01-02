@@ -1,0 +1,1 @@
+- Installing with the package manager's cask no longer prints a deprecation warning.
