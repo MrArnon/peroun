@@ -676,7 +676,12 @@ fn the_tab_runs_in_the_owner_s_setup() {
         "CLAUDE_CONFIG_DIR",
         "CODEX_API_KEY",
     ] {
-        assert!(!seen.env.contains_key(name), "{name} reached the tab");
+        // The owner's own value may be there (a test gate sets these); never the connection's.
+        assert_eq!(
+            seen.env.get(name),
+            std::env::var(name).ok().as_ref(),
+            "{name} reached the tab"
+        );
     }
     let folder_text = folder.to_string_lossy().into_owned();
     let accounts = lab.root.join("accounts").to_string_lossy().into_owned();
