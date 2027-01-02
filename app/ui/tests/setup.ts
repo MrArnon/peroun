@@ -1,9 +1,16 @@
 import "@testing-library/jest-dom/vitest";
-import { configure } from "@testing-library/react";
-import { beforeEach } from "vitest";
+import { cleanup, configure } from "@testing-library/react";
+import { afterAll, beforeEach, vi } from "vitest";
 
 // Hosted CI runners under coverage can take well over a second per async step.
 configure({ asyncUtilTimeout: 5000 });
+
+// A tree left mounted at a file's end would render again once its page is torn down.
+afterAll(async () => {
+  cleanup();
+  vi.useRealTimers();
+  await new Promise((r) => setTimeout(r, 20));
+});
 
 const COLLAPSE_DEFAULT_KEY = "peroun.collapseGroupsByDefault";
 const SETTINGS_FOLDED_KEY = "peroun.settingsFolded";
