@@ -228,7 +228,7 @@ export default function SignInChooser({ focus, onNewConnection, onPick, onClose 
         if (r?.done) {
           setOut(null);
           setNote("");
-        } else if (r && !r.supported) setNote(NO_LOGOUT);
+        } else setNote(r && !r.supported ? NO_LOGOUT : "Could not sign out; try again.");
         askConn(c);
       },
       (err) => alive.current && setNote(text(err)),

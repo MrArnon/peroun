@@ -102,6 +102,21 @@ test("a_sign_out_that_did_not_happen_keeps_its_button", async () => {
   expect(within(dialog).getByRole("button", { name: /^Sign out/ })).toBeInTheDocument();
 });
 
+test("a_sign_out_that_failed_says_so", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  account.accountSignInTerminal.mockRejectedValue(C.signedInAlready);
+  account.accountSignOut.mockResolvedValue({ supported: true, done: false });
+  await mount({ connection: P.two.id, place: "row" });
+  const { dialog } = await openChooser();
+  await click(entry(E.two));
+  const signOut = await waitFor(() => within(dialog).getByRole("button", { name: /^Sign out/ }));
+  await click(signOut);
+  await waitFor(() =>
+    expect(statusLine(dialog)).toHaveTextContent("Could not sign out; try again."),
+  );
+  expect(within(dialog).getByRole("button", { name: /^Sign out/ })).toBeInTheDocument();
+});
+
 test("each_check_names_its_entry", async () => {
   resetAll({ statuses: { ...WORLD.statuses, [P.one.id]: status("notChecked") } });
   setOwn("copilot", "notChecked");
