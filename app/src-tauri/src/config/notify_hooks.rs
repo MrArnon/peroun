@@ -362,6 +362,10 @@ mod tests {
             ("Notification".to_string(), command_line(&new, "waiting")),
             ("Stop".to_string(), "echo fake-stop".to_string()),
             ("Stop".to_string(), command_line(&new, "finished")),
+            (
+                "UserPromptSubmit".to_string(),
+                command_line(&new, "working"),
+            ),
         ];
         want.sort();
         assert_eq!(got, want);
