@@ -201,13 +201,19 @@ impl PowerState {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg_attr(
+    any(target_os = "linux", target_os = "macos", windows),
+    allow(dead_code)
+)]
 const NO_HOLD: &str = "Keeping awake is not available on this system yet.";
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+// The stand-in on systems with no backend: it never claims a hold.
+#[cfg_attr(
+    any(target_os = "linux", target_os = "macos", windows),
+    allow(dead_code)
+)]
 struct NoHold;
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 impl PowerBackend for NoHold {
     fn hold(&self, _display: bool) -> Result<(), String> {
         Err(NO_HOLD.to_string())
@@ -217,6 +223,33 @@ impl PowerBackend for NoHold {
 
     fn note(&self) -> Option<String> {
         Some(NO_HOLD.to_string())
+    }
+}
+
+// The system's keep-awake state, set by a thread that lives while the hold does.
+#[cfg(windows)]
+#[derive(Default)]
+struct ThreadBackend {
+    held: Mutex<Option<peroun_winproc::power::KeepAwake>>,
+}
+
+#[cfg(windows)]
+impl PowerBackend for ThreadBackend {
+    fn hold(&self, display: bool) -> Result<(), String> {
+        let mut held = lock(&self.held);
+        drop(held.take());
+        let hold = peroun_winproc::power::KeepAwake::hold(display)
+            .map_err(|e| format!("The system refused to keep awake: {e}"))?;
+        *held = Some(hold);
+        Ok(())
+    }
+
+    fn release(&self) {
+        lock(&self.held).take();
+    }
+
+    fn note(&self) -> Option<String> {
+        None
     }
 }
 
@@ -231,8 +264,8 @@ mod child {
 
     const REAP_WAIT: Duration = Duration::from_secs(5);
     const FIRST_LINE_WAIT: Duration = Duration::from_millis(500);
-    // A child that refuses (no logind or bus) exits at once; one that lives this long holds.
-    const CONFIRM: Duration = Duration::from_millis(500);
+    // A child that refuses (no logind or bus) exits within the settle; one that lives past it holds.
+    const CONFIRM: Duration = super::SETTLE;
     const ENDED: &str = "The system ended the keep-awake hold.";
 
     pub(super) struct Held {
@@ -474,12 +507,21 @@ pub fn system_backend() -> Box<dyn PowerBackend> {
             ended: Mutex::default(),
         })
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    {
+        Box::new(ThreadBackend::default())
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     Box::new(NoHold)
 }
 
 #[doc(hidden)]
 pub fn keep_awake_thread_alive() -> bool {
+    #[cfg(windows)]
+    {
+        peroun_winproc::power::thread_alive()
+    }
+    #[cfg(not(windows))]
     false
 }
 
@@ -492,7 +534,6 @@ pub fn power_state(state: tauri::State<'_, PowerState>) -> PowerView {
 mod tests {
     use super::*;
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     #[test]
     fn no_hold_never_claims_a_hold() {
         let power = PowerState::new(Box::new(NoHold), Box::new(Instant::now), Box::new(|_| {}));
