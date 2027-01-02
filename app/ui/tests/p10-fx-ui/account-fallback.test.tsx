@@ -76,10 +76,14 @@ beforeEach(() => {
   stopNotices = onNoticeAsked((n) => notices.push(n));
 });
 
-afterEach(() => {
+afterEach(async () => {
   stopNotices();
   cleanup();
   vi.restoreAllMocks();
+  // A lazy guide that resolves after the unmount must not render once the page is gone.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 50));
+  });
 });
 
 async function fallBackFromTheRow(connection: string) {

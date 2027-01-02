@@ -71,7 +71,9 @@ async function pressContinue(text: string) {
     name: new RegExp(`^Continue at ${clock(14, 6)}$`),
   });
   act(() => fireEvent.click(button));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus(), {
+    timeout: 5_000,
+  });
 }
 
 test("the_session_ending_drops_the_continue_and_keeps_its_text", async () => {

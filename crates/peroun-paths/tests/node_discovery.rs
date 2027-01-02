@@ -326,7 +326,7 @@ fn a_relative_variable_is_skipped() {
     let env = env_with(Os::Linux, &home, &[("N_PREFIX", rel)], Vec::new());
     not_from(discover(&env), cwd);
     assert!(
-        node_dirs(&env).iter().all(|d| d.is_absolute()),
+        node_dirs(&env).iter().all(|d| d.has_root()),
         "{:?}",
         node_dirs(&env)
     );

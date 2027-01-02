@@ -146,6 +146,7 @@ struct Gate {
     // Kept after the exit event is delivered so a reloaded UI can still see the code.
     exited: Option<i32>,
     echo: Option<EchoWatch>,
+    repaint: Option<Repaint>,
     #[cfg(windows)]
     startup: Startup,
 }
@@ -303,6 +304,12 @@ const READ_ROOM: usize = 8 * 1024;
 // Room for the look window and one more read, so the backlog never moves (and leaves a copy of
 // the echo behind in freed memory) while the echo may still be in it.
 fn watch_echo(g: &mut Gate, bytes: &[u8]) {
+    if cfg!(windows) {
+        g.repaint = Some(Repaint {
+            written: bytes.to_vec(),
+            left: 0,
+        });
+    }
     let origin = g.backlog.len();
     g.backlog.reserve(ECHO_LOOK + READ_ROOM);
     g.echo = Some(EchoWatch {
@@ -310,6 +317,38 @@ fn watch_echo(g: &mut Gate, bytes: &[u8]) {
         origin,
         next: origin,
     });
+}
+
+// The system terminal on Windows paints its whole screen again when the attach resizes it, the
+// echo included, so the first ECHO_LOOK bytes of live output are searched for it too.
+#[derive(Default)]
+struct Repaint {
+    written: Vec<u8>,
+    left: usize,
+}
+
+impl Drop for Repaint {
+    fn drop(&mut self) {
+        zero(&mut self.written);
+    }
+}
+
+// Live output without the echoes in it, or None when nothing is watched.
+fn cut_repaint(slot: &mut Option<Repaint>, bytes: &[u8]) -> Option<Vec<u8>> {
+    let watch = slot.as_mut()?;
+    let mut live = bytes.to_vec();
+    let mut from = 0;
+    while let Some((start, end)) = echo_range(&live[from..], &watch.written) {
+        let (start, end) = (from + start, from + end);
+        zero(&mut live[start..end]);
+        live.drain(start..end);
+        from = start;
+    }
+    watch.left = watch.left.saturating_sub(bytes.len());
+    if watch.left == 0 {
+        *slot = None;
+    }
+    Some(live)
 }
 
 // After a secret write the backlog's output from `origin` on is searched for its echo, over at
@@ -386,6 +425,11 @@ pub fn echo_matches(line: &[u8], written: &[u8]) -> bool {
 
 // The index in `line` just past the first echo of `written`.
 fn echo_end(line: &[u8], written: &[u8]) -> Option<usize> {
+    echo_range(line, written).map(|(_, end)| end)
+}
+
+// Where in `line` the first echo of `written` starts and just past where it ends.
+fn echo_range(line: &[u8], written: &[u8]) -> Option<(usize, usize)> {
     let end = written
         .iter()
         .rposition(|&b| b != b'\r' && b != b'\n')
@@ -398,7 +442,7 @@ fn echo_end(line: &[u8], written: &[u8]) -> Option<usize> {
     shown
         .windows(written.len())
         .find(|w| w.iter().map(|&(b, _)| b).eq(written.iter().copied()))
-        .map(|w| w[w.len() - 1].1 + 1)
+        .map(|w| (w[0].1, w[w.len() - 1].1 + 1))
 }
 
 fn without_sequences(line: &[u8]) -> Vec<u8> {
@@ -561,8 +605,12 @@ impl PtyHub {
                     g = lock(&out_gate);
                 }
                 if g.attached {
+                    let cut = cut_repaint(&mut g.repaint, &bytes);
                     drop(g);
-                    out_emit(data_event(&out_id, &bytes));
+                    let live = cut.as_deref().unwrap_or(&bytes[..]);
+                    if !live.is_empty() {
+                        out_emit(data_event(&out_id, live));
+                    }
                 } else if g.backlog.len() < BACKLOG_MAX {
                     g.backlog.extend_from_slice(&bytes);
                     drop_echo(&mut g, false);
@@ -652,7 +700,9 @@ impl PtyHub {
         }
         let sent = send(&entry, item);
         if sent.is_err() {
-            lock(&entry.gate).echo = None;
+            let mut g = lock(&entry.gate);
+            g.echo = None;
+            g.repaint = None;
         }
         sent
     }
@@ -680,6 +730,9 @@ impl PtyHub {
         if !g.attached {
             g.attached = true;
             drop_echo(&mut g, true);
+            if let Some(watch) = g.repaint.as_mut() {
+                watch.left = ECHO_LOOK;
+            }
             let backlog = std::mem::take(&mut g.backlog);
             if !backlog.is_empty() {
                 (entry.emit)(data_event(&entry.id, &backlog));
@@ -929,6 +982,21 @@ mod tests {
         drop_echo(&mut g, true);
         assert_eq!(g.backlog, b"\x1b[2;1Hafter");
         assert!(g.echo.is_none());
+    }
+
+    #[test]
+    fn a_repaint_after_the_attach_loses_the_echo() {
+        let mut slot = Some(Repaint {
+            written: b"CODE-1\r".to_vec(),
+            left: 64,
+        });
+        let live = cut_repaint(&mut slot, b"\x1b[HCODE-1\x1b[K\r\nafter\x1b[K\r\n").unwrap();
+        assert_eq!(live, b"\x1b[H\x1b[K\r\nafter\x1b[K\r\n");
+        assert!(slot.is_some());
+        let live = cut_repaint(&mut slot, &[b'x'; 64]).unwrap();
+        assert_eq!(live.len(), 64);
+        assert!(slot.is_none());
+        assert!(cut_repaint(&mut slot, b"CODE-1").is_none());
     }
 
     #[test]
