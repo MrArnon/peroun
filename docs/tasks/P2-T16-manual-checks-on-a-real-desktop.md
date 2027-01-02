@@ -883,3 +883,35 @@ On Linux:
 Last, once:
 
 - [ ] About Peroun shows 1.3.0, and the release badge reads 1.3.0 once merged.
+
+Release 1.3.1 (1.3.1): one list for everything since 1.3.0, from the task's manual checks. In a
+release build on macOS and Linux, then Windows, with the owner's own default agent and a test
+account the owner chooses for the two agent connections; every change is undone before the next
+system, and "About Peroun shows 1.3.1" ends the list once.
+
+On macOS and Linux:
+
+- [ ] Add a `codex-acp` connection (with `codex` installed) and a `kimi` one, with a test account
+  the owner chooses.
+- [ ] Sign in to each through the guide; the status then reads signed in.
+- [ ] A chat session on each runs in its connection's folder, and the owner's own agent setup is
+  untouched.
+- [ ] Sign out of each.
+- [ ] Delete each: the folder is gone, and not in the Trash.
+- [ ] No new keychain item for either agent; the sign-in file is in the connection's folder
+  instead.
+
+On Windows:
+
+- [ ] The "Agent" select offers only own sign-ins, `codex-acp` and `kimi` among them.
+- [ ] A stored folder connection shows the line "Connections for this agent are not available on
+  this system" and deletes with no run.
+
+On every system:
+
+- [ ] The start area after "Check again" with Node.js installed.
+- [ ] A resume refused while offline keeps the interrupted line.
+
+Last, once:
+
+- [ ] About Peroun shows 1.3.1.
