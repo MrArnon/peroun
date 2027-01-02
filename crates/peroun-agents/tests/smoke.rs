@@ -26,6 +26,7 @@ fn agents_crate_smoke() {
         args: &["--fake-acp"],
         hint: "fake-installer",
         licence: "Apache-2.0",
+        account: None,
     };
     assert_eq!(fake_row.id, "fake-agent");
     let _: Option<&'static AgentRow> = row("fake-agent");
