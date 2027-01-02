@@ -1,8 +1,11 @@
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   account,
+  agents,
+  C,
   click,
+  described,
   E,
   entry,
   flush,
@@ -10,8 +13,15 @@ import {
   openChooser,
   opener,
   P,
+  PERSON,
   PTY,
+  pageText,
+  R,
   resetAll,
+  setOwn,
+  status,
+  statusLine,
+  WORLD,
 } from "../p14-sign-in/harness";
 import { mocks } from "../workspace/helpers";
 // Loads the mocked account api now, so its reset runs before a case sets the world.
@@ -27,6 +37,7 @@ vi.mock("../../src/agents/agentsApi", async () =>
 
 const GUIDE = "Finish signing in in the terminal";
 const PTY_2 = "pty-fake-p14-2";
+const NO_LOGOUT = "This agent does not sign out through Peroun; use its own command.";
 const close = vi.fn();
 
 beforeEach(() => {
@@ -76,4 +87,59 @@ test("start_again_never_closes_the_tab_it_gets_back", async () => {
   await flush();
   expect(close).not.toHaveBeenCalled();
   expect(screen.getByRole("heading", { name: GUIDE })).toBeInTheDocument();
+});
+
+test("a_sign_out_that_did_not_happen_keeps_its_button", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  account.accountSignInTerminal.mockRejectedValue(C.signedInAlready);
+  account.accountSignOut.mockResolvedValue({ supported: false, done: false });
+  await mount({ connection: P.two.id, place: "row" });
+  const { dialog } = await openChooser();
+  await click(entry(E.two));
+  const signOut = await waitFor(() => within(dialog).getByRole("button", { name: /^Sign out/ }));
+  await click(signOut);
+  await waitFor(() => expect(statusLine(dialog)).toHaveTextContent(NO_LOGOUT));
+  expect(within(dialog).getByRole("button", { name: /^Sign out/ })).toBeInTheDocument();
+});
+
+test("each_check_names_its_entry", async () => {
+  resetAll({ statuses: { ...WORLD.statuses, [P.one.id]: status("notChecked") } });
+  setOwn("copilot", "notChecked");
+  await mount({ connection: "inherit", place: "row" });
+  const { dialog } = await openChooser();
+  const checks = await waitFor(() => {
+    const all = within(dialog).getAllByRole("button", { name: /^Check/ });
+    expect(all).toHaveLength(2);
+    return all;
+  });
+  const lines = checks.map(described);
+  expect(lines.some((l) => l.includes(E.one))).toBe(true);
+  expect(lines.some((l) => l.includes(E.copilot))).toBe(true);
+});
+
+test("an_own_row_asks_again_when_its_guide_ends", async () => {
+  account.agentsOwnSignIn.mockResolvedValue({ ptyId: PTY, title: "Sign in: gemini" });
+  await mount({ own: "gemini", place: "row" });
+  await openChooser();
+  await click(entry(E.gemini));
+  const heading = await screen.findByRole("heading", { name: "Sign in to gemini" });
+  setOwn("gemini", "authenticated", PERSON);
+  const before = agents.agentsAuthStatus.mock.calls.length;
+  const guide = (heading.closest('[role="dialog"], section, aside') ??
+    document.body) as HTMLElement;
+  await click(within(guide).getByRole("button", { name: "Close" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("heading", { name: "Sign in to gemini" })).toBeNull(),
+  );
+  await waitFor(() => expect(pageText()).toContain(`Signed in as ${PERSON}`));
+  expect(agents.agentsAuthStatus.mock.calls.slice(before)).toContainEqual(["gemini", undefined]);
+});
+
+test("a_sign_out_text_with_one_command_twice_keeps_both", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  resetAll({ rows: [{ ...R.copilot, signOut: "Run `copilot`, then run `copilot` again." }] });
+  await mount({ own: "copilot", place: "row" });
+  await click(await screen.findByRole("button", { name: /^How to sign out/ }));
+  await waitFor(() => expect(document.querySelectorAll("code")).toHaveLength(2));
+  expect(error.mock.calls.flat().join(" ")).not.toMatch(/same key/);
 });

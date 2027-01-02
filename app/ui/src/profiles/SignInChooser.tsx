@@ -47,6 +47,7 @@ type Built = { list: Entry[]; off: ReactNode[]; elsewhere: boolean };
 const FOLDER = "A folder of its own";
 const OWN = "Its own sign-in, one account, in your own setup";
 const SIGNED_IN_ALREADY = "This connection is signed in already";
+const NO_LOGOUT = "This agent does not sign out through Peroun; use its own command.";
 
 const code = (s: string) => <code>{s}</code>;
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -56,7 +57,7 @@ const named = (name: string, command: string) => (
   </>
 );
 
-// The entries in O4's order; rows that are not ready are text under "Not offered here".
+// The entries in the dialog's order; rows that are not ready are text under "Not offered here".
 function build(profiles: Profile[], rows: AgentAccountRow[], add: boolean): Built {
   const list: Entry[] = [
     {
@@ -222,9 +223,12 @@ export default function SignInChooser({ focus, onNewConnection, onPick, onClose 
 
   const signOut = (c: string) =>
     accountSignOut(c).then(
-      () => {
-        setOut(null);
-        setNote("");
+      (r) => {
+        if (!alive.current) return;
+        if (r?.done) {
+          setOut(null);
+          setNote("");
+        } else if (r && !r.supported) setNote(NO_LOGOUT);
         askConn(c);
       },
       (err) => alive.current && setNote(text(err)),
@@ -273,6 +277,7 @@ export default function SignInChooser({ focus, onNewConnection, onPick, onClose 
             if (el) buttons.current.set(e.key, el);
             else buttons.current.delete(e.key);
           }}
+          id={`${id}e${i}`}
           type="button"
           data-entry=""
           className="chooser-entry"
@@ -296,7 +301,7 @@ export default function SignInChooser({ focus, onNewConnection, onPick, onClose 
         {s?.unchecked && (
           <button
             type="button"
-            aria-describedby={`${id}k${i}`}
+            aria-describedby={`${id}e${i} ${id}k${i}`}
             onClick={() => (e.act.to === "own" ? askOwn(e.act.id, true) : askConn(e.key, true))}
           >
             Check

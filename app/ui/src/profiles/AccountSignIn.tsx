@@ -149,7 +149,8 @@ export const ownLine = (s: AuthStatus) =>
 
 // Backticked words show as code.
 const coded = (s: string): ReactNode =>
-  s.split("`").map((part, i) => (i % 2 ? <code key={part}>{part}</code> : part));
+  // biome-ignore lint/suspicious/noArrayIndexKey: the parts never move, and a text may repeat one.
+  s.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 const quietly = (p: () => Promise<unknown>) =>
   void Promise.resolve()
     .then(p)
@@ -555,7 +556,10 @@ function useHub(
   const guideEnd = (key: string) => (how: "done" | "closed" | "again") => {
     const shown = guides.get(key);
     guides.delete(key);
-    if (shown?.own) return changed(mine);
+    if (shown?.own) {
+      changed(mine);
+      return cb.current.onEnd(key, "closed", false);
+    }
     const b = busy.get(key);
     const live = !!shown && !!b && "ptyId" in b.run && b.run.ptyId === shown.tab.ptyId;
     if (how !== "closed" && live) clearBusy(key, mine);
@@ -830,7 +834,6 @@ function OwnSignIn({
   const [status, setStatus] = useState<AuthStatus | null>(null);
   const [note, setNote] = useState<ReactNode>(null);
   const [mine] = useState(() => Symbol());
-  const hub = useHub(mine, describedBy, onNewConnection, none, setNote);
   const asks = useRef(0);
   const ask = useCallback(
     (check?: true) => {
@@ -840,6 +843,8 @@ function OwnSignIn({
     },
     [own],
   );
+  // Its guide's end asks again, without check: the program was consented to by then.
+  const hub = useHub(mine, describedBy, onNewConnection, () => ask(), setNote);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
