@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -38,6 +37,11 @@ pub const CODEX_SIGNED_OUT: &str = "Not logged in\n";
 pub const KIMI_SIGNED_IN: &str = "managed:kimi-code  type=kimi  models=1 source=fake\n";
 pub const KIMI_SIGNED_OUT: &str = "No providers configured.\n";
 pub const KIMI_PREFIX_SEEDED: &str = "KIMI_MODEL_FAKE";
+
+// No session runs on the connection.
+pub fn nobody(_profile: &str) -> bool {
+    false
+}
 
 // One script plays every program: its name picks the control files, `<name>.<args…>.*`.
 const FAKE: &str = r#"#!/bin/sh
@@ -222,7 +226,7 @@ impl Trash for RecordingTrash {
 
 #[cfg(unix)]
 pub fn alive(pid: u32) -> bool {
-    let out = Command::new("ps")
+    let out = std::process::Command::new("ps")
         .args(["-o", "stat=", "-p", &pid.to_string()])
         .output()
         .unwrap();
@@ -340,8 +344,13 @@ impl Lab {
     pub fn program_for(&self, agent: &str) -> PathBuf {
         let row = agent_row(agent);
         match spec_of(agent).program {
-            Some(name) => companion(row, name, Some(&self.program(row.id)), OsStr::new(""))
-                .unwrap_or_else(|| panic!("{name} is found beside {}", row.id)),
+            Some(name) => companion(
+                row,
+                name,
+                Some(self.program(row.id).as_path()),
+                OsStr::new(""),
+            )
+            .unwrap_or_else(|| panic!("{name} is found beside {}", row.id)),
             None => self.program(row.id),
         }
     }

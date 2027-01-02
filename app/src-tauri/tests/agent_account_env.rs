@@ -12,7 +12,6 @@ use peroun_lib::agents::agent_account::{
 
 const CODEX: &str = "conn-fake-codex";
 const KIMI: &str = "conn-fake-kimi";
-const NOBODY: &dyn Fn(&str) -> bool = &|_| false;
 
 fn codex_lab() -> Option<Lab> {
     let lab = Lab::new();
@@ -83,7 +82,7 @@ fn every_call_gets_the_connection_env() {
     assert_eq!(tab.args, ["login", "--device-auth"]);
     tab_gets_the_connection_env(&tab.env, "codex-acp", &folder);
 
-    let answer = sign_out_with(&deps, "Fake codex-acp", NOBODY);
+    let answer = sign_out_with(&deps, "Fake codex-acp", &nobody);
     assert_eq!(
         serde_json::to_value(&answer).unwrap()["done"],
         true,
@@ -154,8 +153,8 @@ fn nested_session_variables_never_pass() {
     let env = connection_env(&folder, deps.spec, &lab.owner_env);
     let run = command_env(&env, &lab.owner_env);
 
-    status_with(&deps);
-    sign_out_with(&deps, "Fake codex-acp", NOBODY);
+    let _ = status_with(&deps);
+    let _ = sign_out_with(&deps, "Fake codex-acp", &nobody);
     let runs = [
         lab.wait_run("codex", &["login", "status"]),
         lab.wait_run("codex", &["logout"]),
@@ -184,7 +183,7 @@ fn the_fixed_config_is_written_first() {
     let config = folder.join(CONFIG);
     assert!(!config.exists(), "saving writes no config");
 
-    status_with(&deps);
+    let _ = status_with(&deps);
     let status = lab.wait_run("codex", &["login", "status"]);
     assert!(
         status.config.as_deref().is_some_and(has_the_key),
@@ -201,7 +200,7 @@ fn the_fixed_config_is_written_first() {
     );
 
     fs::remove_file(&config).unwrap();
-    sign_out_with(&deps, "Fake codex-acp", NOBODY);
+    let _ = sign_out_with(&deps, "Fake codex-acp", &nobody);
     let logout = lab.wait_run("codex", &["logout"]);
     assert!(
         logout.config.as_deref().is_some_and(has_the_key),
@@ -243,7 +242,7 @@ fn a_linked_config_is_refused() {
         "{refused:?}"
     );
     assert_ne!(state_of(&status_with(&deps)), "signedIn");
-    let out = sign_out_with(&deps, "Fake codex-acp", NOBODY);
+    let out = sign_out_with(&deps, "Fake codex-acp", &nobody);
     assert_eq!(
         serde_json::to_value(&out).unwrap()["done"],
         false,
@@ -291,7 +290,7 @@ fn only_the_key_changes() {
 
     let deps = lab.deps("codex-acp", CODEX, true);
     fs::write(folder.join(CONFIG), &root).unwrap();
-    status_with(&deps);
+    let _ = status_with(&deps);
     assert_eq!(
         lab.wait_run("codex", &["login", "status"]).config,
         Some(format!("{KEY_LINE}\n{root}")),
@@ -368,9 +367,9 @@ fn a_quoted_or_profiled_key_is_refused() {
             text_of(&status)
         );
         fs::write(folder.join(CONFIG), text).unwrap();
-        sign_out_with(&deps, "Fake codex-acp", NOBODY);
+        let _ = sign_out_with(&deps, "Fake codex-acp", &nobody);
         fs::write(folder.join(CONFIG), text).unwrap();
-        sign_in_tab_spec(&deps);
+        let _ = sign_in_tab_spec(&deps);
         assert!(
             lab.runs().is_empty(),
             "{what}: nothing runs: {:?}",

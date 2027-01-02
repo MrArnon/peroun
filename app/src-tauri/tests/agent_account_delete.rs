@@ -17,7 +17,6 @@ use serde_json::Value;
 const CODEX: &str = "conn-fake-codex";
 const KIMI: &str = "conn-fake-kimi";
 const LOGOUT: [&str; 1] = ["logout"];
-const NOBODY: &dyn Fn(&str) -> bool = &|_| false;
 
 fn codex_lab() -> Option<Lab> {
     let lab = Lab::new();
@@ -61,7 +60,7 @@ fn done(answer: &impl serde::Serialize) -> bool {
 
 fn delete(lab: &Lab, id: &str, agent: Option<&str>) -> Result<bool, String> {
     let deps = agent.map(|a| lab.deps(a, id, true));
-    delete_with(&lab.store, id, deps.as_ref(), &lab.consent, NOBODY)
+    delete_with(&lab.store, id, deps.as_ref(), &lab.consent, &nobody)
 }
 
 #[test]
@@ -160,7 +159,7 @@ fn clear_folder_sign_out_keeps_the_connection() {
     let deps = lab.deps("kimi", KIMI, true);
 
     lab.consent.set(false);
-    assert!(!done(&sign_out_with(&deps, "Fake kimi", NOBODY)));
+    assert!(!done(&sign_out_with(&deps, "Fake kimi", &nobody)));
     assert_eq!(lab.consent.asked().len(), 1, "a sign-out asks first");
     assert!(
         folder.join("credentials/kimi-code.json").is_file(),
@@ -168,7 +167,7 @@ fn clear_folder_sign_out_keeps_the_connection() {
     );
 
     lab.consent.set(true);
-    let answer = sign_out_with(&deps, "Fake kimi", NOBODY);
+    let answer = sign_out_with(&deps, "Fake kimi", &nobody);
     assert!(done(&answer), "{}", text_of(&answer));
     assert!(folder.is_dir(), "the folder stays");
     assert_eq!(
@@ -197,7 +196,7 @@ fn clear_folder_removes_a_link_inside_as_the_link() {
         .unwrap();
     std::os::unix::fs::symlink(&elsewhere, folder.join("credentials/linked-inner")).unwrap();
 
-    let answer = sign_out_with(&lab.deps("kimi", KIMI, true), "Fake kimi", NOBODY);
+    let answer = sign_out_with(&lab.deps("kimi", KIMI, true), "Fake kimi", &nobody);
     assert!(done(&answer), "{}", text_of(&answer));
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
     assert!(
@@ -237,7 +236,7 @@ fn no_program_asks_twice_then_removes() {
 fn the_default_agent_s_logout_never_runs() {
     let Some(lab) = codex_lab() else { return };
     let deps = lab.deps("codex-acp", CODEX, true);
-    assert!(done(&sign_out_with(&deps, "Fake codex-acp", NOBODY)));
+    assert!(done(&sign_out_with(&deps, "Fake codex-acp", &nobody)));
     lab.signed_in_file(CODEX);
     assert_eq!(delete(&lab, CODEX, Some("codex-acp")), Ok(true));
     let runs = lab.runs();
@@ -327,7 +326,7 @@ fn delete_ends_the_tab_and_waits_for_sessions() {
         CODEX,
         Some(&deps),
         &lab.consent,
-        NOBODY,
+        &nobody,
         &hub,
         &tabs,
     );
@@ -338,6 +337,7 @@ fn delete_ends_the_tab_and_waits_for_sessions() {
     }
 }
 
+#[cfg(unix)]
 fn is_root() -> bool {
     std::process::Command::new("id")
         .arg("-u")
@@ -360,7 +360,7 @@ fn a_partial_clear_reports_and_keeps() {
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
     let deps = lab.deps("kimi", KIMI, true);
 
-    let answer = sign_out_with(&deps, "Fake kimi", NOBODY);
+    let answer = sign_out_with(&deps, "Fake kimi", &nobody);
     let text = text_of(&answer);
     assert!(!done(&answer), "{text}");
     assert!(text.contains("Could not sign out of Fake kimi: "), "{text}");
@@ -388,7 +388,7 @@ fn a_partial_clear_reports_and_keeps() {
 
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
     assert!(
-        done(&sign_out_with(&deps, "Fake kimi", NOBODY)),
+        done(&sign_out_with(&deps, "Fake kimi", &nobody)),
         "signing out again works"
     );
     assert_eq!(

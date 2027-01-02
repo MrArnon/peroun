@@ -22,7 +22,6 @@ const OTHER: &str = "conn-fake-codex-2";
 const KIMI: &str = "conn-fake-kimi";
 const SIGN_IN: [&str; 2] = ["login", "--device-auth"];
 const CODE: &str = "FAKE_CODE_0000#FAKE_STATE_0000";
-const NOBODY: &dyn Fn(&str) -> bool = &|_| false;
 const DEVICE: &str = "https://auth.example.invalid/codex/device";
 const CODEX_LINES: &str = "Welcome to the fake sign-in\r\n\r\n\
     Follow these steps to sign in:\r\n\r\n\
@@ -253,7 +252,7 @@ fn the_status_runs_the_companion() {
     let beside = companion(
         row,
         "codex",
-        Some(&lab.program("codex-acp")),
+        Some(lab.program("codex-acp").as_path()),
         OsStr::new(""),
     );
     assert!(beside.is_some_and(|p| same(&p, &lab.program("codex"))));
@@ -358,13 +357,19 @@ fn the_default_agent_s_tab_is_never_reused() {
     lab.answer("codex", &["logout"], "Successfully logged out\n", 0);
     lab.signed_in_file(CODEX);
     let deps = lab.deps("codex-acp", CODEX, true);
-    agent_sign_out_with(
+    let out = agent_sign_out_with(
         &deps,
         &tabs.hub,
         &tabs.tabs,
         CODEX,
         "Fake codex-acp",
-        NOBODY,
+        &nobody,
+    );
+    assert_eq!(
+        serde_json::to_value(&out).unwrap()["done"],
+        Value::Bool(true),
+        "{}",
+        text_of(&out)
     );
     assert!(
         !tabs.exited(&default),
@@ -375,7 +380,7 @@ fn the_default_agent_s_tab_is_never_reused() {
         CODEX,
         Some(&deps),
         &lab.consent,
-        NOBODY,
+        &nobody,
         &tabs.hub,
         &tabs.tabs,
     );
@@ -432,7 +437,7 @@ fn the_address_is_forgotten_when_the_tab_ends() {
         CODEX,
         Some(&deps),
         &lab.consent,
-        NOBODY,
+        &nobody,
         &tabs.hub,
         &tabs.tabs,
     );
