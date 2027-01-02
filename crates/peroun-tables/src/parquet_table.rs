@@ -11,7 +11,7 @@ use parquet::file::properties::{ReaderProperties, ReaderPropertiesPtr};
 use parquet::file::reader::{FileReader, RowGroupReader};
 use parquet::file::serialized_reader::SerializedRowGroupReader;
 use parquet::record::reader::RowIter;
-use parquet::schema::types::Type;
+use parquet::schema::types::{ColumnDescriptor, Type};
 
 use crate::grant::Grant;
 use crate::model::{Column, ColumnType, FILE_TOO_LARGE, Row, TableError};
@@ -174,6 +174,19 @@ fn kind_of(field: &Type) -> (ColumnType, Hint) {
     })
 }
 
+/// How the column's values lie in its dictionary page.
+fn entry_of(column: &ColumnDescriptor) -> guard::Entry {
+    let width = match column.physical_type() {
+        Physical::BYTE_ARRAY => return guard::Entry::Bytes,
+        Physical::BOOLEAN => 1,
+        Physical::INT32 | Physical::FLOAT => 4,
+        Physical::INT64 | Physical::DOUBLE => 8,
+        Physical::INT96 => 12,
+        Physical::FIXED_LEN_BYTE_ARRAY => u64::try_from(column.type_length()).unwrap_or(0),
+    };
+    guard::Entry::Fixed(width)
+}
+
 /// A column chunk's bytes, refused when they fall outside the file.
 fn chunk_range(chunk: &ColumnChunkMetaData, len: u64) -> Result<(u64, u64), TableError> {
     let start = chunk
@@ -311,7 +324,8 @@ impl ParquetTable {
         let (mut held, mut repeated) = (0_u64, 0_u64);
         let columns = reader.metadata.row_group(0).columns();
         for (&(start, size), chunk) in self.chunks[group].iter().zip(columns) {
-            let pages = guard::check_pages(&mut file, start, size, chunk.compression())?;
+            let entry = entry_of(chunk.column_descr());
+            let pages = guard::check_pages(&mut file, start, size, chunk.compression(), entry)?;
             if chunk.column_descr().max_rep_level() > 0 {
                 repeated = repeated.saturating_add(pages.values);
             }
