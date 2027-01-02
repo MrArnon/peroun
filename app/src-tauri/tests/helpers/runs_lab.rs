@@ -315,7 +315,17 @@ impl Lab {
                 .into_iter()
                 .find(|p| p["sessionKey"] == key)
         });
-        found.unwrap_or_else(|| panic!("no session/start for {key}"))
+        let mut params = found.unwrap_or_else(|| panic!("no session/start for {key}"));
+        // The host sends a connection's keys inside `agent`; read them at the start's top.
+        if let Some(agent) = params.get("agent").cloned() {
+            for name in CONNECTION_KEYS {
+                if let Some(value) = agent.get(name) {
+                    assert!(params.get(name).is_none(), "{name} sent twice: {params}");
+                    params[name] = value.clone();
+                }
+            }
+        }
+        params
     }
 
     pub fn ready<S: AsRef<str>>(&self, keys: &[S]) -> bool {
@@ -335,8 +345,12 @@ impl Lab {
 // The four keys a connection adds to a start; none is there for a start in the owner's setup.
 pub const CONNECTION_KEYS: [&str; 4] = ["env", "unset", "unsetPrefixes", "connection"];
 
+// The default agent's start names its own `connection` at the top, where it has no `agent`.
 pub fn carries_none(params: &Value) -> bool {
-    CONNECTION_KEYS.iter().all(|k| params.get(*k).is_none())
+    let default_own = |k: &str| k == "connection" && params.get("agent").is_none();
+    CONNECTION_KEYS
+        .iter()
+        .all(|k| (params.get(*k).is_none() || default_own(k)) && params["agent"].get(*k).is_none())
 }
 
 pub fn strings(value: &Value) -> Vec<String> {

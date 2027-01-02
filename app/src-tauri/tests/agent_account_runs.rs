@@ -191,7 +191,7 @@ fn a_deleted_connection_is_refused_on_resume() {
     let lab = Lab::new();
     lab.agent_connection("agent-fake-kept-1", "codex-acp");
     // A folder left behind with no record: the connection was deleted.
-    std::fs::create_dir_all(lab.folder_of("agent-fake-gone-1")).unwrap();
+    fs::create_dir_all(lab.folder_of("agent-fake-gone-1")).unwrap();
     let resume = Some("fake-acp-resume-1");
     let req = request(
         &lab.work(),
@@ -254,6 +254,7 @@ fn no_store_is_a_deleted_connection() {
 fn fn_body<'a>(text: &'a str, name: &str) -> &'a str {
     let at = text
         .find(&format!("fn {name}("))
+        .or_else(|| text.find(&format!("fn {name}<")))
         .unwrap_or_else(|| panic!("no fn {name}"));
     let end = text[at..].find("\n}\n").map_or(text.len(), |i| at + i);
     &text[at..end]
