@@ -3,14 +3,14 @@ id: P14-T07
 title: "Verification and 1.3.1"
 plan: plan-14-release-1-3-1
 status: todo
-depends_on: [P14-T03, P14-T04, P14-T05, P14-T06]
+depends_on: [P14-T03, P14-T04, P14-T05, P14-T06, P14-T08, P14-T09]
 test_commit: null
 feat_commit: null
 ---
 
 # P14-T07: Verification and 1.3.1
 
-Runs on `lane/p14-int` after lanes A to D have merged. It verifies everything since 1.3.0 in
+Runs on `lane/p14-int` after lanes A to F have merged. It verifies everything since 1.3.0 in
 **one** round and releases it as **1.3.1**. The browser demo with the test browser driver,
 headless, is used for the visual checks. Tag and push without asking, within the release rule.
 
@@ -49,7 +49,8 @@ pull request opened after the tag waits for the next release.
 
 On the demo build, headless, with the served page policy as a response header: the `p14-*`
 scenes, `settings` (Connections unfolded, the form with "Agent" open on each choice), `chat`, the
-new-session dialog with an agent chosen, and the 1.3.0 scenes, in light and dark, at 1280×800,
+new-session dialog with an agent chosen, the chooser opened from each place (spec O4) and
+walked by keyboard alone, and the 1.3.0 scenes, in light and dark, at 1280×800,
 900×700 and 1280×1200: no page scroll or overflow; the form, the agent guide and the
 connections list in the app's look; the "needs `codex`" line readable; a fresh `chat` load fetches
 no `ProfileForm`, `SignInGuide` or `NewSessionDialog`; no request outside the app's origin,
@@ -65,8 +66,16 @@ including while the guide's Copy is pressed. Findings fixed in one wave and shot
   for the default agent and the start card list none.
 - `a_refused_resume_on_a_connection_keeps_the_line`: an interrupted record of a session on an
   agent connection (lane D's line) whose start is refused keeps the line with the error.
+- `four_agents_side_by_side` (R6, the release's first priority): from the new-session dialog,
+  the default agent on a subscription connection, `codex-acp` on a folder connection, `copilot`
+  and `gemini` on "Use my settings" start one after another while the others run; four sessions
+  show live at once, each with its agent and profile in its start request.
+- `every_sign_in_leads_to_the_chooser` (R7): the "Use my settings" row, a connection's row, an
+  own row, the form and the start card each open it, focused where pressed.
 
-The core tests of lanes A and C run on the hosted runners of all three systems.
+The core tests of lanes A, C and F run on the hosted runners of all three systems. The record
+names the version of each agent program whose documentation spec O1 read (2027-01-02) and
+restates the own sign-in's commands, so a later release checks them again.
 
 ## Manual checks added to P2-T16
 

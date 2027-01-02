@@ -42,17 +42,16 @@ blind author: the tests pin signatures and plumbing).
     String)>` and `pub fn tab_env(env: &ConnectionEnv) -> Vec<(String, String)>`;
   - `pub fn write_fixed_config(folder: &Path, spec: &AccountSpec) -> Result<(), String>`;
   - `pub fn read_answer(spec: &StatusProbe, code: i32, out: &str) -> AccountState`;
-  - `pub fn companion(row: &AgentRow, spec: &AccountSpec, found: Option<&Path>, path: &OsStr)
-    -> Option<PathBuf>`;
+  - `pub fn companion(row: &AgentRow, program: &str, found: Option<&Path>, path: &OsStr)
+    -> Option<PathBuf>` (**real**, spec A8: beside `found` first, then on `path`, the row's
+    Windows extension rule; lanes A and F both call it);
   - `pub struct AgentAccountDeps<'a> { program: &'a Path, folder: &'a Path, spec: &'a
     AccountSpec, owner_env: &'a [(String, String)], consent: &'a dyn EditConsent, trash: &'a dyn
     Trash }` and `status_with(&AgentAccountDeps) -> AccountStatus`, `sign_in_tab_spec(&
     AgentAccountDeps) -> PtySpec`, `sign_out_with(&AgentAccountDeps, name: &str) -> SignedOut`,
     `delete_with(store: &ProfileStore, id: &str, deps: Option<&AgentAccountDeps>, consent: &dyn
     EditConsent) -> Result<bool, String>` (stubs: unknown, an empty spec, not supported, `Err`);
-  - `pub struct AgentAccountRow { id, name, command, ready: bool, missing: Option<String> }`
-    (camelCase) and command `agents_account_rows() -> Vec<AgentAccountRow>` (stub: empty),
-    registered in `lib.rs`.
+  - `AgentAccountRow` and `agents_account_rows` live in `own_sign_in.rs` (below, spec O3).
 - `app/src-tauri/src/agents/account.rs` (frozen hunks, then lane A's): at the top of
   `account_auth_status`, `account_sign_in_choices`, `account_sign_in`, `account_sign_in_terminal`,
   `account_sign_out` and `delete_account`, one `if let Some(agent) = agent_connection(&app,
@@ -87,6 +86,30 @@ blind author: the tests pin signatures and plumbing).
 - `app/ui/lazy-chunks.d/`: `ProfileForm` 5, `SignInGuide` 4, `NewSessionDialog` 4; `accountApi`
   as measured. Record the first chunk and each of these at the base and after the change.
 
+## For the owner's rulings R6 and R7 (spec O1 to O9)
+
+- `crates/peroun-agents/src/own.rs` (new) and `pub mod own;` in the crate root: `OwnSignIn`,
+  `RowConnection` (`Clone, Copy, Debug, PartialEq, Eq`), `FOLDER_WHY` and `connection_on` real
+  (spec O1); `own_sign_in(row_id)` a stub answering `None` (lane F fills the table).
+- `app/src-tauri/src/agents/own_sign_in.rs` (new; `pub mod own_sign_in;` in `agents/mod.rs`):
+  `AgentAccountRow` as spec O3 (camelCase); stubs with the final signatures, lane F's bodies:
+  `account_rows_with(os, found, path) -> Vec<AgentAccountRow>` (empty), `own_tab_parts(row,
+  own, program, os) -> Result<PtySpecParts, String>` (`Err`); commands `agents_account_rows()`
+  (empty) and `agents_own_sign_in(id: String) -> Result<TerminalOpened, String>` (`Err`), both
+  registered in `lib.rs`.
+- UI: `agent-types.ts` `AgentAccountRow` as O3 and `ChooserFocus`; `accountApi.ts`
+  `agentsAccountRows()` and `agentsOwnSignIn(id)`; `AccountSignInProps` gains `place: "row" |
+  "card" | "form"`, `own?: string`, `focus?: ChooserFocus`, `onNewConnection?: (agent: string) =>
+  void` (the type hunk only; lane E owns the file's body); `GuideProps` gains `own?: { step:
+  string | null }` (the type hunk only).
+- Demo: scene names `p14-sign-in-chooser`, and `p14-agent-guide` moved, pointing at
+  `demo/release131Chooser.ts` (a stub module lane E fills); `p14-side-by-side` in lane B's
+  `demo/release131.ts`.
+- `app/ui/lazy-chunks.d/`: `SignInChooser` 4 (new), `AccountSignIn` 5, `ProfileForm` 6. The
+  chooser is imported only from lazy files, so the first chunk takes nothing from it.
+- The sidecar layer of spec O6 (below): no code change is expected; a failure is a bug in the
+  plumbing above, fixed here.
+
 ## Tests (written first, by this task's agent)
 
 `app/src-tauri/tests/interfaces_14.rs`: `the_row_types_compile_with_no_account`;
@@ -96,8 +119,17 @@ blind author: the tests pin signatures and plumbing).
 `a_session_keeps_its_profile`; `agents_account_rows_is_registered`.
 `sidecar/tests/acp-connection-env.test.ts`: `no_env_keeps_todays_environment`;
 `unset_names_and_prefixes_are_removed_then_env_set` (a fake spawn records the environment).
-`app/ui/tests/interfaces-14/`: `the_kind_type_and_rows_call`; `a_resume_promise_reaches_the_line`
-(Workspace's handler answers the start's promise); `the_p14_scenes_are_named`.
+`sidecar/tests/agents-side-by-side.test.ts` (spec O6, sidecar layer):
+`four_sessions_run_at_once_each_with_its_own_env`; `two_connections_of_one_agent_stay_apart`;
+`a_later_session_gets_no_connection_variable`.
+`app/src-tauri/tests/interfaces_14.rs` also: `connection_on_answers_the_kinds` (a fake row with a
+spec on Linux is `Folder`, on Windows none; a row with an `OwnSignIn` fixture is `Own`);
+`the_companion_is_found_beside_the_row_first` (fake programs in temporary folders);
+`agents_own_sign_in_is_registered`.
+`app/ui/tests/interfaces-14/`: `the_kind_type_and_rows_call`; `the_own_sign_in_call`;
+`the_chooser_is_not_in_the_first_chunk` (no first-chunk module imports `SignInChooser`);
+`a_resume_promise_reaches_the_line` (Workspace's handler answers the start's promise);
+`the_p14_scenes_are_named`.
 
 ## Gate
 

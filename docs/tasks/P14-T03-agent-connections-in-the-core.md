@@ -45,14 +45,16 @@ asserts the refusal.
   terminal"); the terminal opens `program` + `sign_in` with `tab_env` and the owner's home as cwd,
   refused when the status reads signed in; the tab's address is the last `https` token passing
   `good_address` (trailing `.`, `,`, `)` dropped); no code is written to the tab.
-- **Companion** (A8): `program` found beside the row's chosen or found program first, then on
-  the login path (Windows extension rule); `agents_account_rows` lists rows with a spec for this
-  system, `ready` when the program and companion are found, `missing` naming the command.
+- **Companion** (A8): the status, sign-in and sign-out run `program` through P14-T02's real
+  `companion`. The row listing (`agents_account_rows`) is lane F's (P14-T09, spec O3).
 - **Sign-out and delete** (A6): `Args` with `command_env`, 30 s, exit 0 is done; `ClearFolder`
   removes the folder's entries for good, link-safe; delete asks, signs out (a failure keeps the
   folder and the connection), then removes the folder for good (`own_entry`, a link as the
   link), never the Trash; with no program found, the second question, then removal for good;
   `ClearFolder` rows: one question.
+- **Side by side** (spec O6, R6's acceptance): sessions of the default agent on a connection,
+  `codex-acp` on a folder connection, `copilot` and `gemini` on "Use my settings" start and stay
+  live at once; each `session/start` carries only its own connection's environment.
 - **Runs** (A7): `start_request` with `agent_id` and a `profile_id` of the kind checks the agent
   and the system, writes the fixed config and passes `connection_env` to `start_agent`; "Use my
   settings" passes `None`. `signin.rs` refuses the ACP and terminal sign-in for a session whose
@@ -77,8 +79,7 @@ otherwise unknown); `kimi_answers_read_by_line`; `escapes_and_cr_are_cleaned`;
 `app/src-tauri/tests/agent_account_sign_in.rs`: `no_choices_and_no_hidden_run`;
 `the_tab_runs_the_companion_with_sign_in`; `a_signed_in_connection_is_not_signed_in_again`;
 `the_address_is_the_last_good_https_token` (`kimi`'s line with its code, `codex`'s line alone, an
-`http://` token ignored, a trailing `.` dropped); `the_companion_is_found_beside_the_row_first`;
-`rows_list_missing_companions`.
+`http://` token ignored, a trailing `.` dropped); `the_status_runs_the_companion`.
 `app/src-tauri/tests/agent_account_delete.rs`: `a_failed_sign_out_keeps_the_folder`;
 `delete_removes_the_folder_for_good`; `a_link_in_the_folder_s_place_is_removed_as_a_link` (its
 target survives); `clear_folder_sign_out_keeps_the_connection`;
@@ -88,6 +89,14 @@ target survives); `clear_folder_sign_out_keeps_the_connection`;
 `a_connection_of_another_agent_is_refused`; `use_my_settings_passes_no_env`;
 `a_session_on_a_connection_refuses_the_agent_s_own_sign_in`; `the_default_is_never_the_kind`;
 `windows_refuses_the_kind` (`cfg(windows)`, hosted).
+`app/src-tauri/tests/agents_side_by_side.rs` (spec O6, core layer): `AgentHost` with a fake
+sidecar that records each `session/start`, fake row programs in a temporary folder, a temporary
+home and profile store: `four_starts_are_live_together` (the default agent on a subscription
+connection, `codex-acp` on a folder connection, `copilot` and `gemini` on "Use my settings");
+`only_the_folder_connection_carries_env` (`codex-acp`'s `env`, `unset`, `unsetPrefixes`; none
+of the three keys for `copilot` and `gemini`; `configDir` and no `env` for the default agent);
+`each_session_keeps_its_own_profile` (`session_profile`);
+`two_folder_connections_carry_two_folders`.
 `crates/peroun-agents/tests/account_specs.rs`: `two_rows_carry_specs` (the spec's table, field
 by field); `the_five_others_carry_none`; `no_spec_names_home_or_xdg` (HOME, USERPROFILE,
 `XDG_*` never `home_var` or in `clear_env`).

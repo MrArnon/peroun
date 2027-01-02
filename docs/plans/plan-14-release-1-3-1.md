@@ -4,16 +4,22 @@
 > implement this plan task by task, with the blind-test protocol. Each task's status and its full
 > detail live in `docs/tasks/<id>-<slug>.md`; this plan carries the rules shared by all of them.
 
-**Goal:** account connections for the two other agents that passed the probe (`codex-acp` with
-its companion `codex`, and `kimi`) on Linux and macOS, the eleven Minors 1.3.0 left, every open
-pull request of the dependency bot, released as **1.3.1** under the owner's release rule.
+**Goal:** first (the owner's R6), sessions of the default agent, `codex-acp`, `copilot` and
+`gemini` side by side, each signed in to its own subscription: a folder of its own for the two
+rows that passed the probe (`codex-acp` with its companion `codex`, and `kimi`) on Linux and
+macOS, the agent's own sign-in for the other five rows, and a chooser of where to sign in (R7);
+then the eleven Minors 1.3.0 left and every open pull request of the dependency bot, released as
+**1.3.1** under the owner's release rule.
 
 **Architecture:** `AgentRow.account` carries each row's `AccountSpec`; a new
 `agents/agent_account.rs` computes one `connection_env` for every call, writes the fixed config,
 reads the status by the spec's answers, opens the sign-in tab and signs out or removes the folder;
 `account.rs`'s commands hand an `AgentAccount` connection to it; `start_request` passes the
 environment to the host, the host to the sidecar, the sidecar over `agentEnv`. The lazy connection
-form chooses the agent first; the new-session dialog offers the agent's connections.
+form chooses the agent first; the new-session dialog offers the agent's connections. A new
+`agents/own_sign_in.rs` lists every row with its kind and opens an own row's documented sign-in
+command in a terminal tab; the lazy `SignInChooser` is where every "Sign in…" leads (spec O1 to
+O9).
 
 **Tech stack:** as 1.3.0; no new crate, no new npm package.
 
@@ -56,6 +62,14 @@ Plan 1's and Plan 2's Global Constraints apply unchanged, plus the owner rules:
 
 ## Review Focus
 
+- **Side by side (R6, the first priority)**: the default agent, `codex-acp`, `copilot` and
+  `gemini` sessions live at once, each with its own environment and nothing leaking between them
+  (spec O6's two layers); an own row's tab and sessions carry no connection's variable and no
+  profile's folder; Peroun never reads, moves or signs out an own row's credentials.
+- **The chooser (R7)**: every "Sign in…" of Connections and the start card opens it, focused on
+  where it was pressed; keyboard (arrows, Home, End, Escape, focus back) and screen reader (named
+  dialog, described entries, status line); the texts word for word (O4); not installed and not
+  available rows as text; lazy, 0 B on the first chunk.
 - **One environment per call** (A4): status, sign-in tab, sign-out, chat run and delete each get
   `connection_env`; every `clear_env` name absent or empty, prefixed names included; the folder
   variable set; the recorded environment asserted in tests, the sidecar's included.
@@ -83,9 +97,11 @@ concern to the controller.
 | Lane | Task | Files (implementation) | Tests |
 | --- | --- | --- | --- |
 | — | P14-S1 | none (done: spike S17, `docs/spikes/s17-*`) | — |
-| — | P14-T02 | the frozen hunks below (types, stubs and small real parts) | `app/src-tauri/tests/interfaces_14.rs`, `sidecar/tests/acp-connection-env.test.ts`, `app/ui/tests/interfaces-14/**`; the named `AgentRow` literals in `crates/peroun-agents/tests/{table,smoke}.rs` |
-| A | P14-T03 | `app/src-tauri/src/agents/agent_account.rs` (the stubs' bodies), `agents/account.rs`, `profiles.rs`, `agents/signin.rs` (the refusal), `agent/commands.rs` (`start_request`'s connection part), `crates/peroun-agents/src/{rows.rs,table.rs}` (the bodies and the two specs) | `app/src-tauri/tests/{agent_account_env,agent_account_status,agent_account_sign_in,agent_account_delete,agent_account_runs}.rs`, `crates/peroun-agents/tests/account_specs.rs` |
-| B | P14-T04 | `app/ui/src/profiles/{ProfileForm.tsx,ProfilesPanel.tsx,AccountSignIn.tsx,SignInGuide.tsx,signInGuide.css,account.css}`, `workspace/NewSessionDialog.tsx`, `demo/release131.ts` (new) | `app/ui/tests/p14-connections/**`, `app/ui/tests/demo/release131-scenes.test.tsx` |
+| — | P14-T02 | the frozen hunks below (types, stubs and small real parts) | `app/src-tauri/tests/interfaces_14.rs`, `sidecar/tests/{acp-connection-env,agents-side-by-side}.test.ts`, `app/ui/tests/interfaces-14/**`; the named `AgentRow` literals in `crates/peroun-agents/tests/{table,smoke}.rs` |
+| A | P14-T03 | `app/src-tauri/src/agents/agent_account.rs` (the stubs' bodies), `agents/account.rs`, `profiles.rs`, `agents/signin.rs` (the refusal), `agent/commands.rs` (`start_request`'s connection part), `crates/peroun-agents/src/{rows.rs,table.rs}` (the bodies and the two specs) | `app/src-tauri/tests/{agent_account_env,agent_account_status,agent_account_sign_in,agent_account_delete,agent_account_runs,agents_side_by_side}.rs`, `crates/peroun-agents/tests/account_specs.rs` |
+| B | P14-T04 | `app/ui/src/profiles/{ProfileForm.tsx,ProfilesPanel.tsx}`, `workspace/NewSessionDialog.tsx`, `demo/release131.ts` (new) | `app/ui/tests/p14-connections/**`, `app/ui/tests/demo/release131-scenes.test.tsx` |
+| E | P14-T08 | `app/ui/src/profiles/{AccountSignIn.tsx,SignInGuide.tsx,signInGuide.css,account.css}`, `profiles/SignInChooser.tsx` and `profiles/signInChooser.css` (new), `demo/release131Chooser.ts` (new) | `app/ui/tests/p14-sign-in/**`, `app/ui/tests/demo/release131-chooser.test.tsx` |
+| F | P14-T09 | `app/src-tauri/src/agents/own_sign_in.rs` (the stubs' bodies), `crates/peroun-agents/src/own.rs` (the five rows' table) | `app/src-tauri/tests/{agent_own_sign_in,agent_rows_listing}.rs`, `crates/peroun-agents/tests/own_specs.rs` |
 | C | P14-T05 | `app/src-tauri/src/power.rs`, `app/src-tauri/src/pty.rs`, `crates/peroun-tables/src/**` | `app/src-tauri/tests/{power_count,power_linux_cat,pty_echo_open_line}.rs`, `crates/peroun-tables/tests/parquet_dictionary_size.rs`; the Windows repaint and zeroing tests in `app/src-tauri/tests/pty_secret.rs` (new tests only) |
 | D | P14-T06 | `app/ui/src/workspace/{EmptyState.tsx,NodePanel.tsx,RowMarks.tsx,interruptedMarks.tsx}`, `workspace/settings13/KeepAwakeRows.tsx`, `agents/InterruptedLine.tsx` | `app/ui/tests/p14-leftovers/**` |
 | — | P14-T07 | after the merges: version files, `CHANGELOG.md`, `changelog.d/**`, `README.md` (feature lines), `docs/verification/plan-14.md`, `docs/tasks/P2-T16-*.md`, the 1.3.0 spec's Q1 amendment line (L7), `CONTEXT.md`, task front matter, the bot pull requests still open | `app/ui/tests/p14-release/**` |
@@ -103,20 +119,28 @@ and the agent launch type, `app/ui/src/{api.ts,agent-types.ts}` (the kind, `Agen
 `profiles/accountApi.ts` (`agentsAccountRows`), `workspace/Workspace.tsx` and
 `agents/ListedSessionSlot.tsx` (the resume promise), `InterruptedLine.tsx`'s prop types (then
 lane D's), `demo/{main.tsx,scenes.ts}` (the `p14-*` scene names), `app/ui/lazy-chunks.d/**`.
+For R6 and R7 (spec O7) also: `crates/peroun-agents/src/lib.rs` (`pub mod own;`) and `own.rs`
+(the types, `FOLDER_WHY`, `connection_on`; the table then lane F's), `agent_account.rs`'s
+`companion` (real), `agents/mod.rs` (`pub mod own_sign_in;`), `agents/own_sign_in.rs` (the
+signatures and `AgentAccountRow`, then lane F's), `lib.rs` (`agents_own_sign_in` registered),
+`accountApi.ts` (`agentsOwnSignIn`), `agent-types.ts` (`ChooserFocus`), the props types in
+`AccountSignIn.tsx` and `SignInGuide.tsx` (then lane E's), `demo/release131Chooser.ts` (a stub
+module lane E fills).
 
 **Changelog fragments**, each lane its own: `agent-connections-core.added.md` (A),
 `agent-connections-form.added.md` (B), `known-limits-core.fixed.md` (C),
-`known-limits-ui.fixed.md` (D); P14-T07 writes `quit-keys.changed.md` (L7) and any bot update's.
+`known-limits-ui.fixed.md` (D), `sign-in-chooser.added.md` (E), `agents-own-sign-in.added.md`
+(F); P14-T07 writes `quit-keys.changed.md` (L7) and any bot update's.
 
-**Merges** into `lane/p14-int` in the order T02, C, D, A, B; each followed by the controller's
-full gate. Lanes A and C run on the hosted runners (`ci/p14-a`, `ci/p14-c`, Windows among them)
-before their merge; the controller pushes.
+**Merges** into `lane/p14-int` in the order T02, C, D, A, F, B, E; each followed by the
+controller's full gate. Lanes A, C and F run on the hosted runners (`ci/p14-a`, `ci/p14-c`,
+`ci/p14-f`, Windows among them) before their merge; the controller pushes.
 
 ## Estimate
 
-Design review 30 min; P14-T02 60 min; blind tests 45 min (in parallel); lanes 90 min (A up to
-150); merges and gates 75 min; P14-T07 (the bot's pull requests, final review, one fix wave, dry
-run, pre-release) 180 min.
+Design review 30 min; P14-T02 75 min; blind tests 45 min (in parallel); lanes 90 min (A up to
+150; E and F in parallel with the others); merges and gates 90 min; P14-T07 (the bot's pull
+requests, final review, one fix wave, dry run, pre-release) 180 min.
 
 ### P14-S1: The probe
 
@@ -126,7 +150,7 @@ run, pre-release) 180 min.
 
 - [ ] Types, stubs and the frozen hunks; interface tests green.
 
-### P14-T03 to P14-T06: Lanes A to D
+### P14-T03 to P14-T06, P14-T08 and P14-T09: Lanes A to F
 
 - [ ] Blind tests per task file; implementation inside the lane's files.
 

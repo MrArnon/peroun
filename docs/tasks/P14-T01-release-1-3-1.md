@@ -18,9 +18,11 @@ The umbrella for Plan 14. It is done when P14-T07 is.
   - [P14-S1](P14-S1-the-probe.md) The probe: the other agents at run time (done, spike S17)
   - [P14-T02](P14-T02-interfaces.md) Interfaces and frozen files
   - [P14-T03](P14-T03-agent-connections-in-the-core.md) Agent connections, core (A)
-  - [P14-T04](P14-T04-agent-connections-in-the-ui.md) Agent connections, form and guide (B)
+  - [P14-T04](P14-T04-agent-connections-in-the-ui.md) Agent connections, form, list, dialog (B)
   - [P14-T05](P14-T05-core-leftovers.md) Core leftovers: the hold, the echo, the Parquet guard (C)
   - [P14-T06](P14-T06-ui-leftovers.md) UI leftovers: Node, interrupted, keep-awake note (D)
+  - [P14-T08](P14-T08-sign-in-chooser.md) Where to sign in: the chooser and every sign-in's UI (E)
+  - [P14-T09](P14-T09-agents-own-sign-in.md) The agents' own sign-in, core (F)
   - [P14-T07](P14-T07-verification-and-1-3-1.md) Verification and 1.3.1
 - [P11-T10](P11-T10-account-connections-for-other-agents.md) (account connections for other
   agents) is brought back into this plan; P14-T03 and P14-T04 carry it, and it is done when
@@ -32,7 +34,7 @@ Ruling R3 of Plan 14 (2027-01-02), every item in:
 
 | Item | Spec | Task |
 | --- | --- | --- |
-| 1. Account connections for `codex-acp` and `kimi`, Linux and macOS (P11-T10) | A1–A8 | P14-S1, P14-T02, P14-T03, P14-T04 |
+| 1. The four subscriptions side by side (owner's R6, first priority): a folder of its own for `codex-acp` and `kimi` (Linux, macOS, P11-T10), the agent's own sign-in for the five other rows, the chooser (R7) | A1–A8, O1–O9 | P14-S1, P14-T02, P14-T03, P14-T04, P14-T08, P14-T09 |
 | 2. UI M1: the start area follows the newest Node answer | L1 | P14-T06 |
 | 3. UI M2: an interrupted line stays until its resume starts | L2 | P14-T02, P14-T06 |
 | 4. UI M3: Settings follows the keep-awake note | L3 | P14-T06 |
@@ -47,5 +49,6 @@ Ruling R3 of Plan 14 (2027-01-02), every item in:
 | 13. Every open bot pull request, closed at the end | B1 | P14-T07 |
 | 1.3.1, released as 1.3.0 was | — | P14-T07 |
 
-Moved out: the five rows that fail the probe, Windows, a connection's past sessions in the list
-and a default per agent (spec, Not in this plan).
+Moved out: a folder of its own for the five rows that fail the probe (they get the agent's own
+sign-in), Windows for the folder kind, a connection's past sessions in the list and a default per
+agent (spec, Not in this plan).
