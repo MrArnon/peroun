@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { profilesList, type SessionRow } from "../api";
-import { dismissInterrupted, useInterrupted } from "../workspace/interruptedMarks";
+import { interruptedDismiss, profilesList, type SessionRow } from "../api";
+import { type Key, same, setInterrupted, useInterrupted } from "../workspace/interruptedMarks";
 import "./interrupted.css";
 
 export type InterruptedLineProps = {
@@ -20,6 +20,11 @@ const focusBox = (pane: Element | null | undefined, frames = 60) => {
   if (box && box.offsetParent !== null) box.focus();
   else if (frames > 0) requestAnimationFrame(() => focusBox(pane, frames - 1));
 };
+
+function dismissInterrupted(k: Key): void {
+  setInterrupted((records) => records?.filter((r) => !same(r, k)));
+  void interruptedDismiss(k.agentId, k.folder, k.agentSessionId).catch(() => {});
+}
 
 export function InterruptedLine({
   row,

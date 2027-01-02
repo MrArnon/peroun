@@ -2,7 +2,7 @@ import { emit } from "@tauri-apps/api/event";
 import type { SessionRef } from "../agent-types";
 import { QUIT_EVENT } from "../editor/dirty";
 import { COLLAPSE_DEFAULT_KEY } from "../groupPrefs";
-import { forgetInterrupted } from "../workspace/interruptedMarks";
+import { setInterrupted } from "../workspace/interruptedMarks";
 import { dir } from "./parts";
 import { TRANSCRIPT } from "./releaseData";
 import type { DemoScene } from "./scenes";
@@ -54,7 +54,8 @@ export function r130QuitScene(
   chat: DemoScene,
   now: number,
 ): DemoScene {
-  forgetInterrupted();
+  // Each scene is a new window, which asks for its records again.
+  setInterrupted(() => undefined);
   setTimeout(() => drive(state), 100);
   if (state === "p13-quit-dialog") return chat;
   return {

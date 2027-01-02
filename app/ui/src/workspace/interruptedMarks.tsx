@@ -1,6 +1,6 @@
-import { useEffect, useReducer } from "react";
+import { useSyncExternalStore } from "react";
 import type { Interrupted } from "../agent-types";
-import { interruptedDismiss, interruptedList } from "../api";
+import { interruptedList } from "../api";
 
 export type InterruptedMarkProps = {
   agentId: string;
@@ -9,55 +9,39 @@ export type InterruptedMarkProps = {
   id: string;
 };
 
-type Key = Omit<InterruptedMarkProps, "id">;
+export type Key = Omit<InterruptedMarkProps, "id">;
 
-let asked = false;
-let records: Interrupted[] = [];
+// This window's records: none until the list is first asked, empty while it is asked.
+let records: Interrupted[] | undefined;
 const told = new Set<() => void>();
-const tell = () => {
-  for (const f of told) f();
-};
-const same = (r: Key, k: Key) =>
+
+/** Replaces this window's records and tells every mark and line. */
+export function setInterrupted(f: (r?: Interrupted[]) => Interrupted[] | undefined): void {
+  records = f(records);
+  for (const t of told) t();
+}
+
+export const same = (r: Key, k: Key) =>
   r.agentId === k.agentId && r.folder === k.folder && r.agentSessionId === k.agentSessionId;
 
+const watch = (f: () => void) => {
+  told.add(f);
+  if (!records) {
+    records = [];
+    interruptedList().then(
+      (r) => setInterrupted(() => r),
+      () => {},
+    );
+  }
+  return () => {
+    told.delete(f);
+  };
+};
+
 /** This window's record for one listed session; the list is asked once per window. */
-export function useInterrupted(k: Key): Interrupted | undefined {
-  const [, bump] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    told.add(bump);
-    if (!asked) {
-      asked = true;
-      interruptedList().then(
-        (r) => {
-          records = r;
-          tell();
-        },
-        () => {},
-      );
-    }
-    return () => {
-      told.delete(bump);
-    };
-  }, []);
-  return records.find((r) => same(r, k));
-}
-
-export function dismissInterrupted(k: Key): void {
-  records = records.filter((r) => !same(r, k));
-  tell();
-  void interruptedDismiss(k.agentId, k.folder, k.agentSessionId).catch(() => {});
-}
-
-/** A new window's start, for the demo that shows several in one page. */
-export function forgetInterrupted(): void {
-  asked = false;
-  records = [];
-}
+export const useInterrupted = (k: Key): Interrupted | undefined =>
+  useSyncExternalStore(watch, () => records)?.find((r) => same(r, k));
 
 export function InterruptedMark({ id, ...k }: InterruptedMarkProps) {
-  return useInterrupted(k) ? (
-    <span id={id} className="interrupted-mark">
-      Interrupted
-    </span>
-  ) : null;
+  return useInterrupted(k) ? <span id={id}>Interrupted</span> : null;
 }
