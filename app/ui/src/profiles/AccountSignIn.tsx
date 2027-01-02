@@ -1,13 +1,26 @@
-// The default agent's account: its state line and "Sign in…" in Settings, the panel in the card.
-import { lazy, Suspense, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+// A connection's state line and "Sign in…", an own row, and what the sign-in chooser opens.
+import {
+  type ComponentType,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import type {
   AccountChoice,
   AccountSignInEvent,
   AccountStatus,
+  AuthStatus,
   ChooserFocus,
 } from "../agent-types";
-import { accountSignInUrl, onPtyExit, type PtyExit, ptyClose, ptyList } from "../api";
+import { agentsAuthStatus } from "../agents/agentsApi";
+import { accountSignInUrl, onPtyExit, type PtyExit, profilesList, ptyClose, ptyList } from "../api";
 import { TerminalOpener } from "../workspace/terminalOpener";
 import { useModal } from "../workspace/useModal";
 import {
@@ -17,8 +30,10 @@ import {
   accountSignInChoices,
   accountSignInTerminal,
   accountSignOut,
+  agentsAccountRows,
   onAccountSignIn,
 } from "./accountApi";
+import type { ChooserProps, Picked } from "./SignInChooser";
 import type { GuideProps } from "./SignInGuide";
 import "./account.css";
 
@@ -48,10 +63,12 @@ type Phase =
   | { at: "refused"; id: string }
   | { at: "failed"; message: string };
 
-// This window's sign-ins in progress, per connection, and who shows a tab's guide.
+// This window's sign-ins in progress, per connection, and who shows a tab's guide. An own
+// row's guide is keyed "own:<id>" and has no run.
+type Extra = { agent?: string; own?: { step: string | null } };
 type Busy = { run: { loginId: string } | Tab; owner: symbol; stop?: Promise<() => void> };
 const busy = new Map<string, Busy>();
-const guides = new Map<string, { tab: Tab; owner: symbol }>();
+const guides = new Map<string, Extra & { tab: Tab; owner: symbol }>();
 const watchers = new Set<(by: symbol | null) => void>();
 const tabExits = new Map<string, Set<(p: PtyExit) => void>>();
 const changed = (by: symbol | null) => {
@@ -113,8 +130,26 @@ const KIND: Record<NonNullable<AccountStatus["kind"]>, string> = {
 
 const UNKNOWN: AccountStatus = { state: "unknown", kind: null, routed: null };
 const NO_LOGOUT = "This agent does not sign out through Peroun; use its own command.";
+const NO_OWN_SIGN_OUT = "This agent signs out in its own way; see its help.";
+export const OWN_UNKNOWN = "The agent shows its sign-in in its own screen.";
 
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+// An own row's answer, as the agent's protocol gives it.
+export const ownLine = (s: AuthStatus) =>
+  s.state === "authenticated"
+    ? s.account
+      ? `Signed in as ${s.account}`
+      : "Signed in"
+    : ({
+        unauthenticated: "Not signed in",
+        notRequired: "No sign-in needed",
+        notChecked: "Not checked",
+      }[s.state as string] ?? "Unknown");
+
+// Backticked words show as code.
+const coded = (s: string): ReactNode =>
+  s.split("`").map((part, i) => (i % 2 ? <code key={part}>{part}</code> : part));
 const quietly = (p: () => Promise<unknown>) =>
   void Promise.resolve()
     .then(p)
@@ -130,7 +165,7 @@ const titled = (t: Opened): Promise<Tab> =>
       )
   ).then((title) => ({ ...t, title }));
 
-const stateLine = (s: AccountStatus) =>
+export const stateLine = (s: AccountStatus) =>
   s.state === "signedIn" && s.kind ? `${STATE.signedIn} (${KIND[s.kind]})` : STATE[s.state];
 
 // One sign-in: the choices, then the wait for the browser. Its address lives only here.
@@ -404,18 +439,202 @@ function Panel({
   );
 }
 
-export function AccountSignIn({
+const nameOf = (id: string | undefined) => (id ? document.getElementById(id) : null);
+
+type HubEnd = (connection: string, how: End, panel: boolean) => void;
+type Chosen = { C: ComponentType<ChooserProps>; focus: ChooserFocus | null };
+
+// What every "Sign in…" opens: the chooser, then one panel or the tabs' guides, one at a time.
+function useHub(
+  mine: symbol,
+  describedBy: string | undefined,
+  onNewConnection: ((agent: string) => void) | undefined,
+  onEnd: HubEnd,
+  onNote: (note: string) => void,
+) {
+  const opener = useContext(TerminalOpener);
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [panel, setPanel] = useState<string | null>(null);
+  const [, bump] = useState(0);
+  const pressed = useRef<HTMLElement | null>(null);
+  const alive = useRef(true);
+  const cb = useRef({ onEnd, onNote });
+  cb.current = { onEnd, onNote };
+  useEffect(() => {
+    alive.current = true;
+    const heard = () => bump((n) => n + 1);
+    watchers.add(heard);
+    return () => {
+      alive.current = false;
+      watchers.delete(heard);
+      const left = [...guides].filter(([, g]) => g.owner === mine);
+      for (const [key] of left) guides.delete(key);
+      if (left.length) changed(mine);
+    };
+  }, [mine]);
+
+  const back = () => {
+    const el = pressed.current;
+    (el?.isConnected ? el : nameOf(describedBy))?.focus();
+  };
+  // A pressed button that goes away while focused hands the focus to the row's name.
+  const keep = useCallback(
+    (el: HTMLButtonElement | null) => {
+      if (!el) return;
+      return () => {
+        if (document.activeElement !== el) return;
+        queueMicrotask(() => {
+          if (!el.isConnected) nameOf(describedBy)?.focus();
+        });
+      };
+    },
+    [describedBy],
+  );
+
+  // A panel whose opener went in the same update hands the focus to the row's name.
+  const hadPanel = useRef(false);
+  useEffect(() => {
+    if (panel) hadPanel.current = true;
+    else if (hadPanel.current) {
+      hadPanel.current = false;
+      if (!pressed.current?.isConnected && document.activeElement === document.body)
+        nameOf(describedBy)?.focus();
+    }
+  }, [panel, describedBy]);
+
+  const show = (key: string, tab: Tab, extra: Extra = {}) => {
+    guides.set(key, { ...extra, tab, owner: mine });
+    changed(mine);
+  };
+  // The tab opens focused; the guide shows beside it. A tab it replaces goes.
+  const startTab = (key: string, t: Opened, extra: Extra = {}, old?: string) =>
+    void titled(t).then((tab) => {
+      opener.open(tab.ptyId, tab.title);
+      if (old) opener.close?.(old);
+      // Only the default agent's tabs are runs a row follows; an agent's tab ends by its guide.
+      if (!extra.own && !extra.agent) setBusy(key, tab, mine);
+      if (alive.current) show(key, tab, extra);
+    });
+
+  const open = (focus: ChooserFocus | null, el: HTMLElement) => {
+    pressed.current = el;
+    setFailed(false);
+    el.setAttribute("aria-busy", "true");
+    const done = () => el.removeAttribute("aria-busy");
+    import("./SignInChooser").then(
+      (m) => {
+        done();
+        if (alive.current) setChosen({ C: m.default, focus });
+      },
+      () => {
+        done();
+        if (alive.current) setFailed(true);
+      },
+    );
+  };
+
+  // A panel opens once the chooser is gone, the pressed button its opener; a tab keeps focus.
+  const pick = (p: Picked) => {
+    setChosen(null);
+    if (p.to === "panel") {
+      back();
+      return setPanel(p.connection);
+    }
+    const t = { ...p.tab, login: false, choiceId: null };
+    if (p.to === "own") startTab(`own:${p.id}`, t, { own: { step: p.step } });
+    else startTab(p.connection, t, { agent: p.agent });
+  };
+
+  const ended = (connection: string) => (how: End, tab?: Opened) => {
+    setPanel(null);
+    if (tab) startTab(connection, tab);
+    cb.current.onEnd(connection, how, true);
+  };
+
+  const guideEnd = (key: string) => (how: "done" | "closed" | "again") => {
+    const shown = guides.get(key);
+    guides.delete(key);
+    if (shown?.own) return changed(mine);
+    const b = busy.get(key);
+    const live = !!shown && !!b && "ptyId" in b.run && b.run.ptyId === shown.tab.ptyId;
+    if (how !== "closed" && live) clearBusy(key, mine);
+    else changed(mine);
+    if (how === "done") cb.current.onEnd(key, "done", false);
+    if (how !== "again" || !shown) return;
+    const { ptyId, choiceId } = shown.tab;
+    void Promise.resolve()
+      .then(() => (live ? ptyClose(ptyId) : undefined))
+      .catch(() => {})
+      .then(() => accountSignInTerminal(key, choiceId))
+      .then(
+        (t) =>
+          startTab(
+            key,
+            { ...t, login: t.login !== false, choiceId },
+            { agent: shown.agent },
+            ptyId,
+          ),
+        (e) => alive.current && cb.current.onNote(text(e)),
+      );
+  };
+
+  const C = chosen?.C;
+  const view = (
+    <>
+      {failed && (
+        <p role="alert" className="account-note">
+          The sign-in choices could not load.
+        </p>
+      )}
+      {C && (
+        <C
+          focus={chosen.focus}
+          onNewConnection={onNewConnection}
+          onPick={pick}
+          onClose={() => {
+            back();
+            setChosen(null);
+          }}
+        />
+      )}
+      {panel && <Panel connection={panel} owner={mine} onEnd={ended(panel)} />}
+      {[...guides]
+        .filter(([, g]) => g.owner === mine)
+        .map(([key, g]) => (
+          <Suspense key={g.tab.ptyId} fallback={null}>
+            {createPortal(
+              <SignInGuide
+                connection={g.own ? key.slice(4) : key}
+                target={g.tab}
+                agent={g.agent}
+                own={g.own}
+                onEnd={guideEnd(key)}
+              />,
+              document.body,
+            )}
+          </Suspense>
+        ))}
+    </>
+  );
+  return { open, keep, view, show, startTab };
+}
+
+function ConnectionSignIn({
   connection = "inherit",
   place,
+  focus,
+  onNewConnection,
   onSignedIn,
   onAddAccount,
   describedBy,
 }: AccountSignInProps) {
   const [status, setStatus] = useState<AccountStatus | null>(null);
-  const [open, setOpen] = useState(false);
   const [out, setOut] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [noLogout, setNoLogout] = useState(false);
+  // An agent connection offers "Sign in…" signed in too: the chooser says what it takes.
+  const [agentOwn, setAgentOwn] = useState(false);
   // The card's inline sign-in, once it ended without signing in, gives way to "Sign in…".
   const [dismissed, setDismissed] = useState(false);
   const [round, setRound] = useState(0);
@@ -440,9 +659,33 @@ export function AccountSignIn({
   }, [connection]);
   useEffect(() => void ask(), [ask]);
 
-  const opener = useContext(TerminalOpener);
+  const signedInNow = status?.state === "signedIn";
+  useEffect(() => {
+    if (!signedInNow || connection === "inherit") return;
+    let live = true;
+    Promise.resolve()
+      .then(profilesList)
+      .then(
+        (all) =>
+          live &&
+          setAgentOwn(!!all?.some?.((p) => p.id === connection && p.kind.type === "agentAccount")),
+        () => {},
+      );
+    return () => {
+      live = false;
+    };
+  }, [signedInNow, connection]);
+
   const [mine] = useState(() => Symbol());
-  const [, bump] = useState(0);
+  const onEnd: HubEnd = (c, how, panel) => {
+    if (c !== connection) return;
+    if (panel) setRound((n) => n + 1);
+    void ask();
+    if (how !== "done") return panel && setDismissed(true);
+    setOut(false);
+    signedIn.current?.();
+  };
+  const hub = useHub(mine, describedBy, onNewConnection, onEnd, setNote);
   // A sign-in another row or card of this connection ended: this one asks again.
   useEffect(() => {
     alive.current = true;
@@ -451,65 +694,13 @@ export function AccountSignIn({
       const has = busy.has(connection);
       if (had && !has && by !== mine) void ask();
       had = has;
-      bump((n) => n + 1);
     };
     watchers.add(heard);
     return () => {
       alive.current = false;
       watchers.delete(heard);
-      if (guides.get(connection)?.owner === mine) {
-        guides.delete(connection);
-        changed(mine);
-      }
     };
   }, [connection, ask, mine]);
-
-  const showGuide = (tab: Tab) => {
-    guides.set(connection, { tab, owner: mine });
-    changed(mine);
-  };
-  // The tab opens focused; the guide shows beside it. A tab it replaces goes.
-  const startTab = (t: Opened, old?: string) =>
-    void titled(t).then((tab) => {
-      opener.open(tab.ptyId, tab.title);
-      if (old) opener.close?.(old);
-      setBusy(connection, tab, mine);
-      if (alive.current) showGuide(tab);
-    });
-
-  const ended = (how: End, tab?: Opened) => {
-    setOpen(false);
-    setRound((n) => n + 1);
-    void ask();
-    if (tab) startTab(tab);
-    if (how !== "done") return setDismissed(true);
-    setOut(false);
-    signedIn.current?.();
-  };
-
-  const guideEnd = (how: "done" | "closed" | "again") => {
-    const shown = guides.get(connection);
-    guides.delete(connection);
-    const b = busy.get(connection);
-    const live = !!shown && !!b && "ptyId" in b.run && b.run.ptyId === shown.tab.ptyId;
-    if (how !== "closed" && live) clearBusy(connection, mine);
-    else changed(mine);
-    if (how === "done") {
-      setOut(false);
-      void ask();
-      signedIn.current?.();
-    }
-    if (how !== "again" || !shown) return;
-    const { ptyId, choiceId } = shown.tab;
-    void Promise.resolve()
-      .then(() => (live ? ptyClose(ptyId) : undefined))
-      .catch(() => {})
-      .then(() => accountSignInTerminal(connection, choiceId))
-      .then(
-        (t) => startTab({ ...t, login: t.login !== false, choiceId }, ptyId),
-        (e) => alive.current && setNote(text(e)),
-      );
-  };
 
   const signOut = () => {
     setNote(null);
@@ -528,28 +719,25 @@ export function AccountSignIn({
   };
 
   const b = busy.get(connection);
-  const shown = guides.get(connection);
-  const guide = shown?.owner === mine && (
-    <Suspense fallback={null}>
-      {createPortal(
-        <SignInGuide
-          key={shown.tab.ptyId}
-          connection={connection}
-          target={shown.tab}
-          onEnd={guideEnd}
-        />,
-        document.body,
-      )}
-    </Suspense>
-  );
   const cancelRun = () => {
     const id = runOf(connection);
     if (!id) return;
     quietly(() => accountSignInCancel(id));
     clearBusy(connection, mine);
   };
+  const here: ChooserFocus = focus ?? { to: "connection", id: connection };
+  const choose = (name: string) => (
+    <button
+      ref={hub.keep}
+      type="button"
+      aria-describedby={describedBy}
+      onClick={(e) => hub.open(here, e.currentTarget)}
+    >
+      {name}
+    </button>
+  );
 
-  if (!status) return place === "card" ? <p role="status">Checking…</p> : guide || null;
+  if (!status) return place === "card" ? <p role="status">Checking…</p> : hub.view;
   if (
     place === "card" &&
     connection === "inherit" &&
@@ -560,11 +748,21 @@ export function AccountSignIn({
   )
     return (
       <>
-        <Flow key={round} connection={connection} owner={mine} inline onEnd={ended} />
-        {guide}
+        <Flow
+          key={round}
+          connection={connection}
+          owner={mine}
+          inline
+          onEnd={(how, tab) => {
+            if (tab) hub.startTab(connection, tab);
+            onEnd(connection, how, true);
+          }}
+        />
+        {choose("Sign in somewhere else…")}
+        {hub.view}
       </>
     );
-  const showSignIn = !status.routed && (out || status.state !== "signedIn");
+  const showSignIn = !status.routed && (out || status.state !== "signedIn" || agentOwn);
   return (
     <div className={`account-${place}`}>
       {status.routed ? (
@@ -590,18 +788,14 @@ export function AccountSignIn({
             <button
               type="button"
               aria-describedby={describedBy}
-              onClick={() => "ptyId" in b.run && showGuide(b.run)}
+              onClick={() => "ptyId" in b.run && hub.show(connection, b.run)}
             >
               Show the guide
             </button>
           )}
         </>
       ) : (
-        showSignIn && (
-          <button type="button" aria-describedby={describedBy} onClick={() => setOpen(true)}>
-            Sign in…
-          </button>
-        )
+        showSignIn && choose("Sign in…")
       )}
       {place === "row" && (
         <button
@@ -617,10 +811,104 @@ export function AccountSignIn({
           {note}
         </span>
       )}
-      {open && <Panel connection={connection} owner={mine} onEnd={ended} />}
-      {guide}
+      {hub.view}
     </div>
   );
+}
+
+const none = () => {};
+
+// An agent's own sign-in: its answer, the chooser on it, and how it signs out. Peroun never
+// signs it out.
+function OwnSignIn({
+  own,
+  place,
+  focus,
+  onNewConnection,
+  describedBy,
+}: AccountSignInProps & { own: string }) {
+  const [status, setStatus] = useState<AuthStatus | null>(null);
+  const [note, setNote] = useState<ReactNode>(null);
+  const [mine] = useState(() => Symbol());
+  const hub = useHub(mine, describedBy, onNewConnection, none, setNote);
+  const asks = useRef(0);
+  const ask = useCallback(
+    (check?: true) => {
+      const n = ++asks.current;
+      const shown = (s: AuthStatus) => n === asks.current && setStatus(s);
+      agentsAuthStatus(own, check).then(shown, () => shown({ state: "unknown", account: null }));
+    },
+    [own],
+  );
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    ask();
+    return () => {
+      alive.current = false;
+      asks.current += 1;
+    };
+  }, [ask]);
+  const howOut = () =>
+    void agentsAccountRows()
+      .then((rows) => rows.find((r) => r.id === own)?.signOut ?? null)
+      .catch(() => null)
+      .then((t) => alive.current && setNote(coded(t ?? NO_OWN_SIGN_OUT)));
+  const line = status ? ownLine(status) : "Checking…";
+  return (
+    <div className={`account-${place}`}>
+      <span className="account-state">{line}</span>
+      {line === "Unknown" && <span className="account-note">{OWN_UNKNOWN}</span>}
+      {status?.state === "notChecked" && (
+        <button type="button" aria-describedby={describedBy} onClick={() => ask(true)}>
+          Check
+        </button>
+      )}
+      <button
+        ref={hub.keep}
+        type="button"
+        aria-describedby={describedBy}
+        onClick={(e) => hub.open(focus ?? { to: "agent", id: own }, e.currentTarget)}
+      >
+        Sign in…
+      </button>
+      <button type="button" aria-describedby={describedBy} onClick={howOut}>
+        How to sign out
+      </button>
+      {note && (
+        <span role="status" className="account-note">
+          {note}
+        </span>
+      )}
+      {hub.view}
+    </div>
+  );
+}
+
+// Connections' constant way in: the chooser on its first entry.
+function ListSignIn({ focus, onNewConnection, describedBy }: AccountSignInProps) {
+  const [mine] = useState(() => Symbol());
+  const [note, setNote] = useState<string | null>(null);
+  const hub = useHub(mine, describedBy, onNewConnection, none, setNote);
+  return (
+    <div className="account-list">
+      <button
+        ref={hub.keep}
+        type="button"
+        onClick={(e) => hub.open(focus ?? null, e.currentTarget)}
+      >
+        Sign in somewhere else…
+      </button>
+      {note && <span role="status">{note}</span>}
+      {hub.view}
+    </div>
+  );
+}
+
+export function AccountSignIn(props: AccountSignInProps) {
+  if (props.own) return <OwnSignIn {...props} own={props.own} />;
+  if (props.place === "list" && !props.connection) return <ListSignIn {...props} />;
+  return <ConnectionSignIn {...props} />;
 }
 
 export default AccountSignIn;

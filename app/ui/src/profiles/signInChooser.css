@@ -1,0 +1,48 @@
+.sign-in-chooser h3 {
+  margin: 0;
+  font-size: var(--text-ui);
+  font-weight: 600;
+}
+
+.chooser-entries,
+.chooser-off {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chooser-entries li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.chooser-entry {
+  flex-basis: 100%;
+  text-align: start;
+}
+
+.chooser-entry:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.chooser-entry[aria-disabled="true"] {
+  color: var(--muted-fg);
+  cursor: default;
+}
+
+.chooser-line,
+.chooser-off,
+.chooser-status {
+  color: var(--muted-fg);
+  font-size: var(--text-small);
+}
+
+.chooser-status {
+  margin: 0;
+}
