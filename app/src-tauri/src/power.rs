@@ -98,8 +98,14 @@ impl PowerState {
         *lock(&self.chat_source) = Some(source);
     }
 
+    /// With a source set, the count is read from it and `n` is ignored.
     pub fn chat_running(&self, n: u32) {
+        let n = self.sourced_chat().unwrap_or(n);
         self.change(|c| c.chat = n);
+    }
+
+    fn sourced_chat(&self) -> Option<u32> {
+        lock(&self.chat_source).as_ref().map(|source| source())
     }
 
     pub fn activity(&self, report: &ActivityReport) {
@@ -119,7 +125,12 @@ impl PowerState {
     }
 
     pub fn tick(&self) {
-        self.change(|_| {});
+        let sourced = self.sourced_chat();
+        self.change(|c| {
+            if let Some(n) = sourced {
+                c.chat = n;
+            }
+        });
     }
 
     pub fn view(&self) -> PowerView {
@@ -412,6 +423,8 @@ impl PowerBackend for ChildBackend {
 
 #[cfg(target_os = "linux")]
 const NOT_FOUND: &str = "Keeping awake needs systemd-inhibit, which was not found.";
+#[cfg(target_os = "linux")]
+const NO_CAT: &str = "Keeping awake needs cat, which was not found.";
 
 // `systemd-inhibit --help` lists `--no-ask-password` from systemd 257 on; older ones refuse it.
 #[cfg(target_os = "linux")]
@@ -441,13 +454,19 @@ fn offers_no_ask_password(program: &std::path::Path) -> bool {
     text.contains("--no-ask-password")
 }
 
-/// The Linux backend, looking for `systemd-inhibit` only in `dirs`.
+/// The Linux backend, looking for `systemd-inhibit` and `cat` only in `dirs`.
 #[cfg(target_os = "linux")]
 #[doc(hidden)]
 pub fn linux_backend_in(dirs: Vec<std::path::PathBuf>) -> Box<dyn PowerBackend> {
     let path = std::env::join_paths(dirs).unwrap_or_default();
     let found = peroun_paths::find_program(&["systemd-inhibit"], &path, None);
-    let build = found.map(|program| -> Build {
+    let cat = peroun_paths::find_program(&["cat"], &path, None);
+    let missing = match (&found, &cat) {
+        (None, _) => Some(NOT_FOUND),
+        (Some(_), None) => Some(NO_CAT),
+        _ => None,
+    };
+    let build = found.zip(cat).map(|(program, cat)| -> Build {
         // Read off the caller's thread while the app starts, so a first hold seldom waits.
         let probe = {
             let program = program.clone();
@@ -472,12 +491,13 @@ pub fn linux_backend_in(dirs: Vec<std::path::PathBuf>) -> Box<dyn PowerBackend> 
             command
                 .args(["--what=idle", "--who=Peroun"])
                 .arg(format!("--why={REASON}"))
-                .args(["--mode=block", "/bin/cat"]);
+                .arg("--mode=block")
+                .arg(&cat);
             command
         })
     });
     Box::new(ChildBackend {
-        missing: build.is_none().then(|| NOT_FOUND.to_string()),
+        missing: missing.map(str::to_string),
         build,
         held: Mutex::default(),
         ended: Mutex::default(),

@@ -14,6 +14,8 @@ pub(crate) const FOOTER_MAX_BYTES: u64 = 16 * 1024 * 1024;
 pub(crate) const PAGE_MAX_BYTES: i64 = 256 * 1024 * 1024;
 const LIST_MAX: u64 = 1 << 20;
 const DICTIONARY_MAX_VALUES: i64 = 1 << 22;
+/// The decoded size a column chunk's dictionary may reach.
+const DICTIONARY_MAX_BYTES: u64 = PAGE_MAX_BYTES as u64;
 const DEPTH_MAX: u8 = 32;
 const HEADER_FIRST_READ: u64 = 1024;
 const HEADER_MAX_BYTES: u64 = 16 * 1024 * 1024;
@@ -637,14 +639,25 @@ pub(crate) struct Pages {
     pub(crate) dictionary: u64,
 }
 
+/// How a column's values lie in a plain dictionary page.
+#[derive(Clone, Copy)]
+pub(crate) enum Entry {
+    /// Each value is this many bytes.
+    Fixed(u64),
+    /// Each value is its length in four bytes, then its bytes.
+    Bytes,
+}
+
 /// Walks the page headers of the column chunk at `start`, `size` bytes long, refusing a page
-/// larger than `PAGE_MAX_BYTES` or than the chunk, or declaring more values than it can hold.
+/// larger than `PAGE_MAX_BYTES` or than the chunk, or declaring more values than it can hold,
+/// and a dictionary whose values of `entry` decode past `DICTIONARY_MAX_BYTES`.
 /// A page of `codec` whose output would pass its declared size is refused as too large.
 pub(crate) fn check_pages<F: Read + Seek>(
     file: &mut F,
     start: u64,
     size: u64,
     codec: Compression,
+    entry: Entry,
 ) -> Result<Pages, TableError> {
     const DICTIONARY_PAGE: i64 = 2;
     const INDEX_PAGE: i64 = 1;
@@ -656,16 +669,6 @@ pub(crate) fn check_pages<F: Read + Seek>(
         let compressed = header.compressed_size().ok_or(TableError::Unreadable)?;
         pages.decode |= header.decode();
         let uncompressed = header.uncompressed.unwrap_or(0) as u64;
-        match header.kind {
-            Some(DICTIONARY_PAGE) => pages.dictionary = pages.dictionary.max(uncompressed),
-            Some(INDEX_PAGE) => {}
-            _ => {
-                pages.largest = pages.largest.max(uncompressed);
-                pages.values = pages
-                    .values
-                    .saturating_add(header.values.unwrap_or(0) as u64);
-            }
-        }
         let body = at.checked_add(header.len).ok_or(TableError::Unreadable)?;
         at = body
             .checked_add(compressed as u64)
@@ -674,8 +677,75 @@ pub(crate) fn check_pages<F: Read + Seek>(
         if inflate::unbounded(codec) {
             check_body(file, &header, body, codec)?;
         }
+        match header.kind {
+            Some(DICTIONARY_PAGE) => {
+                let decoded = decoded_size(file, &header, body, codec, entry)?;
+                pages.dictionary = pages.dictionary.max(uncompressed).max(decoded);
+            }
+            Some(INDEX_PAGE) => {}
+            _ => {
+                pages.largest = pages.largest.max(uncompressed);
+                pages.values = pages
+                    .values
+                    .saturating_add(header.values.unwrap_or(0) as u64);
+            }
+        }
     }
     Ok(pages)
+}
+
+/// What a dictionary page's values take once decoded, refused past `DICTIONARY_MAX_BYTES`
+/// before the reader decodes them. Byte arrays are summed from the lengths in the page where it
+/// can be read as a stream; elsewhere the reader refuses a length past the page, whose size
+/// then bounds them.
+fn decoded_size<F: Read + Seek>(
+    file: &mut F,
+    header: &PageHeader,
+    body: u64,
+    codec: Compression,
+    entry: Entry,
+) -> Result<u64, TableError> {
+    let values = u64::try_from(header.dictionary_values.unwrap_or(0)).unwrap_or(u64::MAX);
+    let decoded = match entry {
+        Entry::Fixed(width) => values.saturating_mul(width),
+        Entry::Bytes => byte_array_size(file, header, body, codec, values)?,
+    };
+    if decoded > DICTIONARY_MAX_BYTES {
+        return Err(TableError::Unreadable);
+    }
+    Ok(decoded)
+}
+
+fn byte_array_size<F: Read + Seek>(
+    file: &mut F,
+    header: &PageHeader,
+    body: u64,
+    codec: Compression,
+    values: u64,
+) -> Result<u64, TableError> {
+    let bad = |_| TableError::Unreadable;
+    let uncompressed = header.uncompressed.unwrap_or(0) as u64;
+    file.seek(SeekFrom::Start(body)).map_err(bad)?;
+    let raw = file.take(header.compressed.unwrap_or(0) as u64);
+    let Some(page) = inflate::reader(codec, raw)? else {
+        return Ok(uncompressed);
+    };
+    let mut page = std::io::BufReader::new(page.take(uncompressed));
+    let mut total = 0_u64;
+    for _ in 0..values {
+        let mut length = [0; 4];
+        page.read_exact(&mut length).map_err(bad)?;
+        let length = u64::from(u32::from_le_bytes(length));
+        total = total.saturating_add(length);
+        if total > DICTIONARY_MAX_BYTES {
+            break;
+        }
+        let skipped = std::io::copy(&mut (&mut page).take(length), &mut std::io::sink());
+        if skipped.map_err(bad)? != length {
+            return Err(TableError::Unreadable);
+        }
+    }
+    Ok(total)
 }
 
 /// Decompresses one page body as the reader does: an index page is skipped unread, and a v2
@@ -768,7 +838,83 @@ mod tests {
         let mut bytes = header_with(PAGE_TYPE, uncompressed, 4, more);
         let size = bytes.len() as u64 + 4;
         bytes.extend([1, 2, 3, 4]);
-        check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED).map(drop)
+        check_pages(
+            &mut Cursor::new(bytes),
+            0,
+            size,
+            Compression::UNCOMPRESSED,
+            Entry::Fixed(1),
+        )
+        .map(drop)
+    }
+
+    /// One dictionary page of `declared` values with `body`, stored as `codec` gives it.
+    fn dictionary_page(
+        entry: Entry,
+        codec: Compression,
+        declared: i64,
+        body: &[u8],
+    ) -> Result<Pages, TableError> {
+        let stored = match codec {
+            Compression::GZIP(_) => {
+                use std::io::Write;
+                let mut out = flate2::write::GzEncoder::new(Vec::new(), Default::default());
+                out.write_all(body).unwrap();
+                out.finish().unwrap()
+            }
+            _ => body.to_vec(),
+        };
+        let mut bytes = header_with(
+            &[0x15, 0x04],
+            body.len() as i64,
+            stored.len() as i64,
+            &nested(DICTIONARY, &[declared, 0]),
+        );
+        bytes.extend_from_slice(&stored);
+        let size = bytes.len() as u64;
+        check_pages(&mut Cursor::new(bytes), 0, size, codec, entry)
+    }
+
+    fn lengths(entries: &[(u32, &[u8])]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (length, bytes) in entries {
+            out.extend(length.to_le_bytes());
+            out.extend_from_slice(bytes);
+        }
+        out
+    }
+
+    #[test]
+    fn a_fixed_dictionary_is_held_to_its_decoded_size() {
+        let plain = Compression::UNCOMPRESSED;
+        let wide = Entry::Fixed(64 << 20);
+        assert_eq!(
+            dictionary_page(wide, plain, 16, &[0; 64]),
+            Err(TableError::Unreadable)
+        );
+        let pages = dictionary_page(Entry::Fixed(4), plain, 16, &[0; 64]).unwrap();
+        assert_eq!(pages.dictionary, 64);
+    }
+
+    #[test]
+    fn byte_array_lengths_are_read_from_the_page() {
+        let gzip = Compression::GZIP(Default::default());
+        for codec in [Compression::UNCOMPRESSED, gzip] {
+            let body = lengths(&[(2, b"ab"), (1, b"c")]);
+            let pages = dictionary_page(Entry::Bytes, codec, 2, &body).unwrap();
+            assert_eq!(pages.dictionary, body.len() as u64);
+            let body = lengths(&[(1 << 30, b"abc")]);
+            assert_eq!(
+                dictionary_page(Entry::Bytes, codec, 1, &body),
+                Err(TableError::Unreadable)
+            );
+            let body = lengths(&[(2, b"ab")]);
+            assert_eq!(
+                dictionary_page(Entry::Bytes, codec, 2, &body),
+                Err(TableError::Unreadable),
+                "a count past the entries"
+            );
+        }
     }
 
     #[test]
@@ -826,8 +972,14 @@ mod tests {
             let mut bytes = header_with(PAGE_TYPE, 10, 4, &nested(DATA_V1, ints));
             let size = bytes.len() as u64 + 4;
             bytes.extend([1, 2, 3, 4]);
-            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED)
-                .map(|pages| pages.decode)
+            check_pages(
+                &mut Cursor::new(bytes),
+                0,
+                size,
+                Compression::UNCOMPRESSED,
+                Entry::Fixed(1),
+            )
+            .map(|pages| pages.decode)
         };
         assert_eq!(decode(&[3, 0, 3, 3]), Ok(false));
         assert_eq!(decode(&[3, 0, 4, 3]), Ok(true));
@@ -857,8 +1009,14 @@ mod tests {
         let size = bytes.len() as u64 + 4;
         bytes.extend([1, 2, 3, 4]);
         assert_eq!(
-            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED)
-                .map(|pages| pages.decode),
+            check_pages(
+                &mut Cursor::new(bytes),
+                0,
+                size,
+                Compression::UNCOMPRESSED,
+                Entry::Fixed(1)
+            )
+            .map(|pages| pages.decode),
             Ok(false)
         );
     }
@@ -869,7 +1027,13 @@ mod tests {
         let size = bytes.len() as u64 + 4;
         bytes.extend([1, 2, 3, 4]);
         assert_eq!(
-            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED),
+            check_pages(
+                &mut Cursor::new(bytes),
+                0,
+                size,
+                Compression::UNCOMPRESSED,
+                Entry::Fixed(1)
+            ),
             Err(TableError::Unreadable)
         );
     }
@@ -879,7 +1043,13 @@ mod tests {
         let bytes = header(PAGE_TYPE, 10, 1_000);
         let size = bytes.len() as u64;
         assert_eq!(
-            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED),
+            check_pages(
+                &mut Cursor::new(bytes),
+                0,
+                size,
+                Compression::UNCOMPRESSED,
+                Entry::Fixed(1)
+            ),
             Err(TableError::Unreadable)
         );
     }
@@ -889,7 +1059,13 @@ mod tests {
         let bytes = header_with(PAGE_TYPE, 10, 0, &binary_field(1 << 40, 0));
         let size = bytes.len() as u64;
         assert_eq!(
-            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED),
+            check_pages(
+                &mut Cursor::new(bytes),
+                0,
+                size,
+                Compression::UNCOMPRESSED,
+                Entry::Fixed(1)
+            ),
             Err(TableError::Unreadable)
         );
     }
@@ -899,8 +1075,14 @@ mod tests {
         let bytes = header_with(PAGE_TYPE, 10, 0, &binary_field(5_000, 5_000));
         let size = bytes.len() as u64;
         assert_eq!(
-            check_pages(&mut Cursor::new(bytes), 0, size, Compression::UNCOMPRESSED)
-                .map(|pages| pages.decode),
+            check_pages(
+                &mut Cursor::new(bytes),
+                0,
+                size,
+                Compression::UNCOMPRESSED,
+                Entry::Fixed(1)
+            )
+            .map(|pages| pages.decode),
             Ok(false)
         );
     }

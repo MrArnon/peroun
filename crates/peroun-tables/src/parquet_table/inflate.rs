@@ -26,6 +26,21 @@ pub(super) fn check<R: Read>(codec: Compression, body: R, declared: u64) -> Resu
     }
 }
 
+/// A page body of `codec` as it reads decompressed, where a streaming decoder is at hand.
+pub(super) fn reader<'a, R: Read + 'a>(
+    codec: Compression,
+    body: R,
+) -> Result<Option<Box<dyn Read + 'a>>, TableError> {
+    Ok(match codec {
+        Compression::UNCOMPRESSED => Some(Box::new(body)),
+        Compression::GZIP(_) => Some(Box::new(flate2::read::MultiGzDecoder::new(body))),
+        Compression::ZSTD(_) => Some(Box::new(
+            zstd::Decoder::new(body).map_err(|_| TableError::Unreadable)?,
+        )),
+        _ => None,
+    })
+}
+
 fn bounded(decoder: impl Read, declared: u64) -> Result<(), TableError> {
     let mut limited = decoder.take(declared.saturating_add(1));
     let out = io::copy(&mut limited, &mut io::sink()).map_err(|_| TableError::Unreadable)?;

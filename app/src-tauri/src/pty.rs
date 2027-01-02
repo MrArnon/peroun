@@ -300,31 +300,39 @@ fn zero(bytes: &mut [u8]) {
 const ECHO_LOOK: usize = 4 * 1024;
 // The reader's largest chunk (peroun-pty reads at most 8 KiB at a time).
 const READ_ROOM: usize = 8 * 1024;
+// Room for the sequences a repaint may put inside a held piece of the echo.
+const ESCAPE_ROOM: usize = 256;
 
 // Room for the look window and one more read, so the backlog never moves (and leaves a copy of
 // the echo behind in freed memory) while the echo may still be in it.
 fn watch_echo(g: &mut Gate, bytes: &[u8]) {
     if cfg!(windows) {
-        g.repaint = Some(Repaint {
-            written: bytes.to_vec(),
-            left: 0,
-        });
+        g.repaint = Some(Repaint::new(bytes, 0));
     }
     let origin = g.backlog.len();
     g.backlog.reserve(ECHO_LOOK + READ_ROOM);
-    g.echo = Some(EchoWatch {
-        written: bytes.to_vec(),
-        origin,
-        next: origin,
-    });
+    g.echo = Some(EchoWatch::new(bytes, origin));
 }
 
 // The system terminal on Windows paints its whole screen again when the attach resizes it, the
-// echo included, so the first ECHO_LOOK bytes of live output are searched for it too.
-#[derive(Default)]
+// echo included, so the first ECHO_LOOK bytes of live output are searched for it too. A read
+// that ends in the first part of the echo keeps that part back and matches it with the next.
 struct Repaint {
     written: Vec<u8>,
     left: usize,
+    tail: Wiped,
+    scratch: Scratch,
+}
+
+impl Repaint {
+    fn new(written: &[u8], left: usize) -> Repaint {
+        Repaint {
+            written: written.to_vec(),
+            left,
+            tail: Wiped::with_room(written.len() + ESCAPE_ROOM),
+            scratch: Scratch::default(),
+        }
+    }
 }
 
 impl Drop for Repaint {
@@ -333,27 +341,64 @@ impl Drop for Repaint {
     }
 }
 
-// Removes every echo of `written` from `bytes`.
-fn cut_echoes(bytes: &mut Vec<u8>, written: &[u8]) {
+// Removes every echo of `written` from `bytes`; answers where the first one began.
+fn cut_echoes(scratch: &mut Scratch, bytes: &mut Vec<u8>, written: &[u8]) -> Option<usize> {
     let mut from = 0;
-    while let Some((start, end)) = echo_range(&bytes[from..], written) {
+    let mut first = None;
+    while let Some((start, end)) = echo_range(scratch, &bytes[from..], written) {
         let (start, end) = (from + start, from + end);
         zero(&mut bytes[start..end]);
         bytes.drain(start..end);
+        first.get_or_insert(start);
         from = start;
     }
+    first
 }
 
 // Live output without the echoes in it, or None when nothing is watched.
 fn cut_repaint(slot: &mut Option<Repaint>, bytes: &[u8]) -> Option<Vec<u8>> {
     let watch = slot.as_mut()?;
-    let mut live = bytes.to_vec();
-    cut_echoes(&mut live, &watch.written);
+    let held = watch.tail.len;
+    let mut live = Vec::with_capacity(held + bytes.len());
+    live.extend_from_slice(watch.tail.bytes());
+    watch.tail.wipe();
+    live.extend_from_slice(bytes);
+    let first = cut_echoes(&mut watch.scratch, &mut live, &watch.written);
+    // A kept piece followed on its line by the whole echo was painted over by it.
+    if let Some(first) = first
+        && held > 0
+        && first >= held
+        && !live[held..first].contains(&b'\n')
+    {
+        zero(&mut live[..held]);
+        live.drain(..held);
+    }
     watch.left = watch.left.saturating_sub(bytes.len());
     if watch.left == 0 {
         *slot = None;
+    } else if let Some(start) = echo_start_at_end(&mut watch.scratch, &live, &watch.written)
+        && live.len() - start <= watch.tail.buf.len()
+    {
+        live[start..].iter().for_each(|&b| watch.tail.push(b));
+        zero(&mut live[start..]);
+        live.truncate(start);
     }
     Some(live)
+}
+
+// Where the last line of `bytes` ends in the first part of the echo of `written`.
+fn echo_start_at_end(scratch: &mut Scratch, bytes: &[u8], written: &[u8]) -> Option<usize> {
+    let written = without_line_end(written);
+    let line = bytes.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    scratch.fill(&bytes[line..]);
+    let shown = scratch.shown();
+    let longest = shown.len().min(written.len().saturating_sub(1));
+    let found = (1..=longest)
+        .rev()
+        .find(|&m| shown[shown.len() - m..] == written[..m])
+        .map(|m| line + scratch.at[shown.len() - m]);
+    scratch.wipe();
+    found
 }
 
 // After a secret write the backlog's output from `origin` on is searched for its echo, over at
@@ -362,6 +407,18 @@ struct EchoWatch {
     written: Vec<u8>,
     origin: usize,
     next: usize,
+    scratch: Scratch,
+}
+
+impl EchoWatch {
+    fn new(written: &[u8], origin: usize) -> EchoWatch {
+        EchoWatch {
+            written: written.to_vec(),
+            origin,
+            next: origin,
+            scratch: Scratch::default(),
+        }
+    }
 }
 
 impl Drop for EchoWatch {
@@ -370,8 +427,8 @@ impl Drop for EchoWatch {
     }
 }
 
-// Drops the first complete line that is the echo; at the attach (`last`) the unfinished last
-// line is tried too and the watch ends.
+// Drops the first complete line that is the echo; once the look ends the unfinished last line
+// is tried as a complete one, and at the attach (`last`) it is tried too and the watch ends.
 fn drop_echo(g: &mut Gate, last: bool) {
     let Some(mut watch) = g.echo.take() else {
         return;
@@ -380,35 +437,22 @@ fn drop_echo(g: &mut Gate, last: bool) {
     let mut from = watch.next.min(end);
     while let Some(nl) = g.backlog[from..end].iter().position(|&b| b == b'\n') {
         let to = from + nl + 1;
-        if let Some(cut) = echo_end(&g.backlog[from..to], &watch.written) {
-            let cut = from + cut;
-            // Output painted after the echo on the same line stays.
-            if !without_sequences(&g.backlog[cut..to]).is_empty() {
-                zero(&mut g.backlog[from..cut]);
-                g.backlog.drain(from..cut);
-                return;
-            }
-            // After a prompt on the same line the line end stays, so the next output starts anew.
-            let keep = if from > 0 && g.backlog[from - 1] != b'\n' {
-                g.backlog[from..to]
-                    .iter()
-                    .rev()
-                    .take_while(|&&b| b == b'\r' || b == b'\n')
-                    .count()
-            } else {
-                0
-            };
-            zero(&mut g.backlog[from..to - keep]);
-            g.backlog.drain(from..to - keep);
+        if cut_line(g, &mut watch, from, to) {
             return;
         }
         from = to;
     }
     let looked = g.backlog.len() >= watch.origin + ECHO_LOOK;
-    if last && !looked {
-        if let Some(cut) = echo_end(&g.backlog[from..end], &watch.written) {
+    if looked {
+        let to = g.backlog[from..]
+            .iter()
+            .position(|&b| b == b'\n')
+            .map_or(g.backlog.len(), |nl| from + nl + 1);
+        cut_line(g, &mut watch, from, to);
+    } else if last {
+        if let Some(cut) = echo_end(&mut watch.scratch, &g.backlog[from..end], &watch.written) {
             let cut = from + cut;
-            if without_sequences(&g.backlog[cut..]).is_empty() {
+            if shows_nothing(&g.backlog[cut..]) {
                 zero(&mut g.backlog[from..]);
                 g.backlog.truncate(from);
             } else {
@@ -416,59 +460,167 @@ fn drop_echo(g: &mut Gate, last: bool) {
                 g.backlog.drain(from..cut);
             }
         }
-    } else if !last && !looked {
+    } else {
         watch.next = from;
         g.echo = Some(watch);
     }
 }
 
+// Cuts the echo from the line `from..to` of the backlog; false when the line does not hold it.
+fn cut_line(g: &mut Gate, watch: &mut EchoWatch, from: usize, to: usize) -> bool {
+    let Some(cut) = echo_end(&mut watch.scratch, &g.backlog[from..to], &watch.written) else {
+        return false;
+    };
+    let cut = from + cut;
+    // Output painted after the echo on the same line stays.
+    if !shows_nothing(&g.backlog[cut..to]) {
+        zero(&mut g.backlog[from..cut]);
+        g.backlog.drain(from..cut);
+        return true;
+    }
+    // After a prompt on the same line the line end stays, so the next output starts anew.
+    let keep = if from > 0 && g.backlog[from - 1] != b'\n' {
+        g.backlog[from..to]
+            .iter()
+            .rev()
+            .take_while(|&&b| b == b'\r' || b == b'\n')
+            .count()
+    } else {
+        0
+    };
+    zero(&mut g.backlog[from..to - keep]);
+    g.backlog.drain(from..to - keep);
+    true
+}
+
 /// Whether an output line is the terminal's echo of `written`: the line with its VT/ANSI
 /// sequences and CR/LF removed holds `written` without its line end.
 pub fn echo_matches(line: &[u8], written: &[u8]) -> bool {
-    echo_end(line, written).is_some()
+    echo_end(&mut Scratch::default(), line, written).is_some()
 }
 
 // The index in `line` just past the first echo of `written`.
-fn echo_end(line: &[u8], written: &[u8]) -> Option<usize> {
-    echo_range(line, written).map(|(_, end)| end)
+fn echo_end(scratch: &mut Scratch, line: &[u8], written: &[u8]) -> Option<usize> {
+    echo_range(scratch, line, written).map(|(_, end)| end)
 }
 
-// Where in `line` the first echo of `written` starts and just past where it ends.
-fn echo_range(line: &[u8], written: &[u8]) -> Option<(usize, usize)> {
+fn without_line_end(written: &[u8]) -> &[u8] {
     let end = written
         .iter()
         .rposition(|&b| b != b'\r' && b != b'\n')
         .map_or(0, |i| i + 1);
-    let written = &written[..end];
+    &written[..end]
+}
+
+// Where in `line` the first echo of `written` starts and just past where it ends.
+fn echo_range(scratch: &mut Scratch, line: &[u8], written: &[u8]) -> Option<(usize, usize)> {
+    let written = without_line_end(written);
     if written.is_empty() {
         return None;
     }
-    let shown = visible(line);
-    shown
+    scratch.fill(line);
+    let found = scratch
+        .shown()
         .windows(written.len())
-        .find(|w| w.iter().map(|&(b, _)| b).eq(written.iter().copied()))
-        .map(|w| (w[0].1, w[w.len() - 1].1 + 1))
+        .position(|w| w == written)
+        .map(|i| (scratch.at[i], scratch.at[i + written.len() - 1] + 1));
+    scratch.wipe();
+    found
 }
 
-fn without_sequences(line: &[u8]) -> Vec<u8> {
-    visible(line).into_iter().map(|(b, _)| b).collect()
+const ESC: u8 = 0x1b;
+
+// A buffer of fixed size whose used bytes are zeroed when wiped, before it grows and when freed.
+#[derive(Default)]
+struct Wiped {
+    buf: Vec<u8>,
+    len: usize,
 }
 
-// The shown bytes of `line` with their indices, without VT/ANSI sequences and CR/LF.
-fn visible(line: &[u8]) -> Vec<(u8, usize)> {
-    const ESC: u8 = 0x1b;
-    let mut out = Vec::with_capacity(line.len());
-    let mut i = 0;
-    while i < line.len() {
-        let b = line[i];
-        i += 1;
-        match b {
-            b'\r' | b'\n' => {}
-            ESC => i = sequence_end(line, i),
-            _ => out.push((b, i - 1)),
+impl Wiped {
+    fn with_room(room: usize) -> Wiped {
+        Wiped {
+            buf: vec![0; room],
+            len: 0,
         }
     }
-    out
+
+    fn reset(&mut self, room: usize) {
+        self.wipe();
+        if self.buf.len() < room {
+            self.buf = vec![0; room];
+        }
+    }
+
+    fn push(&mut self, b: u8) {
+        self.buf[self.len] = b;
+        self.len += 1;
+    }
+
+    fn bytes(&self) -> &[u8] {
+        &self.buf[..self.len]
+    }
+
+    fn wipe(&mut self) {
+        zero(&mut self.buf[..self.len]);
+        self.len = 0;
+    }
+}
+
+impl Drop for Wiped {
+    fn drop(&mut self) {
+        zero(&mut self.buf);
+    }
+}
+
+// The shown bytes of a line, without VT/ANSI sequences and CR/LF, and where each stood; wiped
+// after each match.
+#[derive(Default)]
+struct Scratch {
+    shown: Wiped,
+    at: Vec<usize>,
+}
+
+impl Scratch {
+    fn fill(&mut self, line: &[u8]) {
+        self.wipe();
+        self.shown.reset(line.len());
+        let mut i = 0;
+        while i < line.len() {
+            let b = line[i];
+            i += 1;
+            match b {
+                b'\r' | b'\n' => {}
+                ESC => i = sequence_end(line, i),
+                _ => {
+                    self.shown.push(b);
+                    self.at.push(i - 1);
+                }
+            }
+        }
+    }
+
+    fn shown(&self) -> &[u8] {
+        self.shown.bytes()
+    }
+
+    fn wipe(&mut self) {
+        self.shown.wipe();
+        self.at.clear();
+    }
+}
+
+// Whether `line` shows nothing but VT/ANSI sequences and CR/LF.
+fn shows_nothing(line: &[u8]) -> bool {
+    let mut i = 0;
+    while i < line.len() {
+        match line[i] {
+            b'\r' | b'\n' => i += 1,
+            ESC => i = sequence_end(line, i + 1),
+            _ => return false,
+        }
+    }
+    true
 }
 
 // `at` is just after ESC; returns the index just past the sequence.
@@ -632,7 +784,11 @@ impl PtyHub {
                 // PtyInfo.exited has no room for an unknown code, so it is reported as -1.
                 g.exited = Some(code.unwrap_or(-1));
                 if g.attached {
+                    let held = g.repaint.take();
                     drop(g);
+                    if let Some(held) = held.as_ref().filter(|w| w.tail.len > 0) {
+                        exit_emit(data_event(&exit_id, held.tail.bytes()));
+                    }
                     if !tail.is_empty() {
                         exit_emit(data_event(&exit_id, &tail));
                     }
@@ -739,7 +895,7 @@ impl PtyHub {
             // A repaint before the attach is in the held output too.
             if let Some(watch) = g.repaint.as_mut() {
                 watch.left = ECHO_LOOK;
-                cut_echoes(&mut backlog, &watch.written);
+                cut_echoes(&mut watch.scratch, &mut backlog, &watch.written);
             }
             if !backlog.is_empty() {
                 (entry.emit)(data_event(&entry.id, &backlog));
@@ -910,11 +1066,7 @@ mod tests {
 
     fn watching(backlog: &[u8]) -> Gate {
         Gate {
-            echo: Some(EchoWatch {
-                written: b"CODE-1\r".to_vec(),
-                origin: backlog.len(),
-                next: backlog.len(),
-            }),
+            echo: Some(EchoWatch::new(b"CODE-1\r", backlog.len())),
             backlog: backlog.to_vec(),
             ..Gate::default()
         }
@@ -993,10 +1145,7 @@ mod tests {
 
     #[test]
     fn a_repaint_after_the_attach_loses_the_echo() {
-        let mut slot = Some(Repaint {
-            written: b"CODE-1\r".to_vec(),
-            left: 64,
-        });
+        let mut slot = Some(Repaint::new(b"CODE-1\r", 64));
         let live = cut_repaint(&mut slot, b"\x1b[HCODE-1\x1b[K\r\nafter\x1b[K\r\n").unwrap();
         assert_eq!(live, b"\x1b[H\x1b[K\r\nafter\x1b[K\r\n");
         assert!(slot.is_some());
@@ -1007,9 +1156,63 @@ mod tests {
     }
 
     #[test]
+    fn an_echo_on_an_open_line_is_cut_when_the_look_ends() {
+        let mut g = watching(b"");
+        output(&mut g, b"code: CODE-1");
+        output(&mut g, &[b'.'; ECHO_LOOK]);
+        assert!(g.echo.is_none());
+        assert_eq!(g.backlog, [b'.'; ECHO_LOOK]);
+    }
+
+    #[test]
+    fn a_repaint_split_across_two_reads_is_held_then_cut() {
+        let mut slot = Some(Repaint::new(b"CODE-1\r", 64));
+        let live = cut_repaint(&mut slot, b"code: CO").unwrap();
+        assert_eq!(live, b"code: ");
+        let live = cut_repaint(&mut slot, b"\x1b[KDE-1\r\nafter").unwrap();
+        assert_eq!(live, b"\r\nafter");
+        let live = cut_repaint(&mut slot, b"code: CX").unwrap();
+        assert_eq!(live, b"code: CX");
+        assert_eq!(cut_repaint(&mut slot, b"CO").unwrap(), b"");
+        let live = cut_repaint(&mut slot, b"\rCODE-1\r\nafter").unwrap();
+        assert_eq!(live, b"\r\r\nafter");
+    }
+
+    #[test]
+    fn matching_copies_are_zeroed() {
+        let zeroed = |w: &Wiped| w.len == 0 && w.buf.iter().all(|&b| b == 0);
+        let mut g = watching(b"");
+        output(&mut g, b"a line\r\nCODE");
+        let watch = g.echo.as_ref().unwrap();
+        assert!(!watch.scratch.shown.buf.is_empty());
+        assert!(zeroed(&watch.scratch.shown));
+        output(&mut g, b"-1\r\n");
+        assert!(g.echo.is_none());
+
+        let mut slot = Some(Repaint::new(b"CODE-1\r", 64));
+        cut_repaint(&mut slot, b"\x1b[HCODE-1\r\nCO").unwrap();
+        let watch = slot.as_ref().unwrap();
+        assert!(zeroed(&watch.scratch.shown));
+        assert_eq!(watch.tail.bytes(), b"CO");
+        let room = watch.tail.buf.as_ptr();
+        cut_repaint(&mut slot, b"DE-1\r\n").unwrap();
+        let watch = slot.as_ref().unwrap();
+        assert!(zeroed(&watch.tail), "the kept tail was not zeroed");
+        assert_eq!(watch.tail.buf.as_ptr(), room, "the kept tail moved");
+        assert!(zeroed(&watch.scratch.shown));
+
+        let mut scratch = Scratch::default();
+        scratch.fill(b"short");
+        scratch.fill(b"a longer \x1b[1mline\x1b[0m");
+        assert_eq!(scratch.shown(), b"a longer line");
+        scratch.wipe();
+        assert!(zeroed(&scratch.shown));
+    }
+
+    #[test]
     fn every_echo_in_held_output_is_cut() {
         let mut held = b"CODE-1\r\nafter\r\n\x1b[HCODE-1\x1b[K\r\nafter".to_vec();
-        cut_echoes(&mut held, b"CODE-1\r");
+        cut_echoes(&mut Scratch::default(), &mut held, b"CODE-1\r");
         assert_eq!(held, b"\r\nafter\r\n\x1b[H\x1b[K\r\nafter");
     }
 

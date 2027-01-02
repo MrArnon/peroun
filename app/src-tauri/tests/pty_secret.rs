@@ -226,3 +226,125 @@ fn echo_matches_unix_and_conpty() {
     ));
     assert!(!echo_matches(b"other\r\n", written));
 }
+
+const OTHER: &str = "FAKE-OTHER-9999";
+
+// Reads one line with the terminal's echo off and writes <ready>.read; once <ready>.go exists it
+// prints `first`, then a second and a half later `second`, a line end and `after`.
+const SPLIT_FAKE: &str = r#"
+import { existsSync, writeFileSync } from "node:fs";
+
+const [first, second, ready] = process.argv.slice(2);
+process.stdin.setRawMode(true);
+let read = "";
+process.stdin.on("data", (chunk) => {
+  if (read === null) return;
+  read += chunk.toString();
+  if (!/[\r\n]/.test(read)) return;
+  read = null;
+  writeFileSync(`${ready}.read`, "1");
+  const go = setInterval(() => {
+    if (!existsSync(`${ready}.go`)) return;
+    clearInterval(go);
+    process.stdout.write(first, () => {
+      setTimeout(() => {
+        process.stdout.write(`${second}\r\nafter\r\n`, () =>
+          writeFileSync(`${ready}.printed`, "1"),
+        );
+      }, 1_500);
+    });
+  }, 100);
+});
+writeFileSync(ready, "1");
+setInterval(() => {}, 1_000);
+"#;
+
+// The text without its escape sequences, as a screen would show it.
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\x1b' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('[') => {
+                for c in chars.by_ref() {
+                    if ('\x40'..='\x7e').contains(&c) {
+                        break;
+                    }
+                }
+            }
+            Some(']') => {
+                while let Some(c) = chars.next() {
+                    if c == '\x07' || (c == '\x1b' && chars.next_if_eq(&'\\').is_some()) {
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+// Writes the code as a secret to the unattached fake, attaches, then lets the fake print a line
+// in two reads: `first`, then `second` with its line end. Answers the emitted text, plain.
+fn split_after_attach(first: &str, second: &str) -> String {
+    let fake = Fake::new();
+    fs::write(fake.path("fake-split-terminal.mjs"), SPLIT_FAKE).unwrap();
+    let arg = |p: PathBuf| p.to_string_lossy().into_owned();
+    let spec = PtySpec {
+        args: vec![
+            arg(fake.path("fake-split-terminal.mjs")),
+            first.to_string(),
+            second.to_string(),
+            arg(fake.path("ready")),
+        ],
+        ..fake.spec("quiet")
+    };
+    let hub = PtyHub::default();
+    let (emit, out) = sink();
+    let id = hub
+        .open_session("s-secret-split", spec, emit, Runs::Agent)
+        .unwrap();
+    fake.wait_file("ready");
+    hub.write_secret(&id, format!("{CODE}{ENTER}").as_bytes())
+        .unwrap();
+    fake.wait_file("ready.read");
+    thread::sleep(SETTLE);
+
+    hub.resize(&id, 80, 24).unwrap();
+    thread::sleep(SETTLE);
+    fs::write(fake.path("ready.go"), "1").unwrap();
+    fake.wait_file("ready.printed");
+    out.wait_for("after");
+    thread::sleep(SETTLE);
+    let text = plain(&out.text());
+    hub.close(&id);
+    text
+}
+
+#[cfg(windows)]
+#[test]
+fn a_repaint_split_across_two_reads_is_cut() {
+    let text = split_after_attach("FAKE-CO", "DE-1234");
+    assert!(text.contains("after"), "{text:?}");
+    assert!(!text.contains(CODE), "the split echo was kept: {text:?}");
+    assert!(
+        !text.contains("FAKE-CO") && !text.contains("DE-1234"),
+        "a part of the split echo was kept: {text:?}"
+    );
+}
+
+#[test]
+fn a_split_line_without_the_code_is_kept() {
+    let text = split_after_attach("FAKE-OT", "HER-9999");
+    assert!(
+        text.contains(OTHER),
+        "a split line without the code was not kept whole: {text:?}"
+    );
+    assert!(text.contains("after"), "{text:?}");
+    assert!(!text.contains(CODE), "{text:?}");
+}
