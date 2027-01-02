@@ -4,7 +4,7 @@ The features, the tasks, the lanes' reviews, the dependency updates and the ruli
 in from `lane/p13-int` at `a91bb45d`, after lanes A to H and the bot's three pull requests had
 merged. P13-T11's rows, the gates, the hosted runners, the final review, the dry run and the tag
 were filled in from `lane/p13-int` at `e8de4e0c`, the commit the tag `v1.3.0` names. The rows
-still marked "to be filled at release" come from the release workflow and the published files.
+about the release workflow and the published files were filled in from the published v1.3.0.
 
 - Date: 2027-01-02
 - Machine: a macOS arm64 machine; Linux in the `cargo xtask linux` container and on the hosted
@@ -186,7 +186,7 @@ mechanics or fixture changes its report names.
 | `cargo xtask check --fast` | every commit | The commit hook passed on each lane's, P13-T02's and P13-T11's commits |
 | Hosted CI, Linux, Windows and macOS: lanes A, C, F and H, the keep-awake holds (`power_windows`, `peroun-winproc`'s thread test, `power_linux`, the macOS hold), the Windows-only tests | `ci/p13-*`; the last on `ci/p13-final` at `e8de4e0c` | The merged lanes' run found three failures, fixed in `ea4a6fba`; later runs found the failures fixed in `181c4ad7`, `c8e36e99`, `c0c37537`, `27ed5200`, `8d19a9d0` (the three UI tests failing only on the loaded runners, R16) and `e8de4e0c`. One Windows run failed once on the sidecar's old shim probe (`taskkill` found a child already gone) and one Linux run once on `tests/p10-file-actions/focus-after.test.tsx` `escape_in_the_toolbar_field_focuses_its_button`; neither repeated on `e8de4e0c`. The run on `e8de4e0c`: Linux, Windows, macOS and the language servers all green |
 | Product-name sweep of every line added since `ce96ff92` | `d0c08a78` | Pass: no hit in prose, UI text, the changelog, the README or CONTEXT.md, in 19,462 added lines of 269 files (`git diff -U0 ce96ff92..d0c08a78`, the lock files left out) and 161 commit messages (657 non-blank lines). Names appear only inside code spans, as commands, environment variables and package names (the probe, P11-T10, P13-S1, the spec, P13-T08 and P13-T09), and as code identifiers (the agent id, the tests' own brand guards, a runtime's installer id); in the commit messages only the required co-author trailer and a dependency's repository link in the bot's body. `e8de4e0c` adds core code only |
-| `brew style` on the rendered cask (PR10), on a machine with Homebrew's gems | to be filled at release | to be filled at release |
+| `brew style` on the rendered cask (PR10), on a machine with Homebrew's gems | not run | This machine has no Homebrew style gems and the rules forbid installing them; the rendered cask (`cargo xtask packages 1.3.0`) carries `depends_on formula: "node"` and `depends_on macos: :sonoma`; `brew style` is one of the owner's steps below |
 
 ## Bundle and binary
 
@@ -210,7 +210,7 @@ the gate's own encoder and budget code. The first chunk grew +121 B after the UI
 | Initial CSS, `gzip -9` | 20 KiB | 10,644 B | 10,697 B (+53 B; the gate's encoder 10,711 B, 10.5 KB in the gate's line) |
 | Grown and new lazy chunks | `SettingsView` 7 KiB (was 6), `PlanLimits` 4 KiB (was 3), `NodePanel` 4, `QuitDialog` 2, `InterruptedLine` 2, `limitContinue` 2, `needYouNav` 2, `awakeReport` 2, `draftsPrune` 1 KiB, `continuesList` 1 KiB (the continue list shared by `awakeReport` and `limitContinue`) | `SettingsView` 5,050 B | The gate's encoder: `SettingsView` 5,971 B (1.2.0 5,054 B), `PlanLimits` 2,377 B (was 2,038), `NodePanel` 1,610, `QuitDialog` 701, `InterruptedLine` 958, `limitContinue` 661, `needYouNav` 936, `awakeReport` 707, `draftsPrune` 251, `continuesList` 129 B. Grown within their budgets: `notify` 979 of 2 KiB, `PdfView` 6,228 of 11 KiB, `terminalNotify` 1,957 of 2 KiB (91 B left), `AccountSignIn` 3,641 of 4 KiB, `edits` 923 of 1 KiB (101 B left); every other budgeted chunk within 20 B of 1.2.0 |
 | Lazy chunks without a budget | none | none | none: 108 budgets (100 at 1.2.0), `bundle budget` passed on `c0c37537` and `3eb7f122` |
-| The installers, per target, file sizes only | within +2 % of 1.2.0's | the published v1.2.0 files ([plan-12.md](plan-12.md#bundle-and-binary)) | to be filled at release |
+| The installers, per target, file sizes only | within +2 % of 1.2.0's | the published v1.2.0 files ([plan-12.md](plan-12.md#bundle-and-binary)) | Within: aarch64 dmg 13,841,337 B (+1.1 %), x64 dmg 14,829,478 B (+1.0 %), setup.exe 11,318,568 B (+1.1 %), msi 16,020,219 B (+1.1 %), portable zip 16,217,332 B (+1.1 %), amd64 deb 17,491,390 B (+1.0 %), arm64 deb 16,922,894 B (+1.1 %), x86_64 rpm 17,494,608 B (+1.0 %), aarch64 rpm 16,932,784 B (+1.0 %), amd64 AppImage 94,657,016 B (+0.2 %), aarch64 AppImage 92,101,128 B (+0.2 %); the aarch64 dmg's SHA-256 matches `SHA256SUMS`, its app reads 1.3.0 and holds `peroun`, `peroun-key`, `peroun-mcp-env`, `peroun-notify` and `peroun-reader` (read from the mounted image, nothing run) |
 
 ## Browser checks
 
@@ -493,7 +493,7 @@ tool rows; and "About Peroun shows 1.3.0" once at its end.
 | Step | Result |
 | --- | --- |
 | Gates on `lane/p13-int`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`, the hosted runners' results | Passed: the full check at `3eb7f122`, the Linux check at `c0c37537`, the Windows check at `7f226a5d` and `e8de4e0c`, the hosted runners on `e8de4e0c` (see [Gates](#gates)) |
-| Bundle and binary tables, the product-name sweep, `brew style` on the rendered cask | The bundle rows and the sweep passed (see [Bundle and binary](#bundle-and-binary) and [Gates](#gates)); the installers' sizes and `brew style` on the rendered cask: to be filled at release |
+| Bundle and binary tables, the product-name sweep, `brew style` on the rendered cask | The bundle rows and the sweep passed (see [Bundle and binary](#bundle-and-binary) and [Gates](#gates)); the installers' sizes within +2 %; `brew style` not run here (no Homebrew style gems), left to the owner |
 | The bot's pull requests | #13, #14 and #15 merged with their commits (see [Dependency updates](#dependency-updates)); none opened since |
 | Browser checks, one wave of fixes, the README's shot | 694 of 694 after the fix `4aa8b447`; `docs/images/keep-awake-light.png`, 156,673 B (`334ffb2c`) |
 | Cross-lane tests, green, on the hosted runners too | Five tests (`b9bbb3c8`), green here and on the hosted runners |
@@ -501,8 +501,8 @@ tool rows; and "About Peroun shows 1.3.0" once at its end.
 | `cargo xtask changelog 1.3.0`, the fragments deleted, version 1.3.0, task statuses | Done in the release commit `d0c08a78`: the 1.3.0 changelog, the fragments deleted, version 1.3.0, every Plan 13 task done (P11-T10 stays planned) |
 | Dry run on `release-dry/1.3.0`, then the branch and the finished `ci/p13-*` branches deleted | Passed at `d0c08a78`; that branch and every `ci/p13-*` branch deleted by their full refs |
 | `release/1.3.0` pushed, `v1.3.0` tagged on it | `release/1.3.0` at `e8de4e0c`, the tag `v1.3.0` on it |
-| Release workflow publishes "Peroun 1.3.0" | to be filled at release |
-| The release is a pre-release and not the latest; `releases/latest` still answers v1.2.0 | to be filled at release |
+| Release workflow publishes "Peroun 1.3.0" | Run 53266639073 on tag `v1.3.0`: the macOS, Windows and both Linux builds and the publish passed; every build had a runner, so no re-tag; 11 installers and `SHA256SUMS` |
+| The release is a pre-release and not the latest; `releases/latest` still answers v1.2.0 | Yes: "Peroun 1.3.0" is a pre-release, not a draft; `releases/latest` answers v1.2.0 |
 | The remote `main`, the tap, the bucket and the README's download links | Stay on 1.2.0 until the owner checks and merges (the release rule) |
 
 ## The owner's steps after the check
@@ -514,6 +514,8 @@ tool rows; and "About Peroun shows 1.3.0" once at its end.
 2. Then, on the owner's word, the controller fills the tap (`Casks/peroun.rb`) and the bucket
    (`bucket/peroun.json`) at 1.3.0 from the release's `SHA256SUMS`, for the owner to push, and
    points the README's download links and install commands at 1.3.0.
+3. `brew style` on the rendered cask, on a machine with Homebrew's style gems (PR10), before the
+   tap is pushed.
 
 ## Open: maintainer
 
