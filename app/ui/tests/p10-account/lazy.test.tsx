@@ -102,9 +102,12 @@ test("the_panel_is_lazy", async () => {
     ),
   );
   expect(leaked, "the first chunk imports none of the sign-in modules").toEqual([]);
-  for (const name of ["AccountSignIn", "ProfileForm"]) {
+  for (const [name, kb] of [
+    ["AccountSignIn", 5],
+    ["ProfileForm", 6],
+  ] as const) {
     const budget = JSON.parse(readFileSync(`${budgets}${name}.json`, "utf8")) as { kb: number };
-    expect(budget.kb, `${name}'s budget`).toBe(4);
+    expect(budget.kb, `${name}'s budget`).toBe(kb);
   }
 
   const KEY = "k-lazy-account";

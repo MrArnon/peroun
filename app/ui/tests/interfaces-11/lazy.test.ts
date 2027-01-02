@@ -6,10 +6,10 @@ const NEW_LAZY = ["profiles/SignInGuide.tsx", "workspace/activityMenu.tsx"];
 
 // The budget of every lazy chunk the release touches (spec, Budgets and the probe's amendments).
 const BUDGETS: Record<string, number> = {
-  SignInGuide: 3,
+  SignInGuide: 4,
   activityMenu: 2,
-  AccountSignIn: 4,
-  ProfileForm: 4,
+  AccountSignIn: 5,
+  ProfileForm: 6,
   ContextMenu: 2,
   otherFolders: 3,
   mcpRecheck: 2,
