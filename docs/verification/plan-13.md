@@ -341,8 +341,6 @@ tool rows; and "About Peroun shows 1.3.0" once at its end.
   wrong until the next release (Decision 7). The grade uses the UTC date, so near midnight it can
   switch a few hours off the local date (lane A M4). An unusual setup outside the listed folders
   reads missing, and the panel lists the folders looked in (Decision 6).
-- An unreadable Node shows its panel in Settings → Agents but not in the start area: N5 asks for
-  it there, while the frozen interfaces test lists it as quiet (lane B Minor 4).
 - Files nested deeper than 32 groups are refused by the Parquet guard, about ten nested lists
   (lane D); a delta binary-packed chunk is decompressed twice (Minor 2).
 - Deleting a connection clears its kept sign-in address before the delete succeeds and does not

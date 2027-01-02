@@ -136,8 +136,8 @@ const renderApp = async () => {
 };
 
 test("empty_start_loads_the_panel_only_when_not_ok", async () => {
-  const shown: NodeState[] = ["missing", "tooOld", "pastEndOfLife"];
-  const quiet: NodeState[] = ["ok", "endingSoon", "unreadable"];
+  const shown: NodeState[] = ["missing", "unreadable", "tooOld", "pastEndOfLife"];
+  const quiet: NodeState[] = ["ok", "endingSoon"];
   for (const state of [...quiet, ...shown]) {
     cleanup();
     vi.resetModules();
