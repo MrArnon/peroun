@@ -323,13 +323,25 @@ fn drop_echo(g: &mut Gate, last: bool) {
     while let Some(nl) = g.backlog[from..end].iter().position(|&b| b == b'\n') {
         let to = from + nl + 1;
         if echo_matches(&g.backlog[from..to], &watch.written) {
-            g.backlog.drain(from..to);
+            // After a prompt on the same line the line end stays, so the next output starts anew.
+            let keep = if from > 0 && g.backlog[from - 1] != b'\n' {
+                g.backlog[from..to]
+                    .iter()
+                    .rev()
+                    .take_while(|&&b| b == b'\r' || b == b'\n')
+                    .count()
+            } else {
+                0
+            };
+            zero(&mut g.backlog[from..to - keep]);
+            g.backlog.drain(from..to - keep);
             return;
         }
         from = to;
     }
     let looked = g.backlog.len() >= watch.origin + ECHO_LOOK;
     if last && !looked && echo_matches(&g.backlog[from..end], &watch.written) {
+        zero(&mut g.backlog[from..]);
         g.backlog.truncate(from);
     } else if !last && !looked {
         watch.next = from;
@@ -821,7 +833,15 @@ mod tests {
         let mut g = watching(b"code: ");
         output(&mut g, b"CODE");
         output(&mut g, b"-1\r\nafter\r\n");
-        assert_eq!(g.backlog, b"code: after\r\n");
+        assert_eq!(g.backlog, b"code: \r\nafter\r\n");
+        assert!(g.echo.is_none());
+    }
+
+    #[test]
+    fn an_echo_on_its_own_line_takes_its_line_end() {
+        let mut g = watching(b"code:\r\n");
+        output(&mut g, b"\x1b[?25lCODE-1\x1b[?25h\r\nafter\r\n");
+        assert_eq!(g.backlog, b"code:\r\nafter\r\n");
         assert!(g.echo.is_none());
     }
 
