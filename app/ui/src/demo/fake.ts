@@ -1,6 +1,7 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type {
+  AccountStatus,
   AgentAccountRow,
   AgentEvent,
   AuthStatus,
@@ -65,10 +66,13 @@ export type Scene = {
   accountRows?: AgentAccountRow[];
   /** An own sign-in row's status, by row id. */
   ownStatus?: Record<string, AuthStatus>;
+  /** A default-agent connection's status, by connection id; signed in when not given. */
+  connectionStatus?: Record<string, AccountStatus>;
 };
 
 const NOT_MINE = Symbol("not mine");
-const SIGNED_OUT = { state: "signedOut", kind: null, routed: null };
+const SIGNED_OUT: AccountStatus = { state: "signedOut", kind: null, routed: null };
+const SIGNED_IN: AccountStatus = { state: "signedIn", kind: "subscription", routed: null };
 
 // The connection rows, the own sign-in's tab and statuses, and an agent connection's status.
 function connectionsCommand(scene: Scene, cmd: string, args: Args, tabs: { n: number }): unknown {
@@ -83,7 +87,10 @@ function connectionsCommand(scene: Scene, cmd: string, args: Args, tabs: { n: nu
       return scene.ownStatus?.[String(args?.id)] ?? NOT_MINE;
     case "account_auth_status": {
       const p = scene.profiles.find((x) => x.id === args?.connection);
-      return p?.kind.type === "agentAccount" ? SIGNED_OUT : NOT_MINE;
+      if (p?.kind.type === "agentAccount") return SIGNED_OUT;
+      // The core always answers; a scene with no account seed has the default agent signed in.
+      if (scene.release11?.account) return NOT_MINE;
+      return scene.connectionStatus?.[String(args?.connection)] ?? SIGNED_IN;
     }
     default:
       return NOT_MINE;
