@@ -5,6 +5,7 @@ import { continues, subscribeContinues } from "./continuesList";
 import type { WorkspaceState } from "./store";
 
 const GAP_MS = 250;
+const SWITCHES = ["peroun.keepAwake", "peroun.keepAwakeDisplaySleep", "peroun.quitGuard"];
 /** Switch values this window could not store, by key. */
 export const refusedSwitches: Record<string, boolean> = {};
 /** Dispatched on the window when a switch changes in it. */
@@ -23,12 +24,13 @@ export function useActivityReport(state: WorkspaceState, names: (key: string) =>
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const sent = useRef({ json: "", at: 0, timer: 0 });
   useEffect(() => {
+    const stored = (e: StorageEvent) => (e.key === null || SWITCHES.includes(e.key)) && bump();
     addEventListener(SWITCH_EVENT, bump);
-    addEventListener("storage", bump);
+    addEventListener("storage", stored);
     const off = subscribeContinues(bump);
     return () => {
       removeEventListener(SWITCH_EVENT, bump);
-      removeEventListener("storage", bump);
+      removeEventListener("storage", stored);
       off();
       clearTimeout(sent.current.timer);
     };
@@ -52,9 +54,9 @@ export function useActivityReport(state: WorkspaceState, names: (key: string) =>
       );
   const report = {
     sessions: [...sessions, ...continues()],
-    keepAwake: readSwitch("peroun.keepAwake"),
-    displaySleep: readSwitch("peroun.keepAwakeDisplaySleep"),
-    quitGuard: readSwitch("peroun.quitGuard"),
+    keepAwake: readSwitch(SWITCHES[0]),
+    displaySleep: readSwitch(SWITCHES[1]),
+    quitGuard: readSwitch(SWITCHES[2]),
   };
   const json = JSON.stringify(report);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the report's text is its identity
