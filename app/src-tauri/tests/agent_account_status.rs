@@ -250,7 +250,10 @@ fn an_unconsented_companion_never_runs() {
     // A check the user pressed, and answered yes, gives the call a consented path.
     assert_eq!(status(&lab, "codex-acp", CODEX), "signedIn");
     let run = lab.wait_run("codex", &CODEX_STATUS);
-    assert_eq!(run.program, "codex", "the companion beside the row's program");
+    assert_eq!(
+        run.program, "codex",
+        "the companion beside the row's program"
+    );
     assert!(lab.runs().iter().all(|r| r.program != "codex-acp"));
     assert_eq!(status(&lab, "kimi", KIMI), "signedIn");
 }
