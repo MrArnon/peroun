@@ -139,8 +139,6 @@ pub fn run_step(
             ..StepOutput::default()
         });
     }
-    let lock = lock_path(git, top);
-    let lock_before = lock.as_deref().is_some_and(exists);
     let (reader, writer) = std::io::pipe().map_err(|_| could_not_run())?;
     let writer_err = writer.try_clone().map_err(|_| could_not_run())?;
     let mut cmd = Command::new(git);
@@ -163,13 +161,19 @@ pub fn run_step(
     for var in REDIRECTING_VARS {
         cmd.env_remove(var);
     }
-    peroun_paths::shell::use_programs_path(&mut cmd, crate::run::LOGIN_PATH_WAIT);
-    if cancel.is_cancelled() {
+    let waited = peroun_paths::shell::use_programs_path_until(
+        &mut cmd,
+        crate::run::LOGIN_PATH_WAIT,
+        &|| cancel.is_cancelled(),
+    );
+    if !waited || cancel.is_cancelled() {
         return Ok(StepOutput {
             cancelled: true,
             ..StepOutput::default()
         });
     }
+    let lock = lock_path(git, top);
+    let lock_before = lock.as_deref().is_some_and(exists);
     if network {
         cmd.env("SSH_ASKPASS_REQUIRE", "never");
     }
