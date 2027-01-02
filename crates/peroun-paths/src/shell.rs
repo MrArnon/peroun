@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crate::{Env, Os, is_candidate};
+use crate::{Env, Os};
 
 const MARKER: &str = "__PEROUN__";
 const MARKER_END: &str = "__";
@@ -389,8 +389,25 @@ fn remember(path: &[PathBuf], env: Vec<(String, String)>) {
 
 /// Merges the login shell's PATH into `env` and returns the shell's agent variables; the shell's
 /// whole environment is then [`login_env_for`] the merged PATH.
-pub fn with_login_shell(mut env: Env, timeout: Duration) -> (Env, Vec<(String, String)>) {
-    match read_login_shell(&env, timeout) {
+///
+/// The launch's read from [`start_programs_path`] is used, waiting for it at most `timeout`, when
+/// `env` has the launch's `SHELL`, home, PATH and system; otherwise the shell is read afresh.
+pub fn with_login_shell(env: Env, timeout: Duration) -> (Env, Vec<(String, String)>) {
+    let login = match kept_login(&env, timeout) {
+        Some(kept) => kept,
+        None => read_login_shell(&env, timeout),
+    };
+    merged_with(env, login)
+}
+
+/// [`with_login_shell`] that always runs the shell again.
+pub fn with_fresh_login_shell(env: Env, timeout: Duration) -> (Env, Vec<(String, String)>) {
+    let login = read_login_shell(&env, timeout);
+    merged_with(env, login)
+}
+
+fn merged_with(mut env: Env, login: Option<LoginShell>) -> (Env, Vec<(String, String)>) {
+    match login {
         Some(login) => {
             env.path = merge_paths(&env.path, &login.path);
             remember(&env.path, login.env);
@@ -414,11 +431,16 @@ pub fn programs_path(env: &Env, timeout: Duration) -> Option<std::ffi::OsString>
     std::env::join_paths(merge_paths(&login.path, &env.path)).ok()
 }
 
+// The launch's login shell read, kept whole beside the environment it was read for. `Skipped`
+// is a launch that keeps the inherited PATH (Windows, a terminal); a failed read is `Read(_, None)`.
 enum Programs {
     Unread,
-    Reading,
-    Read(Option<std::ffi::OsString>),
+    Skipped,
+    Reading(Env),
+    Read(Env, Option<LoginShell>),
 }
+
+const CANCEL_CHECK: Duration = Duration::from_millis(100);
 
 static PROGRAMS: std::sync::Mutex<Programs> = std::sync::Mutex::new(Programs::Unread);
 static PROGRAMS_READ: std::sync::Condvar = std::sync::Condvar::new();
@@ -429,21 +451,23 @@ fn programs_state() -> std::sync::MutexGuard<'static, Programs> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Reads [`programs_path`] once for this launch on its own thread; later calls do nothing.
+/// Reads the login shell once for this launch on its own thread and keeps the whole read; later
+/// calls do nothing.
 pub fn start_programs_path(env: Env, timeout: Duration) {
     let mut state = programs_state();
     if !matches!(*state, Programs::Unread) {
         return;
     }
-    if env.os == Os::Windows {
-        *state = Programs::Read(None);
+    if env.os == Os::Windows || crate::launched_from_terminal(&env) {
+        *state = Programs::Skipped;
         return;
     }
-    *state = Programs::Reading;
+    *state = Programs::Reading(env.clone());
     drop(state);
+    let kept = env.clone();
     let read = move || {
-        let path = programs_path(&env, timeout);
-        *programs_state() = Programs::Read(path);
+        let login = read_login_shell(&env, timeout);
+        *programs_state() = Programs::Read(env, login);
         PROGRAMS_READ.notify_all();
     };
     if std::thread::Builder::new()
@@ -451,58 +475,92 @@ pub fn start_programs_path(env: Env, timeout: Duration) {
         .spawn(read)
         .is_err()
     {
-        *programs_state() = Programs::Read(None);
+        *programs_state() = Programs::Read(kept, None);
         PROGRAMS_READ.notify_all();
+    }
+}
+
+fn read_by(wait: Duration) -> std::sync::MutexGuard<'static, Programs> {
+    PROGRAMS_READ
+        .wait_timeout_while(programs_state(), wait, |s| {
+            matches!(s, Programs::Reading(_))
+        })
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .0
+}
+
+fn same_launch(a: &Env, b: &Env) -> bool {
+    a.os == b.os
+        && a.home == b.home
+        && a.path == b.path
+        && a.vars.get("SHELL") == b.vars.get("SHELL")
+}
+
+// The launch's read for an `env` equal to the launch's; a read still running after `wait` counts
+// as failed. `None` when there is no such read to use.
+fn kept_login(env: &Env, wait: Duration) -> Option<Option<LoginShell>> {
+    let same = match &*programs_state() {
+        Programs::Reading(launch) | Programs::Read(launch, _) => same_launch(launch, env),
+        Programs::Unread | Programs::Skipped => false,
+    };
+    if !same {
+        return None;
+    }
+    match &*read_by(wait) {
+        Programs::Read(_, login) => Some(login.clone()),
+        _ => Some(None),
     }
 }
 
 /// The PATH [`start_programs_path`] read, waiting for the read at most `wait`; `None` when it
 /// keeps the inherited PATH, was never started or is still running.
 pub fn programs_path_now(wait: Duration) -> Option<std::ffi::OsString> {
-    let state = programs_state();
-    let (state, _) = PROGRAMS_READ
-        .wait_timeout_while(state, wait, |s| matches!(s, Programs::Reading))
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    match &*state {
-        Programs::Read(path) => path.clone(),
-        Programs::Unread | Programs::Reading => None,
+    match &*read_by(wait) {
+        Programs::Read(launch, Some(login)) => {
+            std::env::join_paths(merge_paths(&login.path, &launch.path)).ok()
+        }
+        _ => None,
     }
 }
 
 /// Gives `command` the PATH of [`programs_path_now`] unless its caller set or removed one.
 pub fn use_programs_path(command: &mut std::process::Command, wait: Duration) {
+    use_programs_path_until(command, wait, &|| false);
+}
+
+/// [`use_programs_path`], checking `cancelled` every 100 ms of the wait; false, and no PATH
+/// given, once it answers true.
+pub fn use_programs_path_until(
+    command: &mut std::process::Command,
+    wait: Duration,
+    cancelled: &dyn Fn() -> bool,
+) -> bool {
     let chosen = command
         .get_envs()
         .any(|(name, _)| name.eq_ignore_ascii_case("PATH"));
     if chosen {
-        return;
+        return !cancelled();
     }
-    if let Some(path) = programs_path_now(wait) {
+    let deadline = std::time::Instant::now() + wait;
+    loop {
+        if cancelled() {
+            return false;
+        }
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let reading = matches!(*read_by(left.min(CANCEL_CHECK)), Programs::Reading(_));
+        if !reading || left.is_zero() {
+            break;
+        }
+    }
+    if let Some(path) = programs_path_now(Duration::ZERO) {
         command.env("PATH", path);
     }
+    true
 }
 
 /// `node` on PATH, else in a version manager's or installer's usual folder.
 pub fn find_node(env: &Env) -> Option<PathBuf> {
-    let name = if env.os == Os::Windows {
-        "node.exe"
-    } else {
-        "node"
-    };
-    let mut extra = version_manager_dirs(env);
-    if env.os == Os::Windows
-        && let Some((_, dir)) = env
-            .vars
-            .iter()
-            .find(|(k, v)| k.eq_ignore_ascii_case("ProgramFiles") && !v.is_empty())
-    {
-        extra.push(PathBuf::from(dir).join("nodejs"));
-    }
-    env.path
-        .iter()
-        .chain(extra.iter())
-        .map(|dir| dir.join(name))
-        .find(|candidate| is_candidate(candidate, env.os))
+    crate::node::discover(env)
 }
 
 /// Folders where version managers put `node` and globally installed tools. Their setup usually

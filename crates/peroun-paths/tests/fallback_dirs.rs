@@ -82,6 +82,8 @@ fn nothing_installed_finds_nothing() {
     let tmp = tempfile::tempdir().unwrap();
     for os in [Os::Macos, Os::Linux, Os::Windows] {
         let env = env_with(os, tmp.path(), &[]);
-        assert_eq!(find_node(&env), None);
+        // The system's own folders may hold a node; only the fixture's count here.
+        let found = find_node(&env).filter(|node| node.starts_with(tmp.path()));
+        assert_eq!(found, None);
     }
 }

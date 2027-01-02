@@ -54,7 +54,11 @@
     },
     "linux": {
       "deb": {
-        "section": "devel"
+        "section": "devel",
+        "recommends": ["nodejs (>= 22)"]
+      },
+      "rpm": {
+        "recommends": ["nodejs >= 22"]
       }
     }
   }
