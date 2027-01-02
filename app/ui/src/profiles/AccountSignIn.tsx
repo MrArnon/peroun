@@ -511,7 +511,7 @@ function useHub(
   const startTab = (key: string, t: Opened, extra: Extra = {}, old?: string) =>
     void titled(t).then((tab) => {
       opener.open(tab.ptyId, tab.title);
-      if (old) opener.close?.(old);
+      if (old && old !== tab.ptyId) opener.close?.(old);
       // Only the default agent's tabs are runs a row follows; an agent's tab ends by its guide.
       if (!extra.own && !extra.agent) setBusy(key, tab, mine);
       if (alive.current) show(key, tab, extra);
@@ -564,7 +564,7 @@ function useHub(
     if (how !== "again" || !shown) return;
     const { ptyId, choiceId } = shown.tab;
     void Promise.resolve()
-      .then(() => (live ? ptyClose(ptyId) : undefined))
+      .then(() => (live || shown.agent ? ptyClose(ptyId) : undefined))
       .catch(() => {})
       .then(() => accountSignInTerminal(key, choiceId))
       .then(
