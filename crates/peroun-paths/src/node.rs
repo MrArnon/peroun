@@ -1,6 +1,6 @@
 //! Finding Node.js and grading its version.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::{Env, Os, is_candidate};
 
@@ -67,7 +67,16 @@ fn var(env: &Env, name: &str) -> Option<PathBuf> {
         name.to_string()
     };
     let value = env.vars.get(&key).filter(|v| !v.is_empty())?;
-    Some(PathBuf::from(value)).filter(|p| p.is_absolute())
+    Some(PathBuf::from(value)).filter(|p| absolute(env.os, p))
+}
+
+// Absolute on the system the folders are for, which a test may name on another one.
+fn absolute(os: Os, path: &Path) -> bool {
+    if os == Os::Windows {
+        path.is_absolute()
+    } else {
+        path.has_root()
+    }
 }
 
 fn home(env: &Env) -> Option<PathBuf> {
@@ -76,7 +85,7 @@ fn home(env: &Env) -> Option<PathBuf> {
     } else {
         env.home.clone()
     };
-    Some(home).filter(|h| h.is_absolute())
+    Some(home).filter(|h| absolute(env.os, h))
 }
 
 fn under(base: Option<PathBuf>, rel: &[&str]) -> Option<PathBuf> {
@@ -186,7 +195,7 @@ pub fn node_dirs(env: &Env) -> Vec<PathBuf> {
     };
     let mut listed: Vec<PathBuf> = Vec::new();
     for dir in dirs.into_iter().flatten() {
-        if dir.is_absolute() && !listed.contains(&dir) {
+        if absolute(env.os, &dir) && !listed.contains(&dir) {
             listed.push(dir);
         }
     }
@@ -196,7 +205,7 @@ pub fn node_dirs(env: &Env) -> Vec<PathBuf> {
 /// PATH's absolute folders, then [`node_dirs`].
 pub fn searched(env: &Env) -> Vec<PathBuf> {
     let mut listed: Vec<PathBuf> = Vec::new();
-    let path = env.path.iter().filter(|d| d.is_absolute()).cloned();
+    let path = env.path.iter().filter(|d| absolute(env.os, d)).cloned();
     for dir in path.chain(node_dirs(env)) {
         if !listed.contains(&dir) {
             listed.push(dir);

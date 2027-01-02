@@ -395,7 +395,8 @@ mod tests {
     fn spec_records_where_it_looked() {
         let dir = PathBuf::from("/nowhere/bin");
         let spec = sidecar_spec(&env(vec![dir.clone()]), PathBuf::from("main.js"));
-        assert_eq!(spec.node, None);
+        // A runner's own system Node may be found; nothing comes from the empty folder.
+        assert!(spec.node.as_ref().is_none_or(|n| !n.starts_with(&dir)));
         assert_eq!(spec.searched, vec![dir.clone()]);
         assert_eq!(
             spec.env,
