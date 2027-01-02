@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { powerState } from "../../api";
+import type { PowerView } from "../../agent-types";
+import { onPowerState, powerState } from "../../api";
 import { osName } from "../../ui/platform";
 import { readSwitch, refusedSwitches, SWITCH_EVENT } from "../activityReport";
 
@@ -35,20 +36,29 @@ const useSwitch = (key: string) => useSyncExternalStore(subscribe, () => readSwi
 export function KeepAwakeRows() {
   const keep = useSwitch(KEEP);
   const display = useSwitch(DISPLAY);
-  const [note, setNote] = useState<string | null>(null);
+  const [view, setView] = useState<PowerView | null>(null);
   const linux = osName() === "linux";
+  // A pushed state wins over the first read.
   useEffect(() => {
     let alive = true;
+    let off: (() => void) | undefined;
+    try {
+      off = onPowerState((v) => alive && setView(v));
+    } catch {
+      // Without the push the first read still shows.
+    }
     Promise.resolve()
       .then(() => powerState())
       .then(
-        (v) => alive && setNote(v?.note ?? null),
+        (v) => alive && v && setView((cur) => cur ?? v),
         () => {},
       );
     return () => {
       alive = false;
+      off?.();
     };
   }, []);
+  const note = view?.note;
   return (
     <>
       <label id="keep-awake" className="settings-check">
@@ -76,7 +86,7 @@ export function KeepAwakeRows() {
         A closed lid (unless a Mac is on power with a display attached), a low battery or Sleep
         still put the computer to sleep.{linux ? " Some desktops ignore this." : ""}
       </p>
-      {note ? <p className="settings-hint">{note}</p> : null}
+      <div role="status">{note ? <p className="settings-hint">{note}</p> : null}</div>
     </>
   );
 }

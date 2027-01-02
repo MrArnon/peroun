@@ -42,6 +42,8 @@ export function InterruptedLine({
   const record = useInterrupted(key);
   const profileId = record?.profileId ?? null;
   const [deleted, setDeleted] = useState(false);
+  const [error, setError] = useState("");
+  const busy = useRef(false);
   useEffect(() => {
     setDeleted(false);
     if (profileId === null) return;
@@ -61,25 +63,36 @@ export function InterruptedLine({
       : null
     : "This agent cannot resume a session";
   // The focus target is found before the line goes away.
-  const done = (run: () => void, then: () => void) => {
+  const done = (then: () => void) => {
     dismissInterrupted(key);
-    run();
     setTimeout(then);
   };
   const keep = profileId === null ? [] : [profileId];
-  const resume = (run: () => void) =>
+  // The record goes only once the start answers; a refused start keeps it with the error.
+  const resume = (run: () => ReturnType<InterruptedLineProps["onResume"]>) =>
     why
       ? undefined
       : () => {
+          if (busy.current) return;
           const pane = ref.current?.closest("[data-pane-id]");
-          done(run, () => focusBox(pane));
+          const started = () => done(() => focusBox(pane));
+          const failed = (e: unknown) => {
+            busy.current = false;
+            setError(e instanceof Error ? e.message : String(e));
+          };
+          setError("");
+          try {
+            const answer = run();
+            if (!answer) return started();
+            busy.current = true;
+            answer.then(started, failed);
+          } catch (e) {
+            failed(e);
+          }
         };
   const dismiss = () => {
     const to = ref.current?.nextElementSibling?.querySelector<HTMLElement>("button");
-    done(
-      () => {},
-      () => to?.focus(),
-    );
+    done(() => to?.focus());
   };
   return (
     <div ref={ref} role="status" className="interrupted-line">
@@ -108,6 +121,7 @@ export function InterruptedLine({
       <button type="button" onClick={dismiss}>
         Dismiss
       </button>
+      {error ? <span style={{ flexBasis: "100%" }}>{error}</span> : null}
     </div>
   );
 }

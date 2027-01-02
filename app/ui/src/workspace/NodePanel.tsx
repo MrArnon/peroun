@@ -62,6 +62,12 @@ function startTarget(panel: HTMLElement): HTMLElement | null {
 
 export function NodePanel({ where, status }: NodePanelProps) {
   const [cur, setCur] = useState(status);
+  const [given, setGiven] = useState(status);
+  if (given !== status) {
+    setGiven(status);
+    setCur(status);
+  }
+  const [told, setTold] = useState<{ status: NodeStatus } | null>(null);
   const [checking, setChecking] = useState(false);
   const [line, setLine] = useState("");
   const [hidden, setHidden] = useState(() => hiddenNow || hiddenUntilNear(status));
@@ -93,6 +99,11 @@ export function NodePanel({ where, status }: NodePanelProps) {
     target?.focus();
   }, [closed, where]);
 
+  // After the focus move above, so a start area that hides on this answer keeps focus.
+  useEffect(() => {
+    if (told) window.dispatchEvent(new CustomEvent("peroun-node-status", { detail: told.status }));
+  }, [told]);
+
   if (closed || hidden) return null;
 
   const recheck = () => {
@@ -110,6 +121,7 @@ export function NodePanel({ where, status }: NodePanelProps) {
                 : startTarget(root.current);
           }
           setCur(next);
+          setTold({ status: next });
           setLine(
             next.state === "missing" || next.state === "unreadable"
               ? "Still not found"
