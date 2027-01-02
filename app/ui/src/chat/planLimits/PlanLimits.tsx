@@ -84,25 +84,30 @@ const shareOf = (l: PlanLimit) => (l.status === "reached" ? "limit reached" : sh
 function Continue({ sessionKey, top }: { sessionKey: string; top: PlanLimit }) {
   const sub = useCallback((cb: () => void) => subscribeContinue(cb), []);
   const pending = useSyncExternalStore(sub, () => continueOf(sessionKey));
-  const open = useSyncExternalStore(subscribeDrafts, () => boxes.has(sessionKey));
+  const open = useSyncExternalStore(subscribeDrafts, () => boxes.get(sessionKey)?.off === false);
   const reset = top.status === "reached" ? top.resetsAt : null;
   const id = `${top.window}:${top.label}`;
+  const said = useId();
   const pressed = useRef(false);
   // The pressed button gives way to the other one, which takes the focus.
   const button = useCallback((el: HTMLButtonElement | null) => {
     if (el && pressed.current) el.focus();
-    if (el) pressed.current = false;
   }, []);
+  // A press whose button does not come back hands the focus to nothing later.
+  useEffect(() => {
+    pressed.current = false;
+  });
   useEffect(() => {
     if (reset !== null) moveContinue(sessionKey, continueAt(reset), id);
   }, [sessionKey, reset, id]);
   if (pending !== null) {
     return (
       <p className="plan-limits-continue">
-        Continues at {when(pending)} ·{" "}
+        <span id={said}>Continues at {when(pending)}</span> ·{" "}
         <button
           ref={button}
           type="button"
+          aria-describedby={said}
           onClick={() => {
             pressed.current = true;
             cancelToBox(sessionKey);
