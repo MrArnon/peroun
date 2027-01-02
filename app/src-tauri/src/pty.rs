@@ -333,17 +333,22 @@ impl Drop for Repaint {
     }
 }
 
+// Removes every echo of `written` from `bytes`.
+fn cut_echoes(bytes: &mut Vec<u8>, written: &[u8]) {
+    let mut from = 0;
+    while let Some((start, end)) = echo_range(&bytes[from..], written) {
+        let (start, end) = (from + start, from + end);
+        zero(&mut bytes[start..end]);
+        bytes.drain(start..end);
+        from = start;
+    }
+}
+
 // Live output without the echoes in it, or None when nothing is watched.
 fn cut_repaint(slot: &mut Option<Repaint>, bytes: &[u8]) -> Option<Vec<u8>> {
     let watch = slot.as_mut()?;
     let mut live = bytes.to_vec();
-    let mut from = 0;
-    while let Some((start, end)) = echo_range(&live[from..], &watch.written) {
-        let (start, end) = (from + start, from + end);
-        zero(&mut live[start..end]);
-        live.drain(start..end);
-        from = start;
-    }
+    cut_echoes(&mut live, &watch.written);
     watch.left = watch.left.saturating_sub(bytes.len());
     if watch.left == 0 {
         *slot = None;
@@ -730,10 +735,12 @@ impl PtyHub {
         if !g.attached {
             g.attached = true;
             drop_echo(&mut g, true);
+            let mut backlog = std::mem::take(&mut g.backlog);
+            // A repaint before the attach is in the held output too.
             if let Some(watch) = g.repaint.as_mut() {
                 watch.left = ECHO_LOOK;
+                cut_echoes(&mut backlog, &watch.written);
             }
-            let backlog = std::mem::take(&mut g.backlog);
             if !backlog.is_empty() {
                 (entry.emit)(data_event(&entry.id, &backlog));
             }
@@ -997,6 +1004,13 @@ mod tests {
         assert_eq!(live.len(), 64);
         assert!(slot.is_none());
         assert!(cut_repaint(&mut slot, b"CODE-1").is_none());
+    }
+
+    #[test]
+    fn every_echo_in_held_output_is_cut() {
+        let mut held = b"CODE-1\r\nafter\r\n\x1b[HCODE-1\x1b[K\r\nafter".to_vec();
+        cut_echoes(&mut held, b"CODE-1\r");
+        assert_eq!(held, b"\r\nafter\r\n\x1b[H\x1b[K\r\nafter");
     }
 
     #[test]
