@@ -134,3 +134,8 @@ budget: `SignInChooser` 4, `AccountSignIn` 5, `SignInGuide` 4 KiB; the first chu
 - **Fix round 1** (gate encoder): first chunk 173,193 B, the same 550,327 raw bytes as before
   the round (0 B from this lane). `AccountSignIn` 5,070 B of 5 KiB (50 B left), `SignInGuide`
   3,093 B, `SignInChooser` 2,487 B. Lane tests for the round: `tests/p14-sign-in-fix/`.
+- **Fix round 2**: the earlier sign-in tests press "Sign in…" and then pick the chooser's focused
+  entry (`tests/helpers/chooser.ts`: `chooseWhere`, `offer` for the pressed connection, `SIGN_IN`
+  without "Sign in somewhere else…"); the shared account mock answers no agent rows when a case
+  sets none; the 1.1 and 1.1.1 demo sign-in steps pass through the chooser (`pickWhere`). No
+  expectation changed. First chunk 173,196 B (hash names only); `SignInChooser` 2,507 B.
