@@ -34,6 +34,7 @@ import { attaching, loadAttaching } from "./attachments/load";
 import { clearCount, clearPendingAttachments, usePendingAttachments } from "./attachments/pending";
 import { useFileDrop } from "./attachments/useFileDrop";
 import { ContextBar } from "./ContextBar";
+import { clearDraft, useDraft } from "./drafts";
 import "./composer-extras.css";
 import { MentionList } from "./mentions/MentionList";
 import { insertMention, mentionAt } from "./mentions/mentionToken";
@@ -222,6 +223,7 @@ export function useMenu(disabled: boolean, onHide?: () => void) {
 
 export function Composer({
   sessionKey,
+  draftKey,
   cwd,
   disabled = false,
   slashCommands = [],
@@ -267,6 +269,7 @@ export function Composer({
   const box = useRef<HTMLTextAreaElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const [pending] = usePendingAttachments(sessionKey);
+  const lost = useDraft(sessionKey, draftKey, value, onChange, pending.length > 0);
   const [status, setStatus] = useState("");
   const [modeSaid, setModeSaid] = useState("");
   // Quick presses go on from the mode asked for; a report or a refusal ends the wait.
@@ -419,6 +422,7 @@ export function Composer({
     if ((!text && !pending.length) || disabled) return;
     if (onSend({ text, attachments: pending }) === false) return;
     onChange("");
+    if (draftKey) clearDraft(draftKey);
     clearPendingAttachments(sessionKey);
     setStatus("");
   };
@@ -684,7 +688,9 @@ export function Composer({
         </div>
       </div>
       <p className="composer-status" role="status">
-        {status || (starting ? "Starting the agent…" : "")}
+        {status ||
+          (lost ? "Attachments were not kept" : "") ||
+          (starting ? "Starting the agent…" : "")}
       </p>
       <p className="visually-hidden" role="status">
         {waitSaid || modeSaid}
