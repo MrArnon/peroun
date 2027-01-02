@@ -16,6 +16,7 @@ use super::AgentsState;
 use super::consent::{NativeConsent as AgentNativeConsent, command_line};
 use super::settings::{login_path, pathext};
 use crate::agent::commands::{AgentState, consented_launch};
+use crate::agent::connection_start::refuse_on_connection;
 use crate::agent::host::AgentHost;
 use crate::config::confirm::{confirm_fits, shown};
 use crate::editor::consent::{EditConsent, NativeConsent};
@@ -592,6 +593,8 @@ pub async fn agent_sign_in_terminal(
     method_id: String,
 ) -> Result<Option<TerminalOpened>, String> {
     blocking(app, move |app, agents, host| {
+        let profiles = app.try_state::<crate::ProfileStore>().ok_or(STARTING)?;
+        refuse_on_connection(host, &profiles, &key)?;
         let ptys = app.try_state::<AppState>().ok_or(STARTING)?;
         let consent = NativeConsent(app.clone());
         let resolver = |id: &str| launch_for(app, agents, id).ok();

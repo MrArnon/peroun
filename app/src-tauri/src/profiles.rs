@@ -34,6 +34,10 @@ pub enum ProfileKind {
     Account {
         sign_in: AccountSignIn,
     },
+    /// Another agent's own account, in a folder of its own; never the default agent's.
+    AgentAccount {
+        agent: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +49,7 @@ pub enum AccountSignIn {
 
 const ACCOUNTS_DIR: &str = "accounts";
 const TEXT_FOLDER_REFUSED: &str = "This connection's folder is a link or not Peroun's own";
+pub(crate) const TEXT_OTHER_AGENT: &str = "This connection is for another agent";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Models {
@@ -184,7 +189,7 @@ pub fn settings_for(profile: &Profile, key_helper: &Path) -> Option<Value> {
     let mut env = Map::new();
     let mut with_helper = false;
     match &profile.kind {
-        ProfileKind::Inherit => return None,
+        ProfileKind::Inherit | ProfileKind::AgentAccount { .. } => return None,
         ProfileKind::AnthropicApiKey => {
             env.insert(
                 "ANTHROPIC_BASE_URL".into(),
@@ -486,7 +491,10 @@ impl ProfileStore {
         if let Some(model) = &p.default_model {
             check_model(model)?;
         }
-        if matches!(p.kind, ProfileKind::Account { .. }) {
+        if matches!(
+            p.kind,
+            ProfileKind::Account { .. } | ProfileKind::AgentAccount { .. }
+        ) {
             self.account_folder(&p.id)?;
         }
         let keyed = needs_secret(&p.kind);
@@ -557,6 +565,9 @@ impl ProfileStore {
     pub fn settings_for_start(&self, id: &str, key_helper: &Path) -> Result<Option<Value>, String> {
         let _g = self.guard();
         let p = self.find(id)?;
+        if matches!(p.kind, ProfileKind::AgentAccount { .. }) {
+            return Err(TEXT_OTHER_AGENT.to_string());
+        }
         self.require_secret_for(&p)?;
         match &p.kind {
             ProfileKind::Gateway { base_url } => check_base_url(base_url)?,
@@ -601,6 +612,12 @@ impl ProfileStore {
                 Some((p.id, dir.join("projects")))
             })
             .collect()
+    }
+
+    /// An agent connection's agent and its folder.
+    #[allow(dead_code, reason = "called once the connection's runs are in")]
+    pub(crate) fn agent_account(&self, _id: &str) -> Result<(String, PathBuf), String> {
+        Err(crate::NOT_AVAILABLE.to_string())
     }
 
     /// Where an account's folder is, made or not.

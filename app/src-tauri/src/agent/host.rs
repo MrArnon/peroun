@@ -18,11 +18,13 @@ use serde_json::{Value, json};
 use super::acp::{
     ACP_START_TIMEOUT, AGENT_DESCRIBE_TIMEOUT, AGENT_LIST_TIMEOUT, INVALID_PARAMS,
     MAX_ACP_HISTORY_BYTES, MAX_AUTH_METHOD_ID_CHARS, MAX_CONFIG_ID_CHARS, MAX_MODE_OR_VALUE_CHARS,
-    NO_SUCH_SETTING, check_chars, end_agent_trees, start_refusal, valid_acp_session_id,
+    NO_SUCH_SETTING, check_chars, end_agent_trees, mode_refusal, start_refusal,
+    valid_acp_session_id,
 };
 use super::answers::{ForkAnswer, RewindAnswer};
 use super::rewind::{NOTHING_CHANGED, RewindResult, fork_mode, rewound_notice, shown_path};
 use super::rpc::{self, Incoming, Line};
+use crate::agents::agent_account::ConnectionEnv;
 use crate::attachments::{AttachError, is_message_id};
 use crate::extensions::{Consent, ConsentRequest};
 use crate::guard::{is_session_var, kill_tree, valid_session_id};
@@ -591,13 +593,24 @@ impl AgentHost {
 
     /// Starts a session of another agent with `launch`, its program and arguments.
     pub fn start_agent(&self, req: StartRequest, launch: &Launch) -> Result<String, String> {
-        check_agent_start(&req)?;
+        self.start_agent_in(req, launch, None)
+    }
+
+    /// As [`AgentHost::start_agent`], on an agent connection when `env` is given.
+    pub fn start_agent_in(
+        &self,
+        req: StartRequest,
+        launch: &Launch,
+        env: Option<&ConnectionEnv>,
+    ) -> Result<String, String> {
+        check_agent_start_on(&req, env.is_some())?;
         let sidecar = self.ensure_sidecar()?;
         let key = self.add_session(&sidecar, &req, Some(launch.agent_id.clone()), None, None);
+        let connection = env.and(req.profile_id.as_deref());
         let mut params = json!({
             "sessionKey": key,
             "cwd": req.cwd,
-            "agent": agent_params(launch),
+            "agent": agent_params(launch, env, connection),
         });
         if let Some(id) = &req.resume_id {
             params["resumeId"] = json!(id);
@@ -875,7 +888,8 @@ impl AgentHost {
         timeout: Duration,
     ) -> Result<Value, String> {
         let sidecar = self.ensure_sidecar()?;
-        let mut params = json!({ "agent": agent_params(launch), "cwd": cwd.to_string_lossy() });
+        let mut params =
+            json!({ "agent": agent_params(launch, None, None), "cwd": cwd.to_string_lossy() });
         if let (Some(all), Value::Object(more)) = (params.as_object_mut(), extra) {
             for (name, value) in more {
                 all.entry(name).or_insert(value);
@@ -924,6 +938,15 @@ impl AgentHost {
             .sessions
             .iter()
             .any(|s| s.live.key == key && s.is_acp())
+    }
+
+    /// The profile a session was started with, as its request named it.
+    pub fn session_profile(&self, key: &str) -> Option<String> {
+        lock(&self.shared.inner)
+            .sessions
+            .iter()
+            .find(|s| s.live.key == key)
+            .and_then(|s| s.live.profile_id.clone())
     }
 
     pub fn list(&self) -> Vec<LiveSession> {
@@ -1807,11 +1830,24 @@ fn log_stderr(stderr: impl std::io::Read) {
 
 /// What refuses another agent's start before anything runs, so no consent is asked for it.
 pub(crate) fn check_agent_start(req: &StartRequest) -> Result<(), String> {
+    check_agent_start_on(req, false)
+}
+
+// On a resolved connection the profile is the connection's, so only the mode is refused.
+fn check_agent_start_on(req: &StartRequest, on_connection: bool) -> Result<(), String> {
     // A share would be opened by the checks below, a network call before any refusal.
     if !peroun_index::is_plain_local_folder(&req.cwd) {
         return Err(NOT_LOCAL.to_string());
     }
-    if let Some(line) = start_refusal(req) {
+    let refusal = if on_connection {
+        mode_refusal(req)
+    } else {
+        start_refusal(
+            req,
+            req.agent_id.as_deref().and_then(peroun_agents::table::row),
+        )
+    };
+    if let Some(line) = refusal {
         return Err(line.to_string());
     }
     if let Some(id) = &req.resume_id
@@ -1836,12 +1872,23 @@ fn same_launch(a: &Launch, b: &Launch) -> bool {
     a.agent_id == b.agent_id && a.program == b.program && a.args == b.args
 }
 
-fn agent_params(launch: &Launch) -> Value {
-    json!({
+fn agent_params(launch: &Launch, env: Option<&ConnectionEnv>, connection: Option<&str>) -> Value {
+    let mut params = json!({
         "program": launch.program.to_string_lossy(),
         "args": launch.args,
         "name": launch.name,
-    })
+    });
+    if let Some(env) = env {
+        let set: serde_json::Map<String, Value> =
+            env.set.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+        params["env"] = Value::Object(set);
+        params["unset"] = json!(env.unset);
+        params["unsetPrefixes"] = json!(env.unset_prefixes);
+        if let Some(id) = connection {
+            params["connection"] = json!(id);
+        }
+    }
+    params
 }
 
 fn is_profile(req: &StartRequest) -> bool {

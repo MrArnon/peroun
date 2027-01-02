@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -9,7 +10,9 @@ use serde_json::Value;
 use peroun_agents::resolve::{Launch, Resolved, resolve};
 
 use super::answers::ForkAnswer;
+use super::connection_start::launch_env;
 use super::host::{AgentHost, LiveSession, SidecarSpec, StartRequest, check_agent_start};
+use crate::ProfileStore;
 use crate::agents::settings::{ensure_consent, login_path, pathext};
 use crate::agents::{AgentConsent, AgentsState};
 use crate::commands::{temp_roots, usable_repos};
@@ -189,13 +192,22 @@ pub(crate) fn consented_launch(
     id: &str,
     fresh: bool,
 ) -> Result<Launch, String> {
-    let path = login_path(fresh);
+    consented_launch_on(agents, consent, id, &login_path(fresh))
+}
+
+/// As [`consented_launch`], the program resolved on `path`.
+pub fn consented_launch_on(
+    agents: &AgentsState,
+    consent: &dyn AgentConsent,
+    id: &str,
+    path: &OsStr,
+) -> Result<Launch, String> {
     let resolved = {
         let settings = agents
             .settings
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        resolve(&settings, id, &path, pathext())
+        resolve(&settings, id, path, pathext())
     };
     match resolved {
         Resolved::Ready(launch) => Ok(launch),
@@ -218,10 +230,23 @@ pub fn start_request(
     consent: &dyn AgentConsent,
     req: StartRequest,
 ) -> Result<String, String> {
+    start_request_in(host, agents, None, consent, req, &login_path(false))
+}
+
+/// As [`start_request`], the program resolved on `path` and a connection read from `profiles`.
+pub fn start_request_in(
+    host: &AgentHost,
+    agents: &AgentsState,
+    profiles: Option<&ProfileStore>,
+    consent: &dyn AgentConsent,
+    req: StartRequest,
+    path: &OsStr,
+) -> Result<String, String> {
     let id = req.agent_id.clone().ok_or(UNKNOWN_AGENT)?;
     check_agent_start(&req)?;
-    let launch = consented_launch(agents, consent, &id, false)?;
-    host.start_agent(req, &launch)
+    let env = launch_env(profiles, &req)?;
+    let launch = consented_launch_on(agents, consent, &id, path)?;
+    host.start_agent_in(req, &launch, env.as_ref())
 }
 
 fn sidecar_spec(env: &Env, script: PathBuf) -> SidecarSpec {

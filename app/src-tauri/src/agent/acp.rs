@@ -2,13 +2,17 @@
 
 use std::time::Duration;
 
+use peroun_agents::table::AgentRow;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
-use super::commands::{AgentState, consented_launch, start_request};
+use super::commands::{AgentState, consented_launch, start_request_in};
+use super::connection_start::refuse_on_connection;
 use super::host::{AgentHost, AgentPid, StartRequest};
+use crate::ProfileStore;
 use crate::agents::AgentsState;
 use crate::agents::consent::NativeConsent;
+use crate::agents::settings::login_path;
 
 /// The most an agent session's history keeps, in bytes of its events' JSON.
 pub const MAX_ACP_HISTORY_BYTES: usize = 67_108_864;
@@ -38,15 +42,22 @@ pub fn valid_acp_session_id(id: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-'))
 }
 
-/// Why another agent's start cannot carry what the request asks for, if it cannot.
-pub(crate) fn start_refusal(req: &StartRequest) -> Option<&'static str> {
-    if req
-        .profile_id
-        .as_deref()
-        .is_some_and(|id| id != crate::profiles::INHERIT_ID)
+/// Why another agent's start cannot carry what the request asks for, if it cannot. Only a table
+/// row with an account spec takes a profile, whatever its systems.
+pub fn start_refusal(req: &StartRequest, row: Option<&AgentRow>) -> Option<&'static str> {
+    let takes_profiles = row.is_some_and(|r| r.account.is_some());
+    if !takes_profiles
+        && req
+            .profile_id
+            .as_deref()
+            .is_some_and(|id| id != crate::profiles::INHERIT_ID)
     {
         return Some(NO_PROFILES);
     }
+    mode_refusal(req)
+}
+
+pub(crate) fn mode_refusal(req: &StartRequest) -> Option<&'static str> {
     req.permission_mode.is_some().then_some(OWN_MODES)
 }
 
@@ -252,8 +263,10 @@ pub(crate) async fn start_with_agent<R: Runtime>(
     tauri::async_runtime::spawn_blocking(move || {
         let agents = app.try_state::<AgentsState>().ok_or(STARTING)?;
         let state = app.try_state::<AgentState>().ok_or(STARTING)?;
+        let profiles = app.try_state::<ProfileStore>().ok_or(STARTING)?;
         let consent = NativeConsent::new(app.clone());
-        start_request(state.host(), &agents, &consent, req)
+        let path = login_path(false);
+        start_request_in(state.host(), &agents, Some(&profiles), &consent, req, &path)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -315,7 +328,13 @@ pub async fn agent_authenticate<R: Runtime>(
     key: String,
     method_id: String,
 ) -> Result<(), String> {
-    on_host(app, move |host| host.authenticate(&key, &method_id)).await
+    let profiles = app.clone();
+    on_host(app, move |host| {
+        let store = profiles.try_state::<ProfileStore>().ok_or(STARTING)?;
+        refuse_on_connection(host, &store, &key)?;
+        host.authenticate(&key, &method_id)
+    })
+    .await
 }
 
 #[cfg(test)]

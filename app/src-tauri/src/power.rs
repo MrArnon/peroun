@@ -53,11 +53,14 @@ struct Counts {
     shown: PowerView,
 }
 
+pub type ChatSource = Box<dyn Fn() -> u32 + Send + Sync>;
+
 pub struct PowerState {
     backend: Box<dyn PowerBackend>,
     now: Now,
     emit: Emit,
     counts: Mutex<Counts>,
+    chat_source: Mutex<Option<ChatSource>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -86,7 +89,13 @@ impl PowerState {
                 stopped: false,
                 shown,
             }),
+            chat_source: Mutex::new(None),
         }
+    }
+
+    /// Where the running chat count is read from.
+    pub fn chat_source(&self, source: ChatSource) {
+        *lock(&self.chat_source) = Some(source);
     }
 
     pub fn chat_running(&self, n: u32) {

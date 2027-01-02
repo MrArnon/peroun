@@ -1,6 +1,7 @@
 pub mod acp;
 mod answers;
 pub mod commands;
+pub mod connection_start;
 pub mod host;
 pub(crate) mod rewind;
 mod rpc;

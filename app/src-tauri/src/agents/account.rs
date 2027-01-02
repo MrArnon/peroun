@@ -17,6 +17,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+use super::agent_account;
 use super::signin::{SignInTabState, SignedOut, TerminalOpened};
 use crate::config::confirm::{confirm_fits, shown};
 use crate::config::consent::ask;
@@ -851,7 +852,7 @@ fn forget(store: &ProfileStore, id: &str, name: &str, trash: &dyn Trash) -> Resu
 }
 
 // The folder's own entry, a link moved as the link, and only under a plain accounts folder.
-fn own_entry(dir: &Path) -> bool {
+pub(crate) fn own_entry(dir: &Path) -> bool {
     let plain = |p: &Path| {
         std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && !crate::profiles::is_link(&m))
     };
@@ -868,6 +869,9 @@ pub fn is_account(store: &ProfileStore, id: &str) -> bool {
 /// `delete_with` with the native questions and the system's Trash; without the program or a
 /// usable folder, `delete_unsigned_with`.
 pub async fn delete_account(app: AppHandle, id: String) -> Result<bool, String> {
+    if let Some(agent) = agent_connection(&app, &id) {
+        return agent_account::delete(app, id, agent).await;
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let store = app
             .try_state::<ProfileStore>()
@@ -1078,7 +1082,7 @@ fn kept_url(login_id: &str) -> Option<String> {
     lock(&live.url).clone()
 }
 
-fn forget_urls(key: &str) {
+pub(crate) fn forget_urls(key: &str) {
     let runs = registry();
     for live in runs.active.values().chain(&runs.ending) {
         if live.key == key {
@@ -1087,7 +1091,7 @@ fn forget_urls(key: &str) {
     }
 }
 
-fn cancel_waiting(key: &str) {
+pub(crate) fn cancel_waiting(key: &str) {
     if let Some(id) = waiting_for(key) {
         sign_in_cancel(&id);
     }
@@ -1939,7 +1943,7 @@ pub fn sign_in_terminal_with(
     open_tab_with(deps, hub, tabs, folder, choice)
 }
 
-fn open_tab_with(
+pub(crate) fn open_tab_with(
     deps: &AccountDeps<'_>,
     hub: &PtyHub,
     tabs: &SignInTabs,
@@ -2203,6 +2207,15 @@ fn tab_deps<'a>(program: &'a Path, env: &'a [(String, String)]) -> AccountDeps<'
     }
 }
 
+/// The agent of `connection` when it is another agent's connection.
+fn agent_connection(app: &AppHandle, connection: &str) -> Option<String> {
+    let store = app.try_state::<ProfileStore>()?;
+    match store.profile(connection).ok()?.kind {
+        ProfileKind::AgentAccount { agent } => Some(agent),
+        _ => None,
+    }
+}
+
 /// Runs `f` with the deps of `connection`'s runs, on a thread the native dialog may block.
 async fn with_deps<T: Send + 'static>(
     app: AppHandle,
@@ -2249,7 +2262,11 @@ pub async fn account_auth_status(
     app: AppHandle,
     connection: String,
     during: Option<bool>,
+    check: Option<bool>,
 ) -> Result<AccountStatus, String> {
+    if let Some(agent) = agent_connection(&app, &connection) {
+        return agent_account::auth_status(app, connection, agent, during, check).await;
+    }
     let shown = connection.clone();
     let status = with_deps(app, connection, move |deps, _| {
         let status = if during == Some(true) {
@@ -2274,6 +2291,9 @@ pub async fn account_sign_in_choices(
     app: AppHandle,
     connection: String,
 ) -> Result<Vec<AccountChoice>, String> {
+    if agent_connection(&app, &connection).is_some() {
+        return Ok(vec![]);
+    }
     with_deps(app, connection, |deps, _| {
         offers_with(deps).map(|_| choices_with(deps))
     })
@@ -2286,6 +2306,9 @@ pub async fn account_sign_in(
     connection: String,
     choice_id: String,
 ) -> Result<LoginStarted, String> {
+    if agent_connection(&app, &connection).is_some() {
+        return Err(TEXT_NO_LOGIN.to_string());
+    }
     let (tx, rx) = std::sync::mpsc::channel::<Result<String, String>>();
     let ended = tx.clone();
     let events = app.clone();
@@ -2371,6 +2394,9 @@ pub async fn account_sign_in_terminal(
     connection: String,
     choice_id: Option<String>,
 ) -> Result<TerminalOpened, String> {
+    if let Some(agent) = agent_connection(&app, &connection) {
+        return agent_account::sign_in_terminal(app, connection, agent).await;
+    }
     let shown = connection.clone();
     with_deps(app.clone(), connection, move |deps, _| {
         let state = hub_of(&app)?;
@@ -2388,6 +2414,9 @@ pub async fn account_sign_in_terminal(
 
 #[tauri::command]
 pub async fn account_sign_out(app: AppHandle, connection: String) -> Result<SignedOut, String> {
+    if let Some(agent) = agent_connection(&app, &connection) {
+        return agent_account::sign_out(app, connection, agent).await;
+    }
     let id = connection.clone();
     with_deps(app, connection, move |deps, store| {
         let name = if id == INHERIT_ID {

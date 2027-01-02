@@ -142,6 +142,14 @@ fn manage_activity(app: &tauri::App, data_dir: &std::path::Path) {
             let _ = events.emit(power::POWER_EVENT, view);
         }),
     ));
+    if let Some(power) = app.try_state::<power::PowerState>() {
+        let counted = app.handle().clone();
+        power.chat_source(Box::new(move || {
+            counted
+                .try_state::<agent::AgentState>()
+                .map_or(0, |a| a.running_count())
+        }));
+    }
     let activity = activity::ActivityState::default();
     let told = app.handle().clone();
     activity.listen(Box::new(move |report| {
@@ -526,6 +534,8 @@ pub fn run() {
             agents::signin::agents_sign_in_terminal,
             agents::signin::agents_sign_out,
             agents::signin::agent_sign_in_terminal,
+            agents::own_sign_in::agents_account_rows,
+            agents::own_sign_in::agents_own_sign_in,
             config::config_overview,
             config::config_stamps,
             config::config_preview,
