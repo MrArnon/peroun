@@ -1,27 +1,26 @@
 ---
 id: P11-T10
 title: "Account connections for other agents"
-plan: plan-14-account-connections
-status: planned
-depends_on: [P13-S1]
+plan: plan-14-release-1-3-1
+status: todo
+depends_on: [P14-S1, P14-T07]
 test_commit: null
 feat_commit: null
 ---
 
 # P11-T10: Account connections for other agents
 
-Placeholder for a later plan. Plan 13 (1.3.0) designed it, then moved it out by ruling R8: a
-kind needs runtime evidence from a probe that installs and runs each agent's program, and no
-program may be installed until the owner names the ones allowed. **Brought back when the owner
-names the agent programs that may be installed for the probe.**
+Brought back into Plan 14 (1.3.1) by the owner's ruling R1 of 2027-01-02, which approved the
+installs the probe needed. P14-S1 ran the seven rows at run time
+([spike S17](../spikes/s17-release-1-3-1-probe.md)): `codex-acp` (with its companion `codex`)
+and `kimi` pass every rule on Linux and macOS; the other five do not. The design is the 1.3.1
+spec's A1 to A8 (`docs/specs/2027-01-02-release-1-3-1.md`), re-derived from 1.3.0's A1 to A5 at
+`b9bd4e05` with its review rules (DR-S-C1 to C3, Plan 13's R5, DR-RR-S-I-N1 with m-4,
+DR-RR-F-N-C1, DR-RR-S-I-N4) and Plan 14's R5 (`program`, `fixed_config`). P14-T03 (core) and
+P14-T04 (UI) carry it; this task is done when P14-T07 is (the 1.3.1 release).
 
-Kept for that plan: P13-S1's documentation findings per agent (below), and the design as it
-stood before R8: A1 to A5 and the `AccountSpec` struct in the 1.3.0 spec at `b9bd4e05`
-(`docs/specs/2027-01-01-release-1-3-0.md`, "Account connections for other agents"), with the
-review rules of its amendments (DR-S-C1 to C3 and R5: A1's five rules, `clear_env`,
-`fixed_env`, `systems`, one `connection_env` for every call; DR-RR-S-I-N1: delete keeping today's
-flow with the disposal per row). The plan file named in the front matter is written when the
-owner brings the item back.
+The documentation findings below are kept as the record of 1.3.0's reading; where S17 differs,
+S17 holds.
 
 ## Findings kept from P13-S1 (documentation only, not verified at run time)
 

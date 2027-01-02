@@ -84,7 +84,15 @@ files, not the table.
 | [P13-T09](P13-T09-limit-continue-drafts-and-sounds.md) | Limit continue, drafts and sounds | plan-13-release-1-3-0 | done | P13-S1, P13-T02, P13-T07 |
 | [P13-T10](P13-T10-known-limits-and-drifts.md) | Known limits and drifts | plan-13-release-1-3-0 | done | P13-T02, P13-T07 |
 | [P13-T11](P13-T11-verification-and-1-3-0.md) | Verification and 1.3.0 | plan-13-release-1-3-0 | done | P13-T03, P13-T04, P13-T05, P13-T06, P13-T07, P13-T08, P13-T09, P13-T10 |
-| [P11-T10](P11-T10-account-connections-for-other-agents.md) | Account connections for other agents | plan-14-account-connections | planned | P13-S1 |
+| [P11-T10](P11-T10-account-connections-for-other-agents.md) | Account connections for other agents | plan-14-release-1-3-1 | todo | P14-S1, P14-T07 |
+| [P14-S1](P14-S1-the-probe.md) | The probe: other agents' sign-ins at run time | plan-14-release-1-3-1 | done | — |
+| [P14-T01](P14-T01-release-1-3-1.md) | Release 1.3.1 (Plan 14) | plan-14-release-1-3-1 | todo | P14-T07 |
+| [P14-T02](P14-T02-interfaces.md) | Interfaces and frozen files | plan-14-release-1-3-1 | todo | P14-S1 |
+| [P14-T03](P14-T03-agent-connections-in-the-core.md) | Agent connections in the core | plan-14-release-1-3-1 | todo | P14-T02 |
+| [P14-T04](P14-T04-agent-connections-in-the-ui.md) | Agent connections in the form, the guide and the new-session dialog | plan-14-release-1-3-1 | todo | P14-T02 |
+| [P14-T05](P14-T05-core-leftovers.md) | Core leftovers: the hold, the echo and the Parquet guard | plan-14-release-1-3-1 | todo | P14-T02 |
+| [P14-T06](P14-T06-ui-leftovers.md) | UI leftovers: the Node answer, the interrupted line and the keep-awake note | plan-14-release-1-3-1 | todo | P14-T02 |
+| [P14-T07](P14-T07-verification-and-1-3-1.md) | Verification and 1.3.1 | plan-14-release-1-3-1 | todo | P14-T03, P14-T04, P14-T05, P14-T06 |
 | [P2-S1](P2-S1-end-to-end-probe.md) | End-to-end probe | plan-2-chat-and-agents | done | P2-T08, P2-T13 |
 | [P2-T01](P2-T01-production-license-exception-for-the-agent-sdk.md) | Production license exception for the Agent SDK | plan-2-chat-and-agents | done | — |
 | [P2-T02](P2-T02-login-shell-path-and-node-lookup.md) | Login-shell PATH and Node lookup | plan-2-chat-and-agents | done | — |
@@ -322,4 +330,5 @@ files, not the table.
 - Plan 11: 10/11 done
 - Plan 12: 7/7 done
 - Plan 13: 12/12 done
+- Plan 14: 1/8 done
 <!-- progress:end -->
