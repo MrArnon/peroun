@@ -833,15 +833,20 @@ fn confirm_anyway(consent: &dyn EditConsent, name: &str, why: &str) -> bool {
 }
 
 fn forget(store: &ProfileStore, id: &str, name: &str, trash: &dyn Trash) -> Result<bool, String> {
-    if let Some(dir) = store.config_dir_for(id) {
-        forget_urls(&dir.to_string_lossy());
-    }
+    let key = store
+        .config_dir_for(id)
+        .map(|dir| dir.to_string_lossy().into_owned());
     if let Some(dir) = store.account_dir(id).filter(|d| own_entry(d)) {
         trash
             .delete(&dir)
             .map_err(|_| format!("Could not move the folder of {name} to the Trash"))?;
     }
     store.delete(id)?;
+    // Only once it is deleted: a failed delete keeps the connection with its waiting sign-in.
+    if let Some(key) = key {
+        cancel_waiting(&key);
+        forget_urls(&key);
+    }
     Ok(true)
 }
 
