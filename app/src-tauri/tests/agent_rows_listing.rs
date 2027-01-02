@@ -50,6 +50,10 @@ fn lab(present: &[&str]) -> Lab {
     Lab { _dir: dir, bin }
 }
 
+fn bare_lab() -> Lab {
+    lab(&[])
+}
+
 fn program(dir: &Path, name: &str) -> PathBuf {
     fs::create_dir_all(dir).unwrap();
     let file = if cfg!(windows) {
@@ -180,7 +184,7 @@ fn a_missing_program_is_not_installed() {
         }
         assert!(lab.row_on(os, "copilot").ready, "{os:?}");
     }
-    let none = self::lab(&[]);
+    let none = bare_lab();
     for os in SYSTEMS {
         let listed = none.rows_on(os);
         assert_eq!(listed.len(), ORDER.len());
@@ -276,7 +280,7 @@ fn own_rows_carry_step_and_sign_out() {
     assert!(value["missing"].is_null(), "{value}");
     assert!(value["unavailable"].is_null(), "{value}");
 
-    let gone = self::lab(&[]).row_on(Os::Linux, "gemini");
+    let gone = bare_lab().row_on(Os::Linux, "gemini");
     check_own(&gone, Os::Linux);
     assert!(!gone.ready);
 }
