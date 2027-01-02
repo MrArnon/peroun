@@ -42,7 +42,7 @@ export type Scene = {
   agents?: AgentsFake;
   /** The agent configuration: its files, turned-off hooks and a test-run's result. */
   config?: ConfigFake;
-  /** What `navigator.platform` reads, for a scene that shows another system's look. */
+  /** What `navigator.platform` reads (and the user agent names), for another system's look. */
   platform?: string;
   /** Past sessions' transcripts, by session id. */
   transcripts?: Record<string, TranscriptItem[]>;
@@ -85,6 +85,8 @@ export function installFake(scene: Scene): void {
   if (scene.platform) {
     const platform = scene.platform;
     Object.defineProperty(navigator, "platform", { configurable: true, get: () => platform });
+    const agent = `Mozilla/5.0 (${platform})`;
+    Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => agent });
   }
   mockWindows("main");
   mockIPC(

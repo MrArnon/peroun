@@ -143,7 +143,7 @@ test("status_bar_counts_and_focuses_first", async () => {
   expect(tab(/alpha/)).toHaveAttribute("aria-selected", "true");
 
   fireEvent.click(two);
-  await waitFor(() => expect(tab(/beta/)).toHaveAttribute("aria-selected", "true"));
+  await waitFor(() => expect(tab(/gamma/)).toHaveAttribute("aria-selected", "true"));
 
   push("k2", { kind: "answered", requestId: "r2", summary: "Allowed once" });
   push("k3", { kind: "answered", requestId: "r3", summary: "Allowed once" });

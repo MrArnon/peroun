@@ -1,7 +1,9 @@
 import { useContext, useEffect, useState } from "react";
+import type { PowerView } from "./agent-types";
 import { AgentBadge, AgentsContext, agentName } from "./agents/AgentBadge";
 import { type IndexStatus, indexStatus, onIndexUpdated } from "./api";
 import { Icon } from "./ui/icons";
+import { osName } from "./ui/platform";
 
 const POLL_MS = 400;
 
@@ -19,9 +21,26 @@ type Props = {
   onShowAwake?: () => void;
 };
 
-export function StatusBar({ profile, agent, needYou = 0, onCycleNeedYou }: Props) {
+export function StatusBar({ profile, agent, needYou = 0, onCycleNeedYou, onShowAwake }: Props) {
   const { list } = useContext(AgentsContext);
   const [status, setStatus] = useState<IndexStatus | null>(null);
+  const [power, setPower] = useState<PowerView | null>(null);
+
+  useEffect(() => {
+    // null once unmounted
+    let off: (() => void) | null | undefined;
+    import("./workspace/awakeReport")
+      .then((m) => {
+        if (off !== null) off = m.watchPower(setPower);
+      })
+      .catch(() => {});
+    return () => {
+      off?.();
+      off = null;
+    };
+  }, []);
+  const n = power?.working ?? 0;
+  const awake = `Keeping the computer awake: ${n} session${n === 1 ? "" : "s"} working`;
   const indexing = status?.indexing ?? false;
 
   useEffect(() => {
@@ -53,11 +72,22 @@ export function StatusBar({ profile, agent, needYou = 0, onCycleNeedYou }: Props
         ) : null}
         {needYou > 0 ? <span className="visually-hidden">{` · ${needYou} need you`}</span> : null}
       </span>
+      {power?.held && (
+        <button
+          type="button"
+          className="status-awake"
+          aria-label={awake}
+          title={awake}
+          onClick={onShowAwake}
+        >
+          <Icon name="awake" />
+        </button>
+      )}
       {needYou > 0 && (
         <button
           type="button"
           className="status-attention"
-          title="Show the first session that needs you"
+          title={`Show the next session that needs you (${osName() === "mac" ? "⌘⇧J" : "Ctrl+Shift+J"})`}
           onClick={() => onCycleNeedYou?.(1)}
         >
           <Icon name="warning" />

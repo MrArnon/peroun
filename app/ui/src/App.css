@@ -696,9 +696,19 @@ button {
   cursor: pointer;
 }
 
-.status-attention svg {
+.status-attention svg,
+.status-awake svg {
   width: 12px;
   height: 12px;
+}
+
+.status-awake {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-bg);
+  cursor: pointer;
 }
 
 .app main {
@@ -2264,17 +2274,21 @@ button {
   align-self: flex-start;
 }
 
+/* Empty alternative text keeps the chevron out of the name; the plain value serves older engines. */
 .group-toggle::before,
 .settings-fold-toggle::before {
   content: "▾ ";
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the fallback above */
+  content: "▾ " / "";
 }
 
 .group-toggle[aria-expanded="false"]::before,
 .settings-fold-toggle[aria-expanded="false"]::before {
   content: "▸ ";
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the fallback above */
+  content: "▸ " / "";
 }
 
-/* Empty alternative text keeps the chevron out of the heading's name. */
 .settings-fold-toggle::before {
   content: "▾ " / "";
 }

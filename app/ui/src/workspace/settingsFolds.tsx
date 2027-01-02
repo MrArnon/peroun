@@ -13,7 +13,6 @@ export const FOLD_IDS = [
 export type FoldId = (typeof FOLD_IDS)[number];
 
 const KEY = "peroun.settingsFolded";
-const EMPTY: readonly string[] = [];
 const listeners = new Set<() => void>();
 // A refused write folds this window only, until another window writes.
 let overlay: readonly string[] | null = null;
@@ -22,10 +21,10 @@ let cache: { raw: string | null; list: readonly string[] } | null = null;
 function parse(raw: string | null): readonly string[] {
   try {
     const v: unknown = raw === null ? null : JSON.parse(raw);
-    if (!Array.isArray(v)) return EMPTY;
+    if (!Array.isArray(v)) return FOLD_IDS;
     return v.filter((x, i) => (FOLD_IDS as readonly unknown[]).includes(x) && v.indexOf(x) === i);
   } catch {
-    return EMPTY;
+    return FOLD_IDS;
   }
 }
 

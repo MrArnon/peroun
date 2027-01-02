@@ -71,6 +71,14 @@ function errorText(e: unknown): string {
   return `Request failed: ${msg}`;
 }
 
+/** The folder without its last segment when that segment is the session's name; a root stays. */
+function shownPath(path: string, name?: string): string {
+  const i = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  if (i < 0 || path.slice(i + 1) !== name) return path;
+  const head = path.slice(0, i);
+  return head === "" || head.endsWith(":") ? path.slice(0, i + 1) : head;
+}
+
 export function ChatView(props: Props) {
   return <ChatSession key={props.sessionKey} {...props} />;
 }
@@ -300,11 +308,13 @@ function ChatSession({
   return (
     <section className="chat-view">
       <header className="chat-header">
-        <span className="chat-title">{title}</span>
+        <span className="chat-title" title={title}>
+          {title}
+        </span>
         {cwd && (
           // The path is truncated from the start so its last segment, the repository, stays visible.
           <span className="chat-repo" title={cwd}>
-            <bdi>{cwd}</bdi>
+            <bdi>{shownPath(cwd, title)}</bdi>
           </span>
         )}
         {branch && (
