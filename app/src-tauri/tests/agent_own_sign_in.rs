@@ -647,7 +647,7 @@ fn folder_session(lab: &Lab, folder: &Path) -> String {
     })
     .expect("the folder session did not start");
     let named = folder.to_string_lossy().into_owned();
-    assert_eq!(started[0]["env"]["CODEX_HOME"], json!(named));
+    assert_eq!(started[0]["agent"]["env"]["CODEX_HOME"], json!(named));
     assert_eq!(lab.host.session_profile(&key).as_deref(), Some(CONNECTION));
     key
 }
