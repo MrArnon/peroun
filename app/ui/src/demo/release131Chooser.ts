@@ -1,4 +1,5 @@
 import type { AgentAccountRow, AuthStatus } from "../agent-types";
+import { until } from "./drive";
 import type { DemoScene } from "./scenes";
 
 type Base = Omit<DemoScene, "live" | "history" | "layout">;
@@ -67,4 +68,15 @@ export function r131ChooserScene(state: R131ChooserState, _base: Base, chat: Dem
     accountRows: chooser ? [FOLDER_ROW, ...OWN_ROWS] : [FOLDER_ROW],
     ownStatus: chooser ? OWN_STATUS : {},
   };
+}
+
+// Every "Sign in…" opens the chooser first; this picks the entry it focused.
+export async function pickWhere(): Promise<void> {
+  const entry = await until(() => {
+    const at = document.activeElement;
+    return at instanceof HTMLButtonElement && at.matches(".sign-in-chooser [data-entry]")
+      ? at
+      : null;
+  });
+  entry.click();
 }
