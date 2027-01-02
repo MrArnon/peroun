@@ -7,6 +7,56 @@ All notable changes to Peroun are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-02
+
+### Added
+
+- When a turn stops at a plan limit, "Continue at" sends the message box's text (or "Continue.")
+  a minute after the limit resets, once; "Cancel" puts the text back.
+- Unsent messages are kept per session for 7 days, marked with a pencil in the session lists;
+  Settings → Sessions has "Forget unsent drafts".
+- Settings → Notifications has "Play a sound" for Needs you, Finished and Failed, using the
+  system's own notification sound where the system supports it.
+- Peroun keeps the computer from idle sleep while sessions work and lets it sleep again about
+  2 seconds after the last one ends, with a status-bar icon that shows it and a setting to let
+  the display sleep.
+- ⌘⇧J (Ctrl+Shift+J elsewhere) opens the next session that needs you, oldest first, then
+  the finished ones; ⌘⌥⇧J walks back on macOS.
+- The macOS, Windows and Scoop packages install Node.js with Peroun, and the Linux packages
+  recommend Node.js 22 or later.
+- Peroun finds Node.js in the usual version managers' folders, even when they are set up only for
+  interactive shells, and checks its version against the end of its security fixes.
+- When Node.js is missing or too old, the start area and Settings show how to install it, with
+  a button to check again.
+- Quitting while sessions work, wait on you or have a continue queued asks first, after any
+  unsaved files; turn it off in Settings → Sessions ("Ask before quitting while sessions work").
+- A session that a quit or a crash cut off shows where it opens, with Resume, Resume and continue
+  and Dismiss, and its row in the list reads "Interrupted" until then.
+
+### Changed
+
+- The chat header leaves out the last folder of its path when it repeats the session name, and
+  shows the full name and path on hover.
+- A very long PDF keeps its scroll height within the window's layout limit.
+- Parquet files are read with a newer Parquet library, behind checks rebuilt for it; files
+  whose columns nest more than 32 groups deep are refused.
+- Settings starts with every category folded; folds you set in 1.2.0 stay, and Settings remembers
+  the ones you unfold.
+- Terminal notices add a hook entry that tells Peroun when a terminal session starts working;
+  a set of entries applied by an older version shows as changed until it is applied again.
+
+### Fixed
+
+- Installing with the package manager's cask no longer prints a deprecation warning.
+- Screen readers name the session list's group toggles without reading out their arrow.
+- A sign-in code typed into a terminal tab before the tab is shown is zeroed once written, and its
+  echo is dropped from the tab's held output.
+- Tool names in a narrow chat view keep their first letters instead of shrinking to nothing.
+- The login shell is read once at start and reused, and cancelling a Git step no longer waits for
+  a slow login shell.
+- A second window that joins a sign-in already waiting shows the printed sign-in address
+  and its Copy button, instead of only the waiting line.
+
 ## [1.2.0] - 2026-12-31
 
 ### Added

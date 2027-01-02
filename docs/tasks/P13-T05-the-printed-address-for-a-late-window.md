@@ -2,10 +2,10 @@
 id: P13-T05
 title: "The printed sign-in address for a late window"
 plan: plan-13-release-1-3-0
-status: planned
+status: done
 depends_on: [P13-T02, P13-T07]
-test_commit: null
-feat_commit: null
+test_commit: f9d3d84aba2b416e37f1b8cfed0f9e230d05acdc
+feat_commit: d5e1ead86d7bf348a8304e79c4810e1f48d9a76c
 ---
 
 # P13-T05: The printed sign-in address for a late window

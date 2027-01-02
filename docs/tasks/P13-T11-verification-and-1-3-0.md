@@ -2,10 +2,10 @@
 id: P13-T11
 title: "Verification and 1.3.0"
 plan: plan-13-release-1-3-0
-status: planned
+status: done
 depends_on: [P13-T03, P13-T04, P13-T05, P13-T06, P13-T07, P13-T08, P13-T09, P13-T10]
-test_commit: null
-feat_commit: null
+test_commit: b9bbb3c84b7a7801ac1a218403d3213665fdfa61
+feat_commit: 3eb7f122de1a0aef97f6c8178032756d6e125cad
 ---
 
 # P13-T11: Verification and 1.3.0

@@ -2,10 +2,10 @@
 id: P13-T03
 title: "Keep-awake and Node in the core"
 plan: plan-13-release-1-3-0
-status: planned
+status: done
 depends_on: [P13-S1, P13-T02, P13-T07]
-test_commit: null
-feat_commit: null
+test_commit: fd3b5ddbc74532412c23e40ad26a2a289f3e0351
+feat_commit: dfada0ca803fe5adb6e623063607aa879d72c488
 ---
 
 # P13-T03: Keep-awake and Node in the core

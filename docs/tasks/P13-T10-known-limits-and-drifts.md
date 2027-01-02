@@ -2,10 +2,10 @@
 id: P13-T10
 title: "Known limits and drifts"
 plan: plan-13-release-1-3-0
-status: planned
+status: done
 depends_on: [P13-T02, P13-T07]
-test_commit: null
-feat_commit: null
+test_commit: f179b9582ae996ef835305091ba4e4093fb3e6c1
+feat_commit: cec3f7c2114cb9daa5b9b6fef1ecb55b038a259e
 ---
 
 # P13-T10: Known limits and drifts

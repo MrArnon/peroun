@@ -2,10 +2,10 @@
 id: P13-S1
 title: "The probe: keep-awake, Node paths and other agents' documentation"
 plan: plan-13-release-1-3-0
-status: planned
+status: done
 depends_on: []
 test_commit: null
-feat_commit: null
+feat_commit: 61405254796226b0ba19dfae126f2962c980e65b
 ---
 
 # P13-S1: The probe

@@ -2,10 +2,10 @@
 id: P13-T04
 title: "Settings, the Node panel and the status bar"
 plan: plan-13-release-1-3-0
-status: planned
+status: done
 depends_on: [P13-T02, P13-T07]
-test_commit: null
-feat_commit: null
+test_commit: e3e68a3ed6e73606f40e16b32f0343c08ebb9cee
+feat_commit: a0419ef479073bea460440b243e800d165791905
 ---
 
 # P13-T04: Settings, the Node panel and the status bar

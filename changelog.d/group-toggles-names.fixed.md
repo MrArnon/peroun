@@ -1,1 +1,0 @@
-- Screen readers name the session list's group toggles without reading out their arrow.

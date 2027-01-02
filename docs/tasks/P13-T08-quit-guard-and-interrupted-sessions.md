@@ -2,10 +2,10 @@
 id: P13-T08
 title: "The quit guard and interrupted sessions"
 plan: plan-13-release-1-3-0
-status: planned
+status: done
 depends_on: [P13-T02, P13-T07]
-test_commit: null
-feat_commit: null
+test_commit: 5f3a3cfc56eb3e4e4568fc62cd7c6b0f6f817a8e
+feat_commit: 95bb9be5c986c742e67f190a8272a4325c3be000
 ---
 
 # P13-T08: The quit guard and interrupted sessions

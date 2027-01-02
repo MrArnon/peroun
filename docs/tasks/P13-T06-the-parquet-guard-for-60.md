@@ -2,10 +2,10 @@
 id: P13-T06
 title: "The Parquet guard for 60.x"
 plan: plan-13-release-1-3-0
-status: planned
+status: done
 depends_on: [P13-T02]
-test_commit: null
-feat_commit: null
+test_commit: 183e86d6f8cbc7af0b162651730a2f73bb41e7cb
+feat_commit: 83d31336445f1f6ba45824322d44313faca6ed90
 ---
 
 # P13-T06: The Parquet guard for 60.x

@@ -2,10 +2,10 @@
 id: P13-T07
 title: "jsdom 31, TypeScript 7 and the PDF view"
 plan: plan-13-release-1-3-0
-status: planned
+status: done
 depends_on: [P13-T02]
-test_commit: null
-feat_commit: null
+test_commit: 51b9826455281f5d8a22f63776179055e14ed4c9
+feat_commit: b91dba9784f44ba4fb743a4d93d9f412f7ad07e0
 ---
 
 # P13-T07: jsdom 31, TypeScript 7 and the PDF view

@@ -1,1 +1,0 @@
-- A very long PDF keeps its scroll height within the window's layout limit.

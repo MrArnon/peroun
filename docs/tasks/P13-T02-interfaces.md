@@ -2,10 +2,10 @@
 id: P13-T02
 title: "Interfaces and frozen files"
 plan: plan-13-release-1-3-0
-status: planned
+status: done
 depends_on: []
-test_commit: null
-feat_commit: null
+test_commit: eb790557e37ed392ee353fc0d659d962a243e4df
+feat_commit: 73bdb536a8031fcaee02a085fe086048d3dee0ba
 ---
 
 # P13-T02: Interfaces and frozen files
