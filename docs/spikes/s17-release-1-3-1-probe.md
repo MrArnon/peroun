@@ -3,7 +3,8 @@
 - Date: 2027-01-02. Host: macOS, arm64, Node.js 26 (Homebrew). Linux: a probe image built
   on the gate's image `peroun-linux` (Debian 12, Node.js 24.24.0, arm64) with `dbus`,
   `gnome-keyring`, `libsecret-tools` added. Tree: `lane/p14-s1` at e41ed119.
-- Rulings in force: P14 R1 to R4 (the owner approved the installs), P13 R5 and R18.
+- Rulings in force: P14 R1 to R4 (the owner approved the installs), P13 R5 and R18; round 2
+  (section 6) under P14 R5. Where section 6 differs from sections 4 and 5, section 6 holds.
 - Scratch, outside the repository: `/tmp/peroun-p14-probe/` (`scripts/` the image, the run
   harness and the `initialize` client; `out/` one log per row, mode and system; `mac/` the host
   prefix and its runs). The container runner here shares no `/tmp` folder, so scripts went in
@@ -238,3 +239,138 @@ the runs could see. The variable that names the folder is set, never cleared.
    npm cache, `copilot`'s unpacked program and device id, `vibe`'s bytecode. Rule 1 reads
    "sign-in state only in the folder"; `copilot`'s device id is an identifier outside it and
    is counted against rule 1.
+
+## 6. Round 2 (P14 R5)
+
+Date: 2027-01-02, same host, same macOS prefix (`/tmp/peroun-p14-probe/mac/p`, `kimi`
+2.12.0 added there the same way; its install script runs only for a global install, so it did
+nothing). Logs: `/tmp/peroun-p14-probe/out2/` (the sign-in starts' real codes stay there).
+
+### What changed in the method
+
+- The sandbox profile keeps only three denials: the security agent (the program that would
+  show a keychain prompt), `/usr/bin/open` and `/usr/bin/security`, and every read and write
+  under the owner's home. The security server and trust evaluation are allowed, so TLS works.
+  The throwaway HOME, XDG folders, TMPDIR and the folder are under `mac/runs2/<row>`, outside
+  the owner's home.
+- File storage forced: `codex` by a `config.toml` in its own `CODEX_HOME` with
+  `cli_auth_credentials_store = "file"`; `gemini` by `GEMINI_FORCE_FILE_STORAGE=true`; `qwen`
+  by `QWEN_CODE_FORCE_FILE_STORAGE=true`; `kimi` needs none (below).
+- Keychain record: before and after each row, the modification time and size of every file
+  under `~/Library/Keychains` (`stat` only; the files were never opened or read). A control
+  window of 90 s with nothing running came first in each batch: unchanged every time.
+- The recording opener: `open` and `xdg-open` first on PATH exit 1 and log the call;
+  `BROWSER=/bin/false`; `/usr/bin/open` denied by the profile.
+- The sign-in start runs in a pty (`script -q -F`, 20 s, then SIGINT, then ended). The first
+  batch used `script -q` without `-F`, which kept no output when the program was ended; that
+  batch's keychain record (unchanged for `codex-acp` and `kimi`) is kept, its sign-in output
+  is not, and the batch was run again.
+- Steps as in round 1: version, status (for `codex` a fake key `sk-FAKE-…` stored and the
+  status again), the sign-in start, `initialize` over ACP, the sign-out, the status again, the
+  folder after each step, files new outside the folder, opener calls.
+
+### Results per row on macOS
+
+| Row | Rule 1 folder | Rule 2 status | Rule 3 sign-in | Rule 4 sign-out | Rule 5 store | macOS |
+| --- | --- | --- | --- | --- | --- | --- |
+| `codex-acp` (with `codex`) | every write in `CODEX_HOME` | `codex login status` exit 1 "Not logged in"; with the fake key exit 0 "API key configured - sk-FAKE-***-0000" | `codex login --device-auth` prints the address and a one-time code (15 minutes), then waits; no opener call | `codex logout` exit 0, `auth.json` gone, status exit 1 | fake key in `auth.json` (0600) in the folder; keychain files unchanged in both batches | pass |
+| `kimi` | `KIMI_CODE_HOME` (`config.toml`, `device_id`, `experimental-migrations.json`, `region.json`, `telemetry/`); outside only Node's compile cache `$HOME/Library/Caches/kimi-code/compile/…` (no account data) | `kimi provider list` exit 0 "No providers configured." signed out (runtime); signed-in answer from the source (below) | `kimi login` prints "Opening browser for … device login: <address>?user_code=<code>", the code, "Code expires in 1800s.", then waits; it calls `open <address>` (the recording opener) | no command; the folder's removal | no keychain code in the program (source); keychain files unchanged in both batches | pass |
+| `gemini` | `GEMINI_CLI_HOME/.gemini` | no status command | the terminal UI starts ready, no sign-in prompt in 20 s | none outside the terminal UI | first run: `login.keychain-db`'s modification time changed (size the same); second run: unchanged | no pass (2, 3, 5) |
+| `qwen` | the folder; outside the npm cache and log in `$HOME/.npm` and Node's compile cache in TMPDIR | no status command | the "Connect a Provider" menu, needs input | none outside the terminal UI | unchanged | no pass (2, 3) |
+
+ACP `initialize` on macOS gave the same methods as on Linux for all four rows (`codex-acp`:
+`api-key`, `chat-gpt`; `kimi`: one `login`, `type: "terminal"`; `gemini`: four; `qwen`: one).
+`codex login --device-auth` again removed the stored `auth.json` at the start, before any
+approval (deviation 5 holds on macOS). The keychain change in `gemini`'s first run is not
+explained: the control windows before and after were unchanged, the second run was unchanged,
+and R5 counts any change, so `gemini` fails rule 5 on macOS as well.
+
+### `kimi`: source evidence (read only)
+
+Source: the published package `@moonshot-ai/kimi-code` 2.12.0 (MIT), its bundled
+`dist/app.mjs` and its macOS native module, read in place; nothing copied into the repository.
+
+- Credential file: the sign-in's token store is a file store rooted at
+  `$KIMI_CODE_HOME/credentials` (folder 0700), one `<name>.json` per token (0600, written to a
+  temporary name and renamed). The default token key `oauth/kimi-code` maps to the name
+  `kimi-code`, so the file is `credentials/kimi-code.json`. A key for another sign-in host or
+  address (`KIMI_CODE_OAUTH_HOST`, `KIMI_CODE_BASE_URL`, both in `clear_env`) would be
+  `credentials/kimi-code-env-<16 hex>.json`.
+- No other store: the bundle names no keychain or secret-service library, and the macOS native
+  module links only the system's window, graphics and base frameworks, not its security one.
+- Signed-in answer: a completed sign-in writes the provider `managed:kimi-code` (`type:
+  "kimi"`, with its `oauth` reference) into the folder's `config.toml`; signing out removes it.
+  `kimi provider list` prints one line per provider, `<id>  type=<type>  models=<n>
+  source=<source>`, then "Default model: …" when one is set, and "No providers configured."
+  when there is none; exit 0 either way.
+- The sign-in prints "Logged in to …" (or a workspace label) and exits 0 when it completes,
+  "Login cancelled." on SIGINT, and "Login failed: …" otherwise (exit 1).
+- No sign-out subcommand: `login`, `provider`, `doctor` and the others, no `logout`.
+
+Rule 2 decision: passes. The signed-out answer is observed at run time on both systems ("No
+providers configured.", exit 0); the signed-in answer is the line that begins
+`managed:kimi-code  type=kimi`, from the source. Limit: that line follows the config entry
+the sign-in writes, not the token's validity, so an expired or revoked token still reads as
+signed in until a run fails.
+
+### Final account specs
+
+Fields: `program` (the companion that runs sign-in, status and sign-out, found like the row's
+own command; default the row's program), `fixed_env`, `fixed_config` (a file and key Peroun
+writes into the connection's own folder before every call), `status` (arguments, exit-code
+rule, markers) and `systems`. `home_var`, `sign_in`, `sign_out` and `clear_env` as in
+section 4.
+
+```text
+codex-acp (passes: Linux, macOS)
+  program       codex
+  home_var      CODEX_HOME
+  fixed_env     none
+  fixed_config  config.toml: cli_auth_credentials_store = "file"
+  sign_in       ["login", "--device-auth"]
+  status        args ["login", "status"]
+                exit 0            -> signed in  (marker seen: "API key configured")
+                exit 1 + marker   -> signed out (marker "Not logged in")
+                anything else     -> unknown (shown as an error, not as signed out)
+  sign_out      Some(["logout"])
+  clear_env     section 4's list, unchanged
+  systems       [Linux, macOS]
+
+kimi (passes: Linux, macOS)
+  program       kimi (its own)
+  home_var      KIMI_CODE_HOME
+  fixed_env     none
+  fixed_config  none
+  sign_in       ["login"]
+  status        args ["provider", "list"]
+                exit 0 + a line beginning "managed:kimi-code  type=kimi" -> signed in (source)
+                exit 0 + "No providers configured."                      -> signed out (run)
+                anything else                                            -> unknown
+  credential    credentials/kimi-code.json (source)
+  sign_out      None (the folder's removal)
+  clear_env     section 4's list, unchanged
+  systems       [Linux, macOS]
+```
+
+On Linux `codex` already stores to the file by default; the `fixed_config` is written there
+too so one spec serves both systems. The key must be written before the first call, since the
+first call creates the folder's other files.
+
+### Verdicts after round 2
+
+| Row | Linux | macOS | Failing rules |
+| --- | --- | --- | --- |
+| `codex-acp` (with `codex`) | pass | pass | — |
+| `kimi` | pass (rule 2 signed-in side from the source) | pass (same) | — |
+| `gemini` | no pass | no pass | 2, 3 (and 5 on macOS) |
+| `copilot` | no pass | not run in round 2 (fails 1, 2, 4 on Linux already) | 1, 2, 4 |
+| `opencode` | no pass | not run | 1 |
+| `qwen` | no pass | no pass | 2, 3 |
+| `vibe-acp` | no pass | not run | 2, 3 |
+
+Deviations after round 2: 1 (`program`) and 2 (`fixed_config`) are met by R5's fields; 3
+(exit-code rule and signed-out marker) is in the specs above; 4 (`xdg-open` on Linux, and
+`kimi` calls `open` on macOS, which the recording opener caught) and 5 (a started sign-in
+removes `auth.json`) stand; 6 is closed by R5 (TLS works with the security server allowed,
+and the keychain files did not change for the two passing rows); 7 is closed by the source
+read, with the limit written above; 8 stands.
