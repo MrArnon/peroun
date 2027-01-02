@@ -55,3 +55,13 @@ encoder.
 
 `cd app/ui && npx vitest run && npx tsc --noEmit`; `cargo xtask check --fast` (the first chunk
 within its 200 B share).
+
+## Record
+
+- **First chunk** by the gate's encoder (`xtask::budget::measure`, from a scratch program):
+  173,181 B at the base `d4211709`, **173,276 B** after (+95 B of the 200 B share). Room under
+  173,610 B: 334 B.
+- **Lazy chunks**, base then after: `NodePanel` 1,611 / 1,687 B, `InterruptedLine` 959 /
+  1,071 B, `SettingsView` 5,970 / 6,011 B; budgets unchanged.
+- **Harness fix**: `row-marks.test.tsx` mocks `sessionParent` (the opened transcript asks it);
+  without it the pane shows an error with a second "Dismiss" button.
