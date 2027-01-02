@@ -98,8 +98,14 @@ impl PowerState {
         *lock(&self.chat_source) = Some(source);
     }
 
+    /// With a source set, the count is read from it and `n` is ignored.
     pub fn chat_running(&self, n: u32) {
+        let n = self.sourced_chat().unwrap_or(n);
         self.change(|c| c.chat = n);
+    }
+
+    fn sourced_chat(&self) -> Option<u32> {
+        lock(&self.chat_source).as_ref().map(|source| source())
     }
 
     pub fn activity(&self, report: &ActivityReport) {
@@ -119,7 +125,12 @@ impl PowerState {
     }
 
     pub fn tick(&self) {
-        self.change(|_| {});
+        let sourced = self.sourced_chat();
+        self.change(|c| {
+            if let Some(n) = sourced {
+                c.chat = n;
+            }
+        });
     }
 
     pub fn view(&self) -> PowerView {
