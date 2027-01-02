@@ -800,3 +800,20 @@ fn windows_runs_a_cmd_through_cmd_exe() {
     lab.opened("copilot");
     assert_eq!(ran(&program).args, strings(&["login"]));
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_signs_codex_acp_in_through_codex() {
+    let lab = lab();
+    let row_program = lab.install("codex-acp");
+    let codex = fake(&lab.bin, "codex");
+    for program in [&row_program, &codex] {
+        lab.consent(program);
+    }
+    let opened = lab.opened("codex-acp");
+    assert!(opened.title.contains("codex"), "{}", opened.title);
+    assert_eq!(ran(&codex).args, strings(&["login", "--device-auth"]));
+    assert!(!has_run(&row_program), "the row's own program ran");
+    let own = own_sign_in("codex-acp").expect("codex-acp signs in its own way here");
+    assert_eq!(own.program, Some("codex"));
+}

@@ -15,10 +15,8 @@ const KIMI: &str = "conn-fake-kimi";
 
 fn codex_lab() -> Option<Lab> {
     let lab = Lab::new();
-    if refused_here(&lab, "codex-acp") {
-        return None;
-    }
-    lab.save(CODEX, "codex-acp").unwrap();
+    refused_here(&lab, "codex-acp");
+    lab.place(CODEX, "codex-acp");
     lab.signed_in_file(CODEX);
     lab.answer("codex", &["login", "status"], CODEX_SIGNED_IN, 0);
     lab.answer("codex", &["logout"], "Successfully logged out\n", 0);
@@ -92,7 +90,7 @@ fn every_call_gets_the_connection_env() {
     let logout = lab.wait_run("codex", &["logout"]);
     run_gets_the_connection_env(&lab, &logout, "codex-acp", &folder);
 
-    lab.save(KIMI, "kimi").unwrap();
+    lab.place(KIMI, "kimi");
     lab.signed_in_file(KIMI);
     lab.answer("kimi", &["provider", "list"], KIMI_SIGNED_IN, 0);
     let kimi = lab.folder(KIMI);
@@ -215,7 +213,7 @@ fn the_fixed_config_is_written_first() {
         Some(&*format!("{KEY_LINE}\n"))
     );
 
-    lab.save(KIMI, "kimi").unwrap();
+    lab.place(KIMI, "kimi");
     let kimi = lab.folder(KIMI);
     assert_eq!(write_fixed_config(&kimi, spec_of("kimi")), Ok(()));
     assert_eq!(

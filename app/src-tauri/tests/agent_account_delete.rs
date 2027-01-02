@@ -20,10 +20,8 @@ const LOGOUT: [&str; 1] = ["logout"];
 
 fn codex_lab() -> Option<Lab> {
     let lab = Lab::new();
-    if refused_here(&lab, "codex-acp") {
-        return None;
-    }
-    lab.save(CODEX, "codex-acp").unwrap();
+    refused_here(&lab, "codex-acp");
+    lab.place(CODEX, "codex-acp");
     lab.signed_in_file(CODEX);
     lab.answer("codex", &LOGOUT, "Successfully logged out\n", 0);
     Some(lab)
@@ -31,10 +29,8 @@ fn codex_lab() -> Option<Lab> {
 
 fn kimi_lab() -> Option<Lab> {
     let lab = Lab::new();
-    if refused_here(&lab, "kimi") {
-        return None;
-    }
-    let folder = lab.save(KIMI, "kimi").unwrap();
+    refused_here(&lab, "kimi");
+    let folder = lab.place(KIMI, "kimi");
     fs::create_dir_all(folder.join("credentials")).unwrap();
     fs::write(
         folder.join("credentials/kimi-code.json"),
@@ -253,6 +249,10 @@ fn the_default_agent_s_logout_never_runs() {
 
 #[test]
 fn delete_ends_the_tab_and_waits_for_sessions() {
+    // An agent tab is the folder kind's own sign-in, which Windows does not offer.
+    if refused_here(&Lab::new(), "codex-acp") {
+        return;
+    }
     let Some(lab) = codex_lab() else { return };
     let folder = lab.folder(CODEX);
     fs::remove_file(folder.join("auth.json")).unwrap();
