@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { listSessions } from "../api";
 
 export type DraftOf = { agent: string; folder: string | null; id: string | null; liveKey?: string };
 
@@ -14,7 +13,6 @@ type Drafts = Record<string, Draft>;
 type Area = "a" | "l";
 
 const KEY = "peroun.drafts";
-const LIST = 500;
 const kept: Partial<Record<Area, Drafts>> = {};
 const listeners = new Set<() => void>();
 const areaOf = (key: string): Area => (key[0] === "l" ? "l" : "a");
@@ -31,25 +29,11 @@ function read(k: Area): Drafts {
     // An empty store is read again, so what is stored there later is seen.
     if (raw) kept[k] = got;
   } catch {}
-  // A session no longer listed takes its draft with it; a full page may leave some out.
+  // A session no longer listed takes its draft with it.
   const known = Object.keys(got);
   if (k === "a" && known.length)
-    listSessions({ repo: null, limit: LIST, offset: 0 }).then(
-      (rows) => {
-        if (!rows.length || rows.length >= LIST) return;
-        const listed = new Set(
-          rows.map((r) =>
-            draftKeyOf({
-              agent: r.agent ?? "claude-code",
-              folder: r.cwd,
-              id: r.agentSessionId ?? r.id,
-            }),
-          ),
-        );
-        const d = { ...read("a") };
-        for (const key of known) if (!listed.has(key)) delete d[key];
-        write("a", d);
-      },
+    import("./draftsPrune").then(
+      (p) => p.prune(known, save),
       () => {},
     );
   return got;
@@ -65,13 +49,17 @@ function write(k: Area, d: Drafts): void {
   try {
     storage(k).setItem(KEY, JSON.stringify(kept[k]));
   } catch {}
+  changed();
+}
+
+function changed(): void {
   for (const fn of listeners) fn();
 }
 
 /** Keeps `text` as the draft of `key`; empty or over 64 KiB, none is kept. */
 function save(key: string, text = "", attachments = false): void {
   const { [key]: had, ...d } = read(areaOf(key));
-  if (text && text.length <= 65_536) d[key] = { text, at: Date.now(), attachments };
+  if (text && new Blob([text]).size <= 65_536) d[key] = { text, at: Date.now(), attachments };
   else if (!had) return;
   write(areaOf(key), d);
 }
@@ -147,16 +135,18 @@ export function useDraft(
     const d = read(areaOf(key))[key];
     // A kept draft of the new key wins over the one the box moves from.
     const moving = !!from && from !== key;
-    if (moving) save(from);
     if (d && (moving || !m.shown)) {
       m.fill(d.text);
       setLost(d.attachments);
-    } else if (moving) save(key, m.shown);
+    } else if (moving) save(key, m.shown, read(areaOf(from))[from]?.attachments);
+    if (moving) save(from);
   }, [key, m]);
   useEffect(() => {
     boxes.set(sessionKey, m);
+    changed();
     return () => {
       boxes.delete(sessionKey);
+      changed();
       // A view moved to another pane mounts again at once; a closed tab's draft goes.
       setTimeout(() => {
         if (key && [...boxes.values()].every((b) => b.key !== key)) save(key);
@@ -166,7 +156,8 @@ export function useDraft(
   useEffect(() => {
     if (!key || m.last === value) return;
     m.last = value;
-    if (value === m.loaded) return;
+    // An emptied box is saved too, which drops the kept draft.
+    if (value && value === m.loaded) return;
     m.loaded = "";
     setLost(false);
     const t = setTimeout(() => save(key, value, attached), 500);
