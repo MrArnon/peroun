@@ -76,6 +76,14 @@ function save(key: string, text: string, attachments: boolean): void {
 
 const draftOf = (key: string): Draft | undefined => read(live(key))[key];
 
+// Another window's drafts are read again.
+addEventListener("storage", (e) => {
+  if (e.key !== null && e.key !== KEY) return;
+  delete kept.a;
+  delete kept.l;
+  for (const fn of listeners) fn();
+});
+
 export const hasDraft = (key: string): boolean => !!draftOf(key);
 
 export const clearDraft = (key: string) => draftOf(key) && save(key, "", false);
