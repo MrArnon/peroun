@@ -12,6 +12,7 @@ import {
 import { type Agents, AgentsContext, withMarks } from "../agents/AgentBadge";
 import { noteAuth } from "../agents/authSeen";
 import { InterruptedLine, ListedSessionSlot } from "../agents/ListedSessionSlot";
+import { canResume } from "../agents/resumeAbility";
 import {
   type AgentInfo,
   type AgentState,
@@ -1346,7 +1347,7 @@ export function Workspace() {
             <Suspense>
               <InterruptedLine
                 row={row}
-                canResume
+                canResume={canResume(row.agent)}
                 onResume={(profileId) =>
                   void continueInChat(t.sessionId, t.cwd, paneId, undefined, profileId)
                 }

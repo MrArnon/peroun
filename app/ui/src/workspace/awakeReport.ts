@@ -44,7 +44,7 @@ export function send(state: WorkspaceState, names: (key: string) => string, s: S
         state.terminalWorking.includes(t.ptyId) ? "working" : waits(t.id) ? "waiting" : null,
       );
   const report = {
-    sessions: [...sessions, ...continues()],
+    sessions: [...sessions, ...continues().map((c) => ({ ...c, name: c.name || names(c.key) }))],
     keepAwake: readSwitch(SWITCHES[0]),
     displaySleep: readSwitch(SWITCHES[1]),
     quitGuard: readSwitch(SWITCHES[2]),

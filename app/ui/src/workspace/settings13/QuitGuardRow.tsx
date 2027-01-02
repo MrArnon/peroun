@@ -1,22 +1,20 @@
 import { useState } from "react";
+import { readSwitch, refusedSwitches, SWITCH_EVENT } from "../activityReport";
 
 export const QUIT_GUARD_KEY = "peroun.quitGuard";
-let unsaved: boolean | null = null;
 
 /** Whether a quit waits while sessions work. */
-export function quitGuard(): boolean {
-  try {
-    return localStorage.getItem(QUIT_GUARD_KEY) !== "0";
-  } catch {
-    return unsaved ?? true;
-  }
-}
+export const quitGuard = (): boolean => readSwitch(QUIT_GUARD_KEY);
 
+// Written as the keep-awake switches are, so this window's report follows it.
 function setQuitGuard(on: boolean): void {
-  unsaved = on;
   try {
     localStorage.setItem(QUIT_GUARD_KEY, on ? "1" : "0");
-  } catch {}
+    delete refusedSwitches[QUIT_GUARD_KEY];
+  } catch {
+    refusedSwitches[QUIT_GUARD_KEY] = on;
+  }
+  dispatchEvent(new Event(SWITCH_EVENT));
 }
 
 export function QuitGuardRow() {

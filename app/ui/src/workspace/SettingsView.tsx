@@ -424,7 +424,7 @@ export function SettingsView({ onProfilesChanged }: { onProfilesChanged?: () => 
         <Suspense>
           <TerminalNotifySettings />
         </Suspense>
-        <SoundRows />
+        <SoundRows disabled={!notify} />
       </SettingsFold>
       <SettingsFold title="Connections" {...fold("connections")}>
         <ProfilesPanel onChanged={onProfilesChanged} />

@@ -648,6 +648,16 @@ button {
   padding: 0 6px;
 }
 
+.interrupted-mark {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-card);
+  background: var(--alert-bg);
+  color: var(--alert-fg);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+
 .subagents {
   margin: 0 0 0 12px;
   background: none;

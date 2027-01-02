@@ -1,6 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { type Sounds, setSounds, sounds } from "../../notify";
-import { notificationsEnabled } from "../attention";
 
 const TICKS: [keyof Sounds, string][] = [
   ["needsYou", "Needs you"],
@@ -10,18 +9,12 @@ const TICKS: [keyof Sounds, string][] = [
 
 const PLAIN = { border: 0, margin: 0, padding: 0 };
 
-export function SoundRows() {
+/** `disabled`: notifications are off. */
+export function SoundRows({ disabled = false }: { disabled?: boolean }) {
   const [ticks, setTicks] = useState(sounds);
-  const [on, setOn] = useState(notificationsEnabled);
   const note = useId();
-  // The notifications switch beside this group tells no one; its change event bubbles here.
-  useEffect(() => {
-    const follow = () => setOn(notificationsEnabled());
-    document.addEventListener("change", follow);
-    return () => document.removeEventListener("change", follow);
-  }, []);
   return (
-    <fieldset style={PLAIN} disabled={!on} aria-describedby={note}>
+    <fieldset style={PLAIN} disabled={disabled} aria-describedby={note}>
       <legend>Play a sound</legend>
       {TICKS.map(([kind, label]) => (
         <label key={kind} className="settings-check">

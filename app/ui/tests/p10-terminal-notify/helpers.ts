@@ -97,6 +97,9 @@ export function notifyPreview(on: boolean, previewId = `fake-notify-preview-${on
     "    ],",
     '    "Stop": [',
     `      { "hooks": [{ "type": "command", "command": "\\"${HELPER}\\" finished" }] }`,
+    "    ],",
+    '    "UserPromptSubmit": [',
+    `      { "hooks": [{ "type": "command", "command": "\\"${HELPER}\\" working" }] }`,
     "    ]",
   ];
   const diff = {
@@ -108,14 +111,14 @@ export function notifyPreview(on: boolean, previewId = `fake-notify-preview-${on
       {
         id: "0123456789abcdef",
         oldStart: 1,
-        oldLines: on ? 2 : 8,
+        oldLines: on ? 2 : 11,
         newStart: 1,
-        newLines: on ? 8 : 2,
-        header: on ? "@@ -1,2 +1,8 @@" : "@@ -1,8 +1,2 @@",
+        newLines: on ? 11 : 2,
+        header: on ? "@@ -1,2 +1,11 @@" : "@@ -1,11 +1,2 @@",
         lines: [
           { op: " ", text: '  "hooks": {', oldNo: 1, newNo: 1 },
           ...texts.map((t, i) => line(op, t, i + 2)),
-          { op: " ", text: "  }", oldNo: on ? 2 : 8, newNo: on ? 8 : 2 },
+          { op: " ", text: "  }", oldNo: on ? 2 : 11, newNo: on ? 11 : 2 },
         ],
       },
     ],
@@ -127,7 +130,7 @@ export function notifyPreview(on: boolean, previewId = `fake-notify-preview-${on
     diff: diff as unknown as Preview["diff"],
     problems: [],
     warnings: [],
-    commands: on ? [`"${HELPER}" waiting`, `"${HELPER}" finished`] : [],
+    commands: on ? [`"${HELPER}" working`, `"${HELPER}" waiting`, `"${HELPER}" finished`] : [],
     reach: { sessions: 0, restart: 0, categories: [] },
   };
   return preview;
