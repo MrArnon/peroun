@@ -269,7 +269,7 @@ export function Composer({
   const box = useRef<HTMLTextAreaElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const [pending] = usePendingAttachments(sessionKey);
-  const lost = useDraft(sessionKey, draftKey, value, onChange, pending.length > 0, disabled);
+  const lost = useDraft(sessionKey, draftKey, value, onChange, pending.length > 0, disabled, box);
   const [status, setStatus] = useState("");
   const [modeSaid, setModeSaid] = useState("");
   // Quick presses go on from the mode asked for; a report or a refusal ends the wait.

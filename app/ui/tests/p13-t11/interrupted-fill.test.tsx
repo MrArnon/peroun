@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ComponentType } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { type ComponentType, useRef, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { install13, pastRow } from "../interfaces-13/helpers";
 import { FILL, QUIT_LINE, record } from "../p13-interrupted/helpers";
@@ -11,6 +11,7 @@ vi.mock("@xterm/xterm", async () => (await import("../workspace/helpers")).xterm
 vi.mock("@xterm/addon-fit", async () => (await import("../workspace/helpers")).fitMock());
 vi.mock("../../src/api", async () => (await import("../workspace/helpers")).createApiMock());
 await import("../../src/api");
+const drafts = await import("../../src/chat/drafts");
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -51,5 +52,38 @@ test("an_interrupted_tab_without_a_draft_is_filled", async () => {
 
   const box = (await screen.findByRole("textbox", { name: "Message" })) as HTMLTextAreaElement;
   await waitFor(() => expect(box.value).toBe(FILL));
+  await waitFor(() => expect(box).toHaveFocus());
+  expect([box.selectionStart, box.selectionEnd], "the fill is selected").toEqual([0, FILL.length]);
   expect(mocks.agentPrompt).not.toHaveBeenCalled();
+});
+
+const KEY = `a:claude-code|${FOLDER}|${SID}`;
+
+function FakeBox() {
+  const { useDraft } = drafts;
+  const [v, setV] = useState("");
+  const el = useRef<HTMLTextAreaElement>(null);
+  useDraft("fake-box", KEY, v, setV, false, false, el);
+  return (
+    <textarea ref={el} aria-label="Fake box" value={v} onChange={(e) => setV(e.target.value)} />
+  );
+}
+
+const selected = async () => {
+  const box = screen.getByRole("textbox", { name: "Fake box" }) as HTMLTextAreaElement;
+  await waitFor(() => expect(box.value).toBe(FILL));
+  expect(box).toHaveFocus();
+  expect([box.selectionStart, box.selectionEnd]).toEqual([0, FILL.length]);
+};
+
+test("a_fill_into_a_shown_box_is_selected", async () => {
+  render(<FakeBox />);
+  act(() => drafts.fillUnlessDraft(KEY, FILL));
+  await selected();
+});
+
+test("a_fill_before_the_box_shows_is_selected_when_it_shows", async () => {
+  drafts.fillUnlessDraft(KEY, FILL);
+  render(<FakeBox />);
+  await selected();
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useState } from "react";
 
 export type DraftOf = { agent: string; folder: string | null; id: string | null; liveKey?: string };
 
@@ -14,6 +14,8 @@ type Area = "a" | "l";
 
 const KEY = "peroun.drafts";
 const kept: Partial<Record<Area, Drafts>> = {};
+// While storage refuses writes, this window's drafts live only in `kept`.
+const refused: Partial<Record<Area, boolean>> = {};
 const listeners = new Set<() => void>();
 const areaOf = (key: string): Area => (key[0] === "l" ? "l" : "a");
 const storage = (k: Area) => (k === "l" ? sessionStorage : localStorage);
@@ -55,7 +57,10 @@ export function writeDrafts(k: Area, d: Drafts): void {
   );
   try {
     storage(k).setItem(KEY, JSON.stringify(kept[k]));
-  } catch {}
+    refused[k] = false;
+  } catch {
+    refused[k] = true;
+  }
   changed();
 }
 
@@ -65,11 +70,13 @@ function changed(): void {
 
 /** Keeps `text` as the draft of `key`; empty or over 64 KiB, none is kept. */
 function save(key: string, text = "", attachments = false): void {
+  const k = areaOf(key);
   // Another window may have written since this one read, so only this key is merged in.
-  const { [key]: had, ...d } = load(areaOf(key)).got;
+  const stored = load(k).got;
+  const { [key]: had, ...d } = refused[k] ? { ...stored, ...kept[k] } : stored;
   if (text && new Blob([text]).size <= 65_536) d[key] = { text, at: Date.now(), attachments };
-  else if (!had) return;
-  writeDrafts(areaOf(key), d);
+  else if (!had && !kept[k]?.[key]) return;
+  writeDrafts(k, d);
 }
 
 export const hasDraft = (key: string): boolean => !!read(areaOf(key))[key];
@@ -88,8 +95,8 @@ type Box = {
   get: () => string;
   /** An edit, kept as the draft. */
   set: (text: string) => void;
-  /** Text the store puts in the box, which is not an edit. */
-  fill: (text: string) => void;
+  /** Text the store puts in the box, which is not an edit; `select` selects it once shown. */
+  fill: (text: string, select?: boolean) => void;
   /** The session ended. */
   off?: boolean;
 };
@@ -105,7 +112,7 @@ export function fillUnlessDraft(draftKey: string, text: string): void {
   for (const b of boxes.values())
     if (b.key === draftKey) {
       found = true;
-      if (!b.get()) b.fill(text);
+      if (!b.get()) b.fill(text, true);
     }
   if (!found) pending.set(draftKey, { text, at: Date.now() });
 }
@@ -127,6 +134,7 @@ export function useDraft(
   set: (text: string) => void,
   attached: boolean,
   off: boolean,
+  el?: RefObject<HTMLTextAreaElement | null>,
 ): boolean {
   const [lost, setLost] = useState(false);
   const [m] = useState(() => {
@@ -135,12 +143,14 @@ export function useDraft(
       shown: value,
       last: value,
       loaded: "",
+      select: false,
       from: "",
       off,
       set,
       get: () => m.shown,
-      fill: (text: string) => {
+      fill: (text: string, select = false) => {
         m.loaded = text;
+        m.select = select;
         m.set(text);
       },
     };
@@ -160,7 +170,7 @@ export function useDraft(
     if (d && (moving || !m.shown)) {
       m.fill(d.text);
       setLost(d.attachments);
-    } else if (fill !== undefined && !m.shown) m.fill(fill);
+    } else if (fill !== undefined && !m.shown) m.fill(fill, true);
     else if (moving) save(key, m.shown, read(areaOf(from))[from]?.attachments);
     if (moving) save(from);
   }, [key, m]);
@@ -177,6 +187,12 @@ export function useDraft(
       }, 1_000);
     };
   }, [sessionKey, key, m, off]);
+  useEffect(() => {
+    if (!m.select || value !== m.loaded) return;
+    m.select = false;
+    el?.current?.focus();
+    el?.current?.select();
+  }, [value, m, el]);
   useEffect(() => {
     if (!key || m.last === value) return;
     m.last = value;

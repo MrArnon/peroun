@@ -85,3 +85,21 @@ test("a_kept_draft_wins_over_a_pending_fill", async () => {
   render(<Box mod={a} name="A" draftKey={OLD} />);
   expect(screen.getByRole("textbox", { name: "A" })).toHaveValue("fake old");
 });
+
+test("a_store_refusing_writes_keeps_every_draft_and_clears_a_sent_one", async () => {
+  localStorage.clear();
+  const a = await window();
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("fake quota");
+  });
+  render(<Box mod={a} name="X" draftKey={X} />);
+  await type("X", "fake words of X");
+  render(<Box mod={a} name="Y" draftKey={Y} />);
+  await type("Y", "fake words of Y");
+  expect(a.hasDraft(X), "the first draft stays").toBe(true);
+  expect(a.hasDraft(Y)).toBe(true);
+  act(() => a.clearDraft(X));
+  expect(a.hasDraft(X), "a sent draft goes").toBe(false);
+  expect(a.hasDraft(Y)).toBe(true);
+  vi.restoreAllMocks();
+});
