@@ -297,6 +297,20 @@ fn zero(bytes: &mut [u8]) {
 }
 
 const ECHO_LOOK: usize = 4 * 1024;
+// The reader's largest chunk (peroun-pty reads at most 8 KiB at a time).
+const READ_ROOM: usize = 8 * 1024;
+
+// Room for the look window and one more read, so the backlog never moves (and leaves a copy of
+// the echo behind in freed memory) while the echo may still be in it.
+fn watch_echo(g: &mut Gate, bytes: &[u8]) {
+    let origin = g.backlog.len();
+    g.backlog.reserve(ECHO_LOOK + READ_ROOM);
+    g.echo = Some(EchoWatch {
+        written: bytes.to_vec(),
+        origin,
+        next: origin,
+    });
+}
 
 // After a secret write the backlog's output from `origin` on is searched for its echo, over at
 // most ECHO_LOOK bytes; `next` is where the lines not yet searched begin.
@@ -605,12 +619,7 @@ impl PtyHub {
             }
             // Set before the write, so the echo cannot reach the backlog ahead of the watch.
             if !g.attached {
-                let origin = g.backlog.len();
-                g.echo = Some(EchoWatch {
-                    written: bytes.to_vec(),
-                    origin,
-                    next: origin,
-                });
+                watch_echo(&mut g, bytes);
             }
         }
         let sent = send(&entry, item);
@@ -826,6 +835,20 @@ mod tests {
     fn output(g: &mut Gate, bytes: &[u8]) {
         g.backlog.extend_from_slice(bytes);
         drop_echo(g, false);
+    }
+
+    #[test]
+    fn the_watched_backlog_never_moves_within_the_look_window() {
+        let mut g = Gate {
+            backlog: b"code: ".to_vec(),
+            ..Gate::default()
+        };
+        watch_echo(&mut g, b"CODE-1\r");
+        let start = g.backlog.as_ptr();
+        output(&mut g, b"CODE");
+        output(&mut g, &[b'x'; ECHO_LOOK - 10]);
+        output(&mut g, &[b'y'; READ_ROOM]);
+        assert_eq!(g.backlog.as_ptr(), start);
     }
 
     #[test]
