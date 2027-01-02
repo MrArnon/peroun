@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCOUNT_STATUS_POLL_MS } from "../../src/releaseLimits";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
+import { chooseWhere } from "../helpers/chooser";
 import { emit, LOGIN_ID, status } from "../p10-account/helpers";
 import {
   account,
@@ -35,6 +36,7 @@ const fromFallback = async () => {
   );
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await screen.findByRole("dialog");
   await choose();
   await emit({ loginId: LOGIN_ID, phase: "fallback", ptyId: PTY });

@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
+import { chooseWhere } from "../helpers/chooser";
 import { emit, LOGIN_ID, status } from "../p10-account/helpers";
 import { mocks } from "../workspace/helpers";
 import {
@@ -62,6 +63,7 @@ test("the_row_reads_signing_in", async () => {
   const second = mount(connection, "card");
   await waitFor(() => expect(signInButton(second.container)).not.toBeNull());
   await click(signInButton(first.container) as HTMLElement);
+  await chooseWhere();
   await screen.findByRole("dialog");
   await choose();
   await waitText(T.waiting, dialog());
@@ -83,6 +85,7 @@ test("the_row_reads_signing_in", async () => {
   const b = mount(tabConnection);
   await waitFor(() => expect(signInButton(a.container)).not.toBeNull());
   await click(signInButton(a.container) as HTMLElement);
+  await chooseWhere();
   await waitFor(() => expect(guide()).not.toBeNull());
   await waitText(T.signingIn, b.container);
   expect(signInButton(b.container)).toBeNull();
@@ -104,6 +107,7 @@ test("a_second_window_follows_the_running_sign_in", async () => {
   mount(connection, "row", onSignedIn);
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await waitFor(() => expect(account.accountSignIn).toHaveBeenCalledWith(connection, "plain"));
   await waitText(T.waiting, dialog());
   await waitText(T.signingIn);
@@ -125,6 +129,7 @@ test("a_second_sign_in_shows_the_first", async () => {
   const first = mount(connection);
   await waitFor(() => expect(signInButton(first.container)).not.toBeNull());
   await click(signInButton(first.container) as HTMLElement);
+  await chooseWhere();
   await screen.findByRole("dialog");
   await choose();
   await waitText(T.waiting, dialog());
@@ -142,6 +147,7 @@ test("a_second_sign_in_shows_the_first", async () => {
   const a = mount(tabConnection);
   await waitFor(() => expect(signInButton(a.container)).not.toBeNull());
   await click(signInButton(a.container) as HTMLElement);
+  await chooseWhere();
   await waitFor(() => expect(guide()).not.toBeNull());
   const b = mount(tabConnection, "card");
   await waitText(T.signingIn, b.container);
@@ -159,6 +165,7 @@ test("the_guide_comes_back_after_the_row_unmounts", async () => {
   const first = mount(connection);
   await waitFor(() => expect(signInButton(first.container)).not.toBeNull());
   await click(signInButton(first.container) as HTMLElement);
+  await chooseWhere();
   await waitFor(() => expect(guide()).not.toBeNull());
   await waitFor(() => expect(opener.open).toHaveBeenCalledWith(PTY, TAB_TITLE));
 

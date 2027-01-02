@@ -91,6 +91,7 @@ export const accountApiMock = () => {
   resetAccount();
   const api: Record<string, (...args: unknown[]) => unknown> = {};
   for (const name of NAMES) api[name] = (...args: unknown[]) => account[name]?.(...args);
+  api.agentsAccountRows = () => account.agentsAccountRows?.() ?? Promise.resolve([]);
   return api;
 };
 

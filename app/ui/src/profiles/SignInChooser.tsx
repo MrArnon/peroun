@@ -68,7 +68,7 @@ function build(profiles: Profile[], rows: AgentAccountRow[], add: boolean): Buil
     },
   ];
   for (const p of profiles)
-    if (p.kind.type === "account")
+    if (p.kind?.type === "account")
       list.push({
         key: p.id,
         label: named(p.name, "claude"),
@@ -77,7 +77,7 @@ function build(profiles: Profile[], rows: AgentAccountRow[], add: boolean): Buil
       });
   for (const p of profiles) {
     const k = p.kind;
-    const row = k.type === "agentAccount" && rows.find((r) => r.id === k.agent);
+    const row = k?.type === "agentAccount" && rows.find((r) => r.id === k.agent);
     if (row && row.kind === "folder")
       list.push({
         key: p.id,

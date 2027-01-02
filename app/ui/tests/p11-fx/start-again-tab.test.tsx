@@ -1,6 +1,7 @@
 import { cleanup, render, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
+import { chooseWhere } from "../helpers/chooser";
 import {
   account,
   click,
@@ -34,6 +35,7 @@ const fromTerminal = async () => {
   );
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await waitFor(() => expect(guide()).not.toBeNull());
   await waitFor(() => expect(opener.open).toHaveBeenCalledWith(PTY, TAB_TITLE));
 };

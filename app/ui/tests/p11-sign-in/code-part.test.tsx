@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
+import { chooseWhere } from "../helpers/chooser";
 import { emit, LOGIN_ID, status } from "../p10-account/helpers";
 import {
   account,
@@ -49,6 +50,7 @@ const atTheCode = async (place: "row" | "card" = "row") => {
   const onSignedIn = mount(connection, place);
   await waitFor(() => expect(signInButton()).not.toBeNull());
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await screen.findByRole("dialog");
   await choose();
   await waitText(T.waiting, dialog());

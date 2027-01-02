@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, type Mock, vi } from "vitest";
 import type { PtyExit } from "../../src/api";
+import { offer } from "../helpers/chooser";
 import {
   account,
   accountListeners,
@@ -80,6 +81,7 @@ let n = 0;
 // The page keeps a sign-in in progress per connection, so each case uses a connection of its own.
 export const fresh = (): string => {
   n += 1;
+  offer(`acct-fake-${n}`);
   return `acct-fake-${n}`;
 };
 
