@@ -79,7 +79,7 @@ lane A after H (the hosted runs decided when each was ready). Commits in the ord
 | P13-T08 The quit guard and interrupted sessions | F | `d0a5253b`, `c274c97f`, `264bfcc2`, `15bfba0e`, `c29d16aa`, `0e490cab`, `5f3a3cfc` (merged `198f77f2`) | `88b29de6`, `8736fc7f`, `8eba1b6d`, `09074e9f`, `ac3d69b3`, `3e797e29` | `95bb9be5` (I1); merged `2557ebbc` |
 | P13-T09 The limit continue, drafts and sounds | G | `a4af1bfe`, `db0ca704`, `38302f59`, `440e1636`, `56342302` (merged `9db4cd87`) | `a7ea3fc9`, `45d46efc`, `0daca105`, `e03836f3`, `981c8249`, `6b66754c` | `77ed1173` (Important 1), `4bf06f44` (Important 2), `8dd4a486` (Minor 6), `9b4c159d` (Important 3, R13), `fd09c170` (the new lazy chunk's budget), `82eed8d5` (Important 4), `93db4e6f` (Minors 2 and 5); merged `0eebced8` |
 | P13-T10 Known limits and drifts | H | `e6e5c81e`, `f179b958` (merged `daf95aab`) | `43e5da68`, `bcb618b7`, `96676e9d` | `3bd17797` (Minor 3), `d4ee33a6` (the re-review's Minor 1), `cec3f7c2` (Important 1, R12); merged `5074fadd` |
-| P13-T11 Verification and 1.3.0 | — | — | `ea4a6fba` (three hosted failures on the merged lanes: output painted on an echo's line stays in the backlog, no key for the previous needs-you item off macOS, `SettingsView`'s lazy budget at 7 KiB); the bot's CI action merged `a91bb45d`; the cross-lane tests, this record and the release commit: to be filled at release | Final review: to be filled at release |
+| P13-T11 Verification and 1.3.0 | — | — | `ea4a6fba` (three hosted failures on the merged lanes: output painted on an echo's line stays in the backlog, no key for the previous needs-you item off macOS, `SettingsView`'s lazy budget at 7 KiB); the bot's CI action merged `a91bb45d`; `c8e36e99` (the Windows repaint keeps no echo, and test mechanics for the hosted runners, R16); the hosted-runner stability fixes, no assertion changed: `27ed5200` (the continue's focus hand-over survives a store that answers a render later), `8d19a9d0` (no sign-in state set after an unmount; the demo seed test lets the demo's lazy parts land and unmounts it); `7ad0c135` (the final UI re-review's Minors 1 and 2: the fill selected, drafts kept while storage refuses writes); the cross-lane tests, this record and the release commit: to be filled at release | Final review: to be filled at release |
 
 ## Lane reviews
 
@@ -127,13 +127,14 @@ mechanics or fixture changes its report names.
   of 2 KiB), which brought lane B to +615 B (171,765 B), and make the named demo and test hunks.
   Minors fixed: the report re-renders only for its switches' storage events; "Check again" keeps
   the focus; the first report's delay is never negative. Minor 4 (`unreadable` in the start
-  area's urgent states) was made and reverted, since the frozen interfaces test lists it as quiet.
+  area's urgent states) was made and reverted, since the frozen interfaces test lists it as quiet,
+  then made again in P13-T11 (`8c6ae37b`, LR5, R16).
   Left: a send scheduled before the lazy part's watch is installed outlives an unmount, and the
   lazy import has no catch (the second re-review's Minors 1 and 2).
 - Lane C: clean. Left: the shared workspace harness answers `accountSignInUrl` with `null` (a
   mechanics line outside the lane, Minor 1); deleting a connection clears its kept address before
-  the delete succeeds and does not cancel a waiting run (Minor 2); no test for the clearing on
-  delete (Minor 3).
+  the delete succeeds and does not cancel a waiting run (Minor 2, fixed in P13-T11, `12bd355f`);
+  no test for the clearing on delete (Minor 3).
 - Lane D: clean. Left: the varint's tenth-byte rule has no test of its own (Minor 1); a delta
   binary-packed chunk is decompressed twice (Minor 2); one feature commit for all the steps
   (Minor 3). The second-round blind tests the report asked for (logical type 19 and column orders
@@ -182,7 +183,7 @@ mechanics or fixture changes its report names.
 | `cargo xtask linux` | to be filled at release | to be filled at release |
 | `cargo xtask windows-check` | to be filled at release | to be filled at release; also passed in each Rust lane |
 | `cargo xtask check --fast` | every commit | The commit hook passed on each lane's, P13-T02's and P13-T11's commits |
-| Hosted CI, Linux, Windows and macOS: lanes A, C, F and H, the keep-awake holds (`power_windows`, `peroun-winproc`'s thread test, `power_linux`, the macOS hold), the Windows-only tests | `ci/p13-*` and `lane/p13-int` | The merged lanes' run found three failures, fixed in `ea4a6fba`; the run numbers and the final results: to be filled at release |
+| Hosted CI, Linux, Windows and macOS: lanes A, C, F and H, the keep-awake holds (`power_windows`, `peroun-winproc`'s thread test, `power_linux`, the macOS hold), the Windows-only tests | `ci/p13-*` and `lane/p13-int` | The merged lanes' run found three failures, fixed in `ea4a6fba`; three UI tests failing only on the loaded hosted runners fixed in `27ed5200` and `8d19a9d0` (R16); the run numbers and the final results: to be filled at release |
 | Product-name sweep of every line added since `ce96ff92` | to be filled at release | to be filled at release |
 | `brew style` on the rendered cask (PR10), on a machine with Homebrew's gems | to be filled at release | to be filled at release |
 
@@ -262,7 +263,7 @@ subject:
 ## Rulings
 
 Made by the controller while the design and the lanes ran, under the owner's delegation
-(`R1` to `R15`, short; the spec's amendments hold their details):
+(`R1` to `R16`, short; the spec's amendments hold their details):
 
 - R1: no new core settings store; the new Settings ticks stay in window storage and reach the
   core with the activity report or the notification call.
@@ -296,6 +297,10 @@ Made by the controller while the design and the lanes ran, under the owner's del
   check.
 - R15: lanes B, F and G at about +1,690 B accepted; the 173,610 B cap is the gate, measured by
   P13-T11; lane G's other open findings fixed if small and safe, else listed here.
+- R16: three blind-test hunks changed in verification accepted as mechanics or portability fixes
+  with their intent unchanged (the interfaces test's `unreadable`, confirming LR5; the Node
+  discovery test's Linux folder read by its root; the account fallback test's settle before the
+  page goes); later hosted-runner stability fixes follow the same rule, named in this record.
 
 ## Manual checks added
 
@@ -345,11 +350,11 @@ tool rows; and "About Peroun shows 1.3.0" once at its end.
   reads missing, and the panel lists the folders looked in (Decision 6).
 - Files nested deeper than 32 groups are refused by the Parquet guard, about ten nested lists
   (lane D); a delta binary-packed chunk is decompressed twice (Minor 2).
-- Deleting a connection clears its kept sign-in address before the delete succeeds and does not
-  cancel a run still waiting (lane C Minor 2).
 - A code written to a sign-in tab is kept in memory until its echo, 4 KiB of output, the attach
-  or the tab's close, and zeroed then; the reader's own buffer holds the echo until overwritten,
-  and a second secret write replaces an unmatched watch (lane H).
+  or the tab's close, and zeroed then; on Windows a copy stays until 4 KiB of live output after
+  the attach (`c8e36e99`, the repaint watch), and an echo split across two reads is not dropped;
+  the reader's own buffer holds the echo until overwritten, and a second secret write replaces an
+  unmatched watch (lane H).
 - Account connections for other agents left 1.3.0 by R8: none can pass A1 without runs the owner
   has not allowed ([P11-T10](../tasks/P11-T10-account-connections-for-other-agents.md), with the
   probe's documentation findings).
