@@ -24,7 +24,7 @@ export function useActivityReport(state: WorkspaceState, names: (key: string) =>
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const sent = useRef({ json: "", at: 0, timer: 0 });
   useEffect(() => {
-    const stored = (e: StorageEvent) => (e.key === null || SWITCHES.includes(e.key)) && bump();
+    const stored = (e: StorageEvent) => SWITCHES.includes(e.key ?? SWITCHES[0]) && bump();
     addEventListener(SWITCH_EVENT, bump);
     addEventListener("storage", stored);
     const off = subscribeContinues(bump);
