@@ -117,6 +117,17 @@ test("a_sign_out_that_failed_says_so", async () => {
   expect(within(dialog).getByRole("button", { name: /^Sign out/ })).toBeInTheDocument();
 });
 
+test("a_profile_without_a_kind_leaves_the_rest_of_the_list", async () => {
+  mocks.profilesList = vi
+    .fn()
+    .mockResolvedValue([{ id: "legacy-fake", name: "Fake legacy" }, ...WORLD.profiles]);
+  await mount({ connection: "inherit", place: "row" });
+  const { dialog } = await openChooser();
+  expect(entry(E.one, dialog)).toBeInTheDocument();
+  expect(within(dialog).queryByRole("alert")).toBeNull();
+  expect(pageText(dialog)).not.toContain("Fake legacy");
+});
+
 test("each_check_names_its_entry", async () => {
   resetAll({ statuses: { ...WORLD.statuses, [P.one.id]: status("notChecked") } });
   setOwn("copilot", "notChecked");
