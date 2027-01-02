@@ -33,9 +33,10 @@ Decision 6. Re-review UI M1 to M3, platform 1 and spec N1 of the 1.1.1 fix wave.
   and the error shows as its alert. A send that succeeds keeps the focus on the status line.
 - **B4.** On the guide's signed-in read, a module-level follow-up takes the tab: it calls
   `accountSignInTabState(ptyId)` every 5,000 ms until an answer has `ended: true`, a call rejects,
-  or 60,000 ms have passed since the hand-over (at most 12 calls after the hand-over, the first at
-  +5,000 ms; the guide's own two signed-in calls, the `Promise.all` and `last`, are not counted and
-  `last` stays), then stops its timer. It
+  or 60,000 ms have passed since the hand-over (at most 12 calls after the hand-over, the first
+  follow-up call at +5,000 ms or once the guide's last call has answered, whichever is later; the
+  guide's own two signed-in calls, the `Promise.all` and `last`, are not counted and `last`
+  stays), then stops its timer. It
   outlives the guide's unmount; a second hand-over of the same tab is ignored. From that read on,
   "Start again" is disabled.
 - **B5.** After a refused code, the refused alert and its "Start again" show, not the run's
@@ -66,8 +67,8 @@ by role and accessible name; fake values only.
   guide closes; at 5,000 ms steps the follow-up calls `accountSignInTabState` again; once an
   answer has `ended: true` no further call comes in 20 s.
 - `the_follow_up_stops_after_a_minute`: the tab never ends: after the hand-over, at most 12 calls
-  (the first at +5,000 ms; the guide's two signed-in calls not counted) within 65,000 ms, none
-  after.
+  (the first follow-up call at +5,000 ms or once the guide's last call has answered, whichever is
+  later; the guide's two signed-in calls not counted) within 65,000 ms, none after.
 - `the_follow_up_stops_on_a_rejection`: a call rejects: no further call.
 - `the_follow_up_outlives_the_guide`: the guide unmounts after the hand-over; the calls go on.
 - `one_follow_up_per_tab`: two hand-overs of one `ptyId` give one call per step.

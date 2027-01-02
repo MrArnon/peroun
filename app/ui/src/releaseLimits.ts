@@ -21,7 +21,6 @@ export const COMPOSER_ROW_MIN_PX = 180;
 export const ACCOUNT_STATUS_POLL_MS = 5_000;
 export const ACCOUNT_CODE_MIN = 8;
 export const ACCOUNT_CODE_MAX = 512;
-export const ACCOUNT_TAB_KEEP_MS = 60_000;
 export const MCP_AUTH_RETRY_MS = 30_000;
 export const MCP_AUTH_TICK_MS = 120_000;
 export const ACTIVITY_VIEWS_MAX = 6;

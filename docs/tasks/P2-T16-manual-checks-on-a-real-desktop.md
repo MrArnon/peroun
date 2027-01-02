@@ -823,3 +823,12 @@ On macOS and Linux:
 Last, once:
 
 - [ ] About Peroun shows 1.2.0, and the release badge reads 1.2.0 once merged.
+
+Release 1.3.0 (1.3.0): one list for everything since 1.2.0, from the lanes' reports. In a release
+build on macOS, Windows and Linux, with the owner's own default agent; read-only rows first; every
+change is undone before the next system, and "About Peroun shows 1.3.0" ends the list once.
+
+On every system:
+
+- [ ] Tool rows in a narrow chat view (about 120 px): each name shows at least its first letters,
+  the counts' tooltip holds them.

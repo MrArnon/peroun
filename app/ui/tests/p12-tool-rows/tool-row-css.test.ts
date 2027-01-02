@@ -32,7 +32,7 @@ const rule = (selector: string): Record<string, string> =>
 
 test("the_tool_name_truncates_inside_its_button", () => {
   expect(rule(".tool-name")).toMatchObject({
-    "min-width": "0",
+    "min-width": "min(4ch, 100%)",
     overflow: "hidden",
     "text-overflow": "ellipsis",
     "white-space": "nowrap",
