@@ -19,7 +19,7 @@ const INHERIT = "inherit";
 const NEW = "\u0000new";
 const NOT_HERE = "Connections for this agent are not available on this system";
 
-const agentOf = (p: Profile) => (p.kind.type === "agentAccount" ? p.kind.agent : null);
+const agentOf = (p: Profile) => (p.kind?.type === "agentAccount" ? p.kind.agent : null);
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

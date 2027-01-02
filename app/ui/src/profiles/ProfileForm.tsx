@@ -103,9 +103,9 @@ export function ProfileForm({
   onNewConnection,
 }: Props) {
   const listed = (rows ?? []).filter((r) => r.unavailable !== NOT_INSTALLED);
-  const savedAgent = profile?.kind.type === "agentAccount" ? profile.kind.agent : null;
+  const savedAgent = profile?.kind?.type === "agentAccount" ? profile.kind.agent : null;
   const [agentId, setAgentId] = useState(() =>
-    !profile && agent && listed.some((r) => r.id === agent) ? agent : "",
+    !profile && agent && listed.some((r) => r.id === agent && r.ready) ? agent : "",
   );
   const chosenAgent = savedAgent ?? agentId;
   const chosenRow = listed.find((r) => r.id === chosenAgent) ?? null;
