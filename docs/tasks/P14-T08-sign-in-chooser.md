@@ -118,3 +118,16 @@ here loads lazily: the first chunk gets 0 B from this lane.
 
 `cd app/ui && npx vitest run && npx tsc --noEmit`; `cargo xtask check --fast` (the bundle
 budget: `SignInChooser` 4, `AccountSignIn` 5, `SignInGuide` 4 KiB; the first chunk unchanged).
+
+## Record
+
+- **First chunk** by the gate's encoder (`xtask::budget::measure`'s `Compression::best()`, from a
+  scratch program): 173,181 B at the base `d4211709`, 173,201 B after. The built file is the
+  same byte for byte once the lazy chunks' hashed names are masked: 0 B from this lane; the
+  +20 B are the new hashes. Room under 173,610 B: 409 B.
+- **Lazy chunks**, base then after: `AccountSignIn` 3,649 / **5,057 B** of 5 KiB (63 B left),
+  `SignInGuide` 2,518 / 3,095 B of 4 KiB, `SignInChooser` new, 2,419 B of 4 KiB (its CSS
+  313 B).
+- **Harness fix**: `tests/p14-sign-in/harness.tsx` imports the mocked `src/api` when it loads, so
+  the mock's factory (which resets its answers) runs before `resetAll` sets the world; without it
+  the first mount of each file read the default profile list. No assertion changed.

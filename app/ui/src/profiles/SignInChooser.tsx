@@ -165,17 +165,19 @@ export default function SignInChooser({ focus, onNewConnection, onPick, onClose 
   useEffect(() => {
     alive.current = true;
     root.current?.focus();
-    Promise.all([profilesList(), agentsAccountRows()]).then(
-      ([profiles, rows]) => {
-        if (!alive.current) return;
-        const b = build(profiles ?? [], rows ?? [], add);
-        setBuilt(b);
-        for (const e of b.list)
-          if (e.act.to === "own") askOwn(e.act.id);
-          else if (e.act.to !== "new") askConn(e.key);
-      },
-      (e) => alive.current && setNote(text(e)),
-    );
+    Promise.resolve()
+      .then(() => Promise.all([profilesList(), agentsAccountRows()]))
+      .then(
+        ([profiles, rows]) => {
+          if (!alive.current) return;
+          const b = build(profiles ?? [], rows ?? [], add);
+          setBuilt(b);
+          for (const e of b.list)
+            if (e.act.to === "own") askOwn(e.act.id);
+            else if (e.act.to !== "new") askConn(e.key);
+        },
+        (e) => alive.current && setNote(text(e)),
+      );
     return () => {
       alive.current = false;
     };
@@ -238,6 +240,8 @@ export default function SignInChooser({ focus, onNewConnection, onPick, onClose 
     if (!box) return;
     const at = document.activeElement as HTMLElement;
     if (ev.key === "Tab") {
+      // An outer dialog's own trap would take the focus out of this one.
+      ev.stopPropagation();
       const all = [...box.querySelectorAll<HTMLElement>("button")];
       const to = ev.shiftKey ? all.at(-1) : all[0];
       if (all.length && at === (ev.shiftKey ? all[0] : all.at(-1))) {
