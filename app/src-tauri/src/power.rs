@@ -463,7 +463,7 @@ pub fn linux_backend_in(dirs: Vec<std::path::PathBuf>) -> Box<dyn PowerBackend> 
             command
                 .args(["--what=idle", "--who=Peroun"])
                 .arg(format!("--why={REASON}"))
-                .args(["--mode=block", "cat"]);
+                .args(["--mode=block", "/bin/cat"]);
             command
         })
     });
