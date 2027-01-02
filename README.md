@@ -150,6 +150,16 @@ fast and stays light. Everything stays on your machine.
   SSO (default agent)" connection keeps its own sign-in and starts nothing until you press "Sign
   in…", and one connection can be the default for new sessions. A first session that is not
   signed in offers the sign-in in place of an error.
+- **Several agents' subscriptions side by side.** Sessions of different agents run at the same
+  time, each signed in to its own subscription and each on its own, with nothing of one reaching
+  another. An agent that keeps its sign-in in a folder Peroun gives it gets connections of its
+  own, so it can have more than one account: a terminal tab with a guide signs each in, and
+  Settings → Connections shows its status, signs it out and deletes it for good, never touching
+  your own setup. Any other agent signs in its own way, in its own setup, through a terminal tab
+  that runs its documented sign-in command; Peroun never reads or keeps that sign-in. Every "Sign
+  in…" asks where to sign in: the default agent, one of its connections, another agent's
+  connection or an agent's own sign-in, each saying which kind it is, and which agents are not
+  offered and why. The connection form says the same for each agent.
 - **Plugins and MCP servers.** Browse, install, turn on or off and update your agent's plugins
   and their marketplaces, for yourself everywhere or for one folder. Add MCP servers as a local
   program or a web address, check their status and sign in where a server asks. The marker on the
