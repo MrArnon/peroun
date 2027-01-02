@@ -326,19 +326,16 @@ tool rows; and "About Peroun shows 1.3.0" once at its end.
   also marks an earlier crash's undismissed records as a quit, and a dismiss from a stale second
   window may remove a live record (lane F, parked P1 and P2); dropped records stay in the file
   until its next write (M2).
-- "This agent cannot resume a session" is never shown: both mounts pass `canResume` as true,
-  which every listed agent is today (P13-T02 m5, lane F M4). The history row's "Interrupted" mark
-  has no style of its own (M5).
+- "This agent cannot resume a session" is shown only for an agent this app run has described
+  (Settings → Agents "Check" or the sign-in menu) as able neither to load nor to resume a session;
+  until then Resume stays offered, since describing every agent at start would run each agent's
+  program (lane F M4). The history row's "Interrupted" mark and its draft pencil have no style of
+  their own (M5).
 - Drafts live in each window's storage: another window does not see a draft until it reloads;
   before the agent names a session, its draft survives a reload only (R2); the webview's storage
   is in the user's backups (Decision 13). The session-list prune skips an empty list and a full
   page of 500, so a large history drops gone sessions' drafts only after 7 days. A continue
   cancelled by the session's end puts its text back into the box, and so into the draft.
-- A queued continue is listed without its session's name in the quit dialog: continues are
-  published with an empty name (lane G Minor 3, R15).
-- "Ask before quitting while sessions work" ticked in the same window reaches the core with the
-  next activity report, not at once: the row writes its switch without the event lane B's
-  switches send (R13's lane F item; another window's change is reported at once).
 - Linux desktops that ignore the notification's sound hint stay silent (PR6, Decision 15).
 - The Node end-of-support table is offline: a date moved by the project after the release is
   wrong until the next release (Decision 7). The grade uses the UTC date, so near midnight it can
@@ -357,8 +354,7 @@ tool rows; and "About Peroun shows 1.3.0" once at its end.
   has not allowed ([P11-T10](../tasks/P11-T10-account-connections-for-other-agents.md), with the
   probe's documentation findings).
 - From the lanes' second re-reviews, not changing what a user sees: lane B's lazy report can send
-  one stale report after an unmount and its import has no catch; the sound rows follow the
-  notifications switch through a document listener (lane G Minor 2).
+  one stale report after an unmount and its import has no catch.
 - The final review's left Minors: to be filled at release.
 - 1.2.0's known limits hold unless this list replaces them ([plan-12.md](plan-12.md#known-limits)).
 
