@@ -1,0 +1,19 @@
+[
+  {
+    "id": "login",
+    "type": "terminal",
+    "name": "Login with the agent's account",
+    "description": "Open the device-code login flow in a terminal.",
+    "args": ["--login"],
+    "env": { "KIMI_CODE_HOME": "/tmp/fake-folder" },
+    "_meta": {
+      "terminal-auth": {
+        "type": "terminal",
+        "label": "Login",
+        "command": "/tmp/fake-prefix/bin/kimi",
+        "args": ["login"],
+        "env": { "KIMI_CODE_HOME": "/tmp/fake-folder" }
+      }
+    }
+  }
+]

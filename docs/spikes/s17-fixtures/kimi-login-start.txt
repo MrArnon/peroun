@@ -1,0 +1,4 @@
+Opening browser for device login: https://login.example.test/authorize_device?user_code=FAKE-0000
+If the browser did not open, paste the URL above and enter code: FAKE-0000
+Code expires in 1800s.
+Waiting for authorization to complete…

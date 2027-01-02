@@ -1,0 +1,2 @@
+API key configured - sk-FAKE-***-0000
+Authentication is checked when you send a request.

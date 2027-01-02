@@ -1,0 +1,5 @@
+Follow these steps to sign in using device code authorization:
+1. Open this link in your browser and sign in to your account
+   https://auth.example.test/device
+2. Enter this one-time code (expires in 15 minutes)
+   FAKE-0CODE
