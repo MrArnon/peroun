@@ -5,6 +5,8 @@ import type { PtyExit } from "../../src/api";
 import type AccountSignInType from "../../src/profiles/AccountSignIn";
 import { account, accountListeners, resetAccount, status } from "../p10-account/helpers";
 import { mocks, resetApi } from "../workspace/helpers";
+// Loads the mocked api now, so its factory's reset runs before a case sets the world.
+import "../../src/api";
 
 export type Props = ComponentProps<typeof AccountSignInType>;
 type OwnAnswer = { state: string; account: string | null };
