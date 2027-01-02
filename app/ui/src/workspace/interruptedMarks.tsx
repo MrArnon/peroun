@@ -40,6 +40,16 @@ const watch = (f: () => void) => {
   };
 };
 
+/** The record as this window holds it now, without asking for the list. */
+export const interruptedRecord = (k: Key) => records?.find((r) => same(r, k));
+
+export const subscribeInterrupted = (f: () => void) => {
+  told.add(f);
+  return () => {
+    told.delete(f);
+  };
+};
+
 /** This window's record for one listed session; the list is asked once per window. */
 export const useInterrupted = (k: Key): Interrupted | undefined =>
   useSyncExternalStore(watch, () => records)?.find((r) => same(r, k));
