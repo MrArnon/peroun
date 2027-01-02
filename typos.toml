@@ -13,8 +13,9 @@ extend-exclude = [
 [default]
 # a streamed fragment of "Omega", words split by control characters or an escape in test data,
 # the output-format switch of the Windows process list, a word split by a direction mark, and
-# fake JSON web tokens
+# fake JSON web tokens, and a fake code split across two reads
 extend-ignore-re = [
+  '"FAKE-OT"',
   '(?:text|visible): "Ome"',
   'pic\\u\{8\}ture',
   '\[31mke',
