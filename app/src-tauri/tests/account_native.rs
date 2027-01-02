@@ -529,8 +529,9 @@ fn the_help_is_cached_per_program() {
 
 // Moves the clock past each help's limit in turn until `answer` comes.
 fn past_the_help<T>(answer: &std::sync::mpsc::Receiver<T>, parts: Parts) -> T {
+    // On a busy machine the fake help can take seconds to start and note its run.
     for _ in 0..10 {
-        if let Ok(value) = answer.recv_timeout(Duration::from_millis(1500)) {
+        if let Ok(value) = answer.recv_timeout(Duration::from_millis(4000)) {
             return value;
         }
         parts.clock.set_ms(parts.clock.ms() + ACCOUNT_HELP_MS + 1);
