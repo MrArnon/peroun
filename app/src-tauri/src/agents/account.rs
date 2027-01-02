@@ -106,8 +106,10 @@ const TEXT_NO_PROGRAM: &str = "The agent program was not found";
 const TEXT_NO_FOLDER: &str = "This connection's folder cannot be used";
 pub(crate) const WHY_NO_PROGRAM: &str = "the agent program was not found";
 const WHY_NO_FOLDER: &str = "its folder cannot be used";
-const TEXT_ANYWAY: &str = "If it is still signed in, sign it out in a terminal first. Delete the \
-                           connection and move its folder to the Trash anyway?";
+const TEXT_ANYWAY: &str = "If it is still signed in, sign it out in a terminal first.";
+const TRASH_ANYWAY: &str = "Delete the connection and move its folder to the Trash anyway?";
+pub(crate) const FOR_GOOD_ANYWAY: &str =
+    "Delete the connection and remove its folder for good anyway?";
 const DELETE_ANYWAY: &str = "Delete anyway";
 const TEXT_STARTING: &str = "Peroun is still starting";
 const TEXT_NOT_A_CODE: &str = "This does not look like a sign-in code.";
@@ -863,9 +865,19 @@ fn account_name(store: &ProfileStore, id: &str) -> Result<String, String> {
 }
 
 pub(crate) fn confirm_anyway(consent: &dyn EditConsent, name: &str, why: &str) -> bool {
+    confirm_anyway_then(consent, name, why, TRASH_ANYWAY)
+}
+
+/// The second question, `closing` saying what happens to the folder.
+pub(crate) fn confirm_anyway_then(
+    consent: &dyn EditConsent,
+    name: &str,
+    why: &str,
+    closing: &str,
+) -> bool {
     let name = shown(name, true);
     let title = format!("Delete {name} without signing out?");
-    let text = format!("Peroun could not sign {name} out: {why}. {TEXT_ANYWAY}");
+    let text = format!("Peroun could not sign {name} out: {why}. {TEXT_ANYWAY} {closing}");
     consent.confirm_run(&title, &text)
 }
 
@@ -2067,7 +2079,7 @@ pub fn agent_sign_in_terminal_with(
 }
 
 /// Ends the connection's sign-in tab and forgets its address.
-fn end_agent_tab(hub: &PtyHub, tabs: &SignInTabs, profile_id: &str) {
+pub(crate) fn end_agent_tab(hub: &PtyHub, tabs: &SignInTabs, profile_id: &str) {
     let key = agent_key(profile_id);
     let _opening = lock(&tabs.opening);
     for (pty_id, tab) in tabs.all() {

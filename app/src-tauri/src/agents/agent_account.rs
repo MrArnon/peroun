@@ -33,6 +33,7 @@ pub(crate) const TEXT_NOT_FINISHED: &str = "The last sign-out did not finish; si
 const TEXT_UNSAFE: &str = "This connection's settings file could not be made safe";
 pub(crate) const TEXT_NOT_ALLOWED: &str = "This agent's program has not been allowed to run yet";
 const TEXT_NOT_AGENT: &str = "Not an agent connection";
+const WHY_NOT_ALLOWED: &str = "its program has not been allowed to run yet";
 
 /// What a connection's runs set and remove over the owner's environment.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -272,6 +273,33 @@ fn with_key(text: &str, fixed: &FixedConfig) -> String {
     lines.concat()
 }
 
+/// Whether a value opens an array or table it does not close on its line, so a later line that
+/// starts with `[` would not be a header.
+fn opens_value(value: &str) -> bool {
+    let (mut depth, mut quote, mut escaped) = (0i32, None, false);
+    for c in value.chars() {
+        match quote {
+            Some(q) => {
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' && q == '"' {
+                    escaped = true;
+                } else if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                '"' | '\'' => quote = Some(c),
+                '[' | '{' => depth += 1,
+                ']' | '}' => depth -= 1,
+                '#' => break,
+                _ => {}
+            },
+        }
+    }
+    depth > 0 || quote.is_some()
+}
+
 /// Only the bare key before the first header decides the store, and nothing can override it.
 fn config_is_safe(text: &str, fixed: &FixedConfig) -> bool {
     let want = format!("\"{}\"", fixed.value);
@@ -288,7 +316,10 @@ fn config_is_safe(text: &str, fixed: &FixedConfig) -> bool {
         let escaped =
             key.is_some_and(|k| k.contains('\\')) || (is_header(line) && t.contains('\\'));
         let profile = root && key.is_some_and(|k| k.trim_matches(['"', '\'']) == "profile");
-        let multi_line = root && (t.contains("\"\"\"") || t.contains("'''"));
+        let multi_line = root
+            && (t.contains("\"\"\"")
+                || t.contains("'''")
+                || value_of(line).is_some_and(opens_value));
         if t.contains(fixed.key) || escaped || profile || multi_line {
             return false;
         }
@@ -450,6 +481,16 @@ pub fn sign_out_with(
     name: &str,
     live: &dyn Fn(&str) -> bool,
 ) -> AgentSignedOut {
+    sign_out_allowing(deps, name, live, &|| Err(TEXT_NOT_ALLOWED.to_string()))
+}
+
+/// As `sign_out_with`; `allow` asks the program's first-run question, only when a run is next.
+fn sign_out_allowing(
+    deps: &AgentAccountDeps<'_>,
+    name: &str,
+    live: &dyn Fn(&str) -> bool,
+    allow: &dyn Fn() -> Result<(), String>,
+) -> AgentSignedOut {
     if live(&profile_of(deps.folder)) {
         return AgentSignedOut::refused(TEXT_SESSIONS.to_string());
     }
@@ -461,6 +502,20 @@ pub fn sign_out_with(
             message: None,
         };
     }
+    let allowed;
+    let runs = matches!(deps.spec.sign_out, SignOut::Args(_)) && !fresh(deps.folder, deps.spec);
+    let deps = if runs && !deps.consented {
+        if let Err(line) = allow() {
+            return AgentSignedOut::refused(line);
+        }
+        allowed = AgentAccountDeps {
+            consented: true,
+            ..*deps
+        };
+        &allowed
+    } else {
+        deps
+    };
     match sign_out_now(deps, name) {
         Ok(()) => AgentSignedOut {
             supported: true,
@@ -553,6 +608,18 @@ pub fn delete_with(
     consent: &dyn EditConsent,
     live: &dyn Fn(&str) -> bool,
 ) -> Result<bool, String> {
+    delete_because(store, id, deps, consent, live, None)
+}
+
+/// As `delete_with`; `why` says why there are no `deps` when the program was found.
+pub(crate) fn delete_because(
+    store: &ProfileStore,
+    id: &str,
+    deps: Option<&AgentAccountDeps<'_>>,
+    consent: &dyn EditConsent,
+    live: &dyn Fn(&str) -> bool,
+    why: Option<&str>,
+) -> Result<bool, String> {
     let profile = store.profile(id)?;
     let ProfileKind::AgentAccount { agent } = &profile.kind else {
         return Err(TEXT_NOT_AGENT.to_string());
@@ -568,19 +635,20 @@ pub fn delete_with(
     let here = peroun_agents::table::row(agent)
         .and_then(|row| peroun_agents::table::account_on(row, this_os()))
         .is_some();
-    let why = if here {
-        account::WHY_NO_PROGRAM
-    } else {
-        WHY_NOT_HERE
+    let why = match why {
+        _ if !here => WHY_NOT_HERE,
+        Some(why) => why,
+        None => account::WHY_NO_PROGRAM,
     };
+    let anyway = |why| account::confirm_anyway_then(consent, &name, why, account::FOR_GOOD_ANYWAY);
     match deps {
-        None if !account::confirm_anyway(consent, &name, why) => return Ok(false),
+        None if !anyway(why) => return Ok(false),
         None => {}
         Some(deps) if real_dir(deps.folder) => sign_out_now(deps, &name)?,
         Some(deps) => {
             let left = fs::symlink_metadata(deps.folder).is_ok();
             let args = matches!(deps.spec.sign_out, SignOut::Args(_));
-            if left && args && !account::confirm_anyway(consent, &name, WHY_NOT_OURS) {
+            if left && args && !anyway(WHY_NOT_OURS) {
                 return Ok(false);
             }
         }
@@ -590,9 +658,11 @@ pub fn delete_with(
         store.put_back(at, record)?;
         return Err(TEXT_SESSIONS.to_string());
     }
-    if account::own_entry(&folder) {
-        remove_for_good(&folder)
-            .map_err(|e| format!("Could not remove the folder of {name}: {e}"))?;
+    if account::own_entry(&folder)
+        && let Err(e) = remove_for_good(&folder)
+    {
+        store.put_back(at, record)?;
+        return Err(format!("Could not remove the folder of {name}: {e}"));
     }
     Ok(true)
 }
@@ -630,8 +700,8 @@ impl Parts {
 
 /// `ask` puts the program's first-run question when it is not consented yet.
 fn parts(app: &AppHandle, connection: &str, agent: &str, ask: bool) -> Result<Parts, String> {
-    use super::settings::{ensure_consent, login_path, pathext};
-    use peroun_agents::resolve::{Launch, Resolved, resolve};
+    use super::settings::{login_path, pathext};
+    use peroun_agents::resolve::{Resolved, resolve};
     let row = peroun_agents::table::row(agent).ok_or(TEXT_NOT_HERE)?;
     let spec = peroun_agents::table::account_on(row, this_os()).ok_or(TEXT_NOT_HERE)?;
     let store = app.try_state::<ProfileStore>().ok_or(TEXT_STARTING)?;
@@ -653,14 +723,7 @@ fn parts(app: &AppHandle, connection: &str, agent: &str, ask: bool) -> Result<Pa
     let mut consented = program.as_deref().is_some_and(|p| settings.is_consented(p));
     drop(settings);
     if let Some(program) = program.as_ref().filter(|_| ask && !consented) {
-        let launch = Launch {
-            agent_id: row.id.to_string(),
-            name: peroun_agents::table::command(row),
-            program: program.clone(),
-            args: Vec::new(),
-        };
-        let consent = super::consent::NativeConsent::new(app.clone());
-        ensure_consent(&agents, &launch, &consent)?;
+        allow(app, agent, program)?;
         consented = true;
     }
     Ok(Parts {
@@ -669,6 +732,23 @@ fn parts(app: &AppHandle, connection: &str, agent: &str, ask: bool) -> Result<Pa
         program,
         consented,
     })
+}
+
+/// The program's first-run question for its resolved path.
+fn allow(app: &AppHandle, agent: &str, program: &Path) -> Result<(), String> {
+    let row = peroun_agents::table::row(agent).ok_or(TEXT_NOT_HERE)?;
+    let spec = peroun_agents::table::account_on(row, this_os()).ok_or(TEXT_NOT_HERE)?;
+    let agents = app.try_state::<super::AgentsState>().ok_or(TEXT_STARTING)?;
+    let launch = peroun_agents::resolve::Launch {
+        agent_id: row.id.to_string(),
+        name: spec
+            .program
+            .map_or_else(|| peroun_agents::table::command(row), str::to_string),
+        program: program.to_path_buf(),
+        args: Vec::new(),
+    };
+    let consent = super::consent::NativeConsent::new(app.clone());
+    super::settings::ensure_consent(&agents, &launch, &consent)
 }
 
 /// Whether a session still open runs on the connection `profile`.
@@ -752,7 +832,7 @@ pub(crate) async fn sign_out(
         let runs = row
             .account
             .is_some_and(|spec| matches!(spec.sign_out, SignOut::Args(_)));
-        let parts = parts(&app, &connection, &agent, runs)?;
+        let parts = parts(&app, &connection, &agent, false)?;
         let program = match (&parts.program, runs) {
             (Some(program), _) => program.clone(),
             (None, false) => PathBuf::new(),
@@ -764,15 +844,8 @@ pub(crate) async fn sign_out(
         let consent = crate::editor::consent::NativeConsent(app.clone());
         let deps = parts.deps(&program, &consent, &peroun_edit::files::SystemTrash);
         let live = live_in(&app);
-        account::agent_sign_out_with(
-            &deps,
-            state.ptys(),
-            account::sign_in_tabs(),
-            &connection,
-            &name,
-            &live,
-        )
-        .answer()
+        account::end_agent_tab(state.ptys(), account::sign_in_tabs(), &connection);
+        sign_out_allowing(&deps, &name, &live, &|| allow(&app, &agent, &program)).answer()
     })
     .await
 }
@@ -794,21 +867,44 @@ pub(crate) async fn delete(app: AppHandle, id: String, agent: String) -> Result<
             (_, true) => Some(PathBuf::new()),
             _ => None,
         });
+        let why = parts
+            .as_ref()
+            .filter(|p| p.program.is_some() && program.is_none())
+            .map(|_| WHY_NOT_ALLOWED);
         let deps = parts
             .as_ref()
             .zip(program.as_deref())
             .map(|(p, program)| p.deps(program, &consent, &peroun_edit::files::SystemTrash));
-        account::agent_delete_with(
-            &store,
-            &id,
-            deps.as_ref(),
-            &consent,
-            &live,
-            state.ptys(),
-            account::sign_in_tabs(),
-        )
+        account::end_agent_tab(state.ptys(), account::sign_in_tabs(), &id);
+        delete_because(&store, &id, deps.as_ref(), &consent, &live, why)
     })
     .await
+}
+
+#[cfg(test)]
+mod config_checks {
+    use super::*;
+
+    const FIXED: FixedConfig = FixedConfig {
+        file: "config.toml",
+        key: "fake_store",
+        value: "file",
+    };
+
+    #[test]
+    fn a_root_value_left_open_is_refused() {
+        let safe =
+            "fake_store = \"file\"\nx = [1, [2]] # [\nname = \"[x\"\n[section]\nprofile = \"y\"\n";
+        assert!(config_is_safe(safe, &FIXED));
+        for text in [
+            "fake_store = \"file\"\nx = [\n[1],\n]\nprofile = \"other\"\n",
+            "fake_store = \"file\"\nx = [\r\n[1],\r\n]\r\n",
+            "fake_store = \"file\"\nx = { a = [\n",
+            "fake_store = \"file\"\nx = \"open\n",
+        ] {
+            assert!(!config_is_safe(text, &FIXED), "{text:?}");
+        }
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -832,5 +928,127 @@ mod tests {
         let row = peroun_agents::table::row("codex-acp").unwrap();
         let got = companion(row, "fake-companion", Some(&row_program), OsStr::new(""));
         assert_eq!(got, Some(near));
+    }
+
+    #[derive(Default)]
+    struct Asked(std::sync::Mutex<Vec<String>>);
+
+    impl EditConsent for Asked {
+        fn confirm_delete(&self, _: &str, _: Option<(u32, bool)>) -> bool {
+            true
+        }
+        fn confirm_discard(&self, _: &[String], _: &[String], _: bool) -> bool {
+            true
+        }
+        fn confirm_run(&self, _: &str, text: &str) -> bool {
+            self.0.lock().unwrap().push(text.to_string());
+            true
+        }
+    }
+
+    struct NoTrash;
+
+    impl Trash for NoTrash {
+        fn delete(&self, _: &Path) -> Result<(), peroun_edit::files::FileError> {
+            panic!("never the Trash")
+        }
+    }
+
+    const ID: &str = "conn-fake-codex";
+
+    fn saved(tmp: &tempfile::TempDir) -> (ProfileStore, PathBuf) {
+        let store = ProfileStore::new(
+            &tmp.path().join("profiles.json"),
+            Box::new(peroun_secrets::MemoryStore::new()),
+        );
+        let profile = crate::profiles::Profile {
+            id: ID.into(),
+            name: "Fake codex".into(),
+            kind: ProfileKind::AgentAccount {
+                agent: "codex-acp".into(),
+            },
+            models: None,
+            default_model: None,
+            has_secret: false,
+        };
+        store.save(profile, None).unwrap();
+        let (_, folder) = store.agent_account(ID).unwrap();
+        (store, folder)
+    }
+
+    #[test]
+    fn the_second_question_says_the_folder_goes_for_good() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, folder) = saved(&tmp);
+        let asked = Asked::default();
+        let why = Some(WHY_NOT_ALLOWED);
+        assert_eq!(
+            delete_because(&store, ID, None, &asked, &|_| false, why),
+            Ok(true)
+        );
+        let texts = asked.0.lock().unwrap().clone();
+        assert_eq!(texts.len(), 1, "{texts:?}");
+        assert!(texts[0].contains(WHY_NOT_ALLOWED), "{}", texts[0]);
+        assert!(texts[0].ends_with(account::FOR_GOOD_ANYWAY), "{}", texts[0]);
+        assert!(!texts[0].contains("Trash"), "{}", texts[0]);
+        assert!(fs::symlink_metadata(&folder).is_err(), "removed for good");
+
+        let default = Asked::default();
+        assert!(account::confirm_anyway(&default, "Fake", "fake reason"));
+        assert!(default.0.lock().unwrap()[0].ends_with("to the Trash anyway?"));
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_removed_keeps_the_connection() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, folder) = saved(&tmp);
+        let locked = folder.join("locked");
+        fs::create_dir(&locked).unwrap();
+        fs::write(locked.join("auth.json"), "{\"fake\":\"FAKE_0000\"}").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
+        let removable = fs::remove_file(locked.join("auth.json")).is_ok();
+        let answer = delete_with(&store, ID, None, &Asked::default(), &|_| false);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
+        if removable {
+            return;
+        }
+        assert!(answer.is_err(), "{answer:?}");
+        assert!(store.profile(ID).is_ok(), "the record is put back");
+    }
+
+    fn sign_out_of(folder: &Path, allow: &dyn Fn() -> Result<(), String>) -> AgentSignedOut {
+        let row = peroun_agents::table::row("codex-acp").unwrap();
+        let deps = AgentAccountDeps {
+            program: Path::new("/nonexistent/fake-codex"),
+            folder,
+            spec: peroun_agents::table::account_on(row, this_os()).unwrap(),
+            owner_env: &[],
+            consent: &Asked::default(),
+            trash: &NoTrash,
+            consented: false,
+        };
+        sign_out_allowing(&deps, "Fake codex", &|_| false, allow)
+    }
+
+    #[test]
+    fn the_first_run_question_comes_only_before_a_run() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (_store, folder) = saved(&tmp);
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let allow = || {
+            asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Err("fake refusal".to_string())
+        };
+        assert!(
+            sign_out_of(&folder, &allow).done,
+            "a fresh folder needs no run"
+        );
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+        fs::write(folder.join("auth.json"), "{\"fake\":\"FAKE_0000\"}").unwrap();
+        let refused = sign_out_of(&folder, &allow);
+        assert_eq!(refused.message.as_deref(), Some("fake refusal"));
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }
