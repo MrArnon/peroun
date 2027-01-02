@@ -122,6 +122,7 @@ const recording = (fns: Record<string, Mock>) =>
         return (...args: unknown[]) => {
           calls.push([name, ...args]);
           const fn = fns[name];
+          if (!fn && /^on[A-Z]/.test(name)) return () => {};
           return fn ? fn(...args) : Promise.resolve(undefined);
         };
       },
