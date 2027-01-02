@@ -198,8 +198,9 @@ test("four_sessions_run_at_once_each_with_its_own_env", async () => {
   expect(claudeOptions).toHaveLength(1);
   const claude = (claudeOptions[0]?.env ?? {}) as Env;
   expect(claude.CLAUDE_CONFIG_DIR).toBe(claudeFolder);
-  expect(claude).not.toHaveProperty("CODEX_HOME");
-  expect(claude).not.toHaveProperty("KIMI_CODE_HOME");
+  // The default agent keeps the sidecar's own values (a test gate sets them); no connection's.
+  expect(claude.CODEX_HOME).toBe(process.env.CODEX_HOME);
+  expect(claude.KIMI_CODE_HOME).toBe(process.env.KIMI_CODE_HOME);
   expect(holds(claude, [codexFolder, kimiFolder])).toBe(false);
   unchanged();
 });
