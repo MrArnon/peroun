@@ -391,7 +391,8 @@ fn remember(path: &[PathBuf], env: Vec<(String, String)>) {
 /// whole environment is then [`login_env_for`] the merged PATH.
 ///
 /// The launch's read from [`start_programs_path`] is used, waiting for it at most `timeout`, when
-/// `env` has the launch's `SHELL`, home, PATH and system; otherwise the shell is read afresh.
+/// `env` has the launch's `SHELL`, home, PATH and system and that read succeeded; otherwise the
+/// shell is read afresh.
 pub fn with_login_shell(env: Env, timeout: Duration) -> (Env, Vec<(String, String)>) {
     let login = match kept_login(&env, timeout) {
         Some(kept) => kept,
@@ -497,7 +498,8 @@ fn same_launch(a: &Env, b: &Env) -> bool {
 }
 
 // The launch's read for an `env` equal to the launch's; a read still running after `wait` counts
-// as failed. `None` when there is no such read to use.
+// as failed. `None` when there is no such read to use, or the launch's read failed, so the caller
+// reads afresh.
 fn kept_login(env: &Env, wait: Duration) -> Option<Option<LoginShell>> {
     let same = match &*programs_state() {
         Programs::Reading(launch) | Programs::Read(launch, _) => same_launch(launch, env),
@@ -507,7 +509,8 @@ fn kept_login(env: &Env, wait: Duration) -> Option<Option<LoginShell>> {
         return None;
     }
     match &*read_by(wait) {
-        Programs::Read(_, login) => Some(login.clone()),
+        Programs::Read(_, Some(login)) => Some(Some(login.clone())),
+        Programs::Read(_, None) => None,
         _ => Some(None),
     }
 }
