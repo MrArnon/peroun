@@ -267,8 +267,12 @@ fn login_path_with(fresh: bool, compute: impl FnOnce() -> OsString) -> OsString 
 /// even when it ran a moment ago.
 pub(crate) fn search_path(fresh: bool) -> (OsString, Option<OsString>) {
     let path = login_path_with(fresh, || {
-        let (env, _) =
-            peroun_paths::with_login_shell(peroun_paths::Env::current(), LOGIN_SHELL_TIMEOUT);
+        let read = if fresh {
+            peroun_paths::shell::with_fresh_login_shell
+        } else {
+            peroun_paths::with_login_shell
+        };
+        let (env, _) = read(peroun_paths::Env::current(), LOGIN_SHELL_TIMEOUT);
         std::env::join_paths(&env.path).unwrap_or_default()
     });
     let pathext = cfg!(windows).then(|| OsString::from(peroun_agents::table::AGENT_PATHEXT));
