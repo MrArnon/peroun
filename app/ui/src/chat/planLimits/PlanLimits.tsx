@@ -78,6 +78,8 @@ function summary(l: PlanLimit): string {
 const ordered = (limits: PlanLimit[]) =>
   [...limits].sort((a, b) => ORDER.indexOf(a.window) - ORDER.indexOf(b.window));
 
+const HANDOVER_MS = 5_000;
+
 const shareOf = (l: PlanLimit) => (l.status === "reached" ? "limit reached" : share(l));
 
 /** "Continue at" once a reached limit names its reset, then "Continues at" with "Cancel". */
@@ -88,14 +90,18 @@ function Continue({ sessionKey, top }: { sessionKey: string; top: PlanLimit }) {
   const reset = top.status === "reached" ? top.resetsAt : null;
   const id = `${top.window}:${top.label}`;
   const said = useId();
-  const pressed = useRef(false);
+  // When the last press was; the store may answer it a render or more later.
+  const pressed = useRef(0);
   // The pressed button gives way to the other one, which takes the focus.
   const button = useCallback((el: HTMLButtonElement | null) => {
-    if (el && pressed.current) el.focus();
+    if (!el || !pressed.current) return;
+    if (performance.now() - pressed.current < HANDOVER_MS) el.focus();
+    pressed.current = 0;
   }, []);
+  const shown = pending !== null || (reset !== null && open);
   // A press whose button does not come back hands the focus to nothing later.
   useEffect(() => {
-    pressed.current = false;
+    if (!shown) pressed.current = 0;
   });
   useEffect(() => {
     if (reset !== null) moveContinue(sessionKey, continueAt(reset), id);
@@ -109,7 +115,7 @@ function Continue({ sessionKey, top }: { sessionKey: string; top: PlanLimit }) {
           type="button"
           aria-describedby={said}
           onClick={() => {
-            pressed.current = true;
+            pressed.current = performance.now();
             cancelToBox(sessionKey);
           }}
         >
@@ -128,7 +134,7 @@ function Continue({ sessionKey, top }: { sessionKey: string; top: PlanLimit }) {
       className="plan-limits-continue"
       onClick={() => {
         const box = boxes.get(sessionKey);
-        pressed.current = true;
+        pressed.current = performance.now();
         scheduleContinue(sessionKey, at, box?.get() ?? "", id);
         box?.set("");
       }}
