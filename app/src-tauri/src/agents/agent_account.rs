@@ -2,16 +2,37 @@
 //! sign-out and delete.
 
 use std::ffi::OsStr;
+use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
-use peroun_agents::table::{AccountSpec, AgentRow, StatusProbe, windows_extensions};
+use peroun_agents::table::{
+    AccountSpec, AgentRow, Answer, FixedConfig, SignOut, StatusProbe, windows_extensions,
+};
 use peroun_edit::files::Trash;
-use tauri::AppHandle;
+use peroun_paths::Os;
+use serde::Serialize;
+use tauri::{AppHandle, Manager};
 
-use super::account::{AccountState, AccountStatus};
+use super::account::{self, AccountDeps, AccountState, AccountStatus};
 use super::signin::{SignedOut, TerminalOpened};
 use crate::editor::consent::EditConsent;
+use crate::profiles::{ProfileKind, is_link, private_dir, write_private};
 use crate::{ProfileStore, PtySpec};
+
+pub const CLEARING_MARKER: &str = ".peroun-clearing";
+const CONFIG_MAX: u64 = 64 * 1024;
+const RUN_MS: u64 = 30_000;
+pub(crate) const TEXT_NOT_HERE: &str =
+    "Connections for this agent are not available on this system";
+const WHY_NOT_HERE: &str = "connections for this agent are not available on this system";
+const WHY_NOT_OURS: &str = "its folder is a link or not Peroun's own";
+pub(crate) const TEXT_SESSIONS: &str = "Close this connection's sessions first";
+pub(crate) const TEXT_NOT_FINISHED: &str = "The last sign-out did not finish; sign out again.";
+const TEXT_UNSAFE: &str = "This connection's settings file could not be made safe";
+pub(crate) const TEXT_NOT_ALLOWED: &str = "This agent's program has not been allowed to run yet";
+const TEXT_NOT_AGENT: &str = "Not an agent connection";
 
 /// What a connection's runs set and remove over the owner's environment.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -32,30 +53,309 @@ pub struct AgentAccountDeps<'a> {
     pub consented: bool,
 }
 
+/// A sign-out's answer, with the line that says why it did not finish.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSignedOut {
+    pub supported: bool,
+    pub done: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+impl AgentSignedOut {
+    fn refused(message: String) -> AgentSignedOut {
+        AgentSignedOut {
+            supported: true,
+            done: false,
+            message: Some(message),
+        }
+    }
+
+    /// The command's answer: a refusal with its line is an error the page shows.
+    pub(crate) fn answer(self) -> Result<SignedOut, String> {
+        match self.message {
+            Some(line) if !self.done => Err(line),
+            _ => Ok(SignedOut {
+                supported: self.supported,
+                done: self.done,
+            }),
+        }
+    }
+}
+
+pub(crate) fn this_os() -> Os {
+    if cfg!(windows) {
+        Os::Windows
+    } else if cfg!(target_os = "macos") {
+        Os::Macos
+    } else {
+        Os::Linux
+    }
+}
+
+fn same_name(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
+}
+
+fn has_prefix(name: &str, prefix: &str) -> bool {
+    let (name, prefix) = (name.as_bytes(), prefix.as_bytes());
+    name.len() >= prefix.len()
+        && if cfg!(windows) {
+            name[..prefix.len()].eq_ignore_ascii_case(prefix)
+        } else {
+            name.starts_with(prefix)
+        }
+}
+
 pub fn connection_env(
-    _folder: &Path,
-    _spec: &AccountSpec,
-    _owner_env: &[(String, String)],
+    folder: &Path,
+    spec: &AccountSpec,
+    owner_env: &[(String, String)],
 ) -> ConnectionEnv {
-    ConnectionEnv::default()
+    let mut set = vec![(
+        spec.home_var.to_string(),
+        folder.to_string_lossy().into_owned(),
+    )];
+    set.extend(
+        spec.fixed_env
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string())),
+    );
+    let unset_prefixes: Vec<String> = spec
+        .clear_env
+        .iter()
+        .filter_map(|entry| entry.strip_suffix('*'))
+        .filter(|prefix| !prefix.is_empty())
+        .map(str::to_string)
+        .collect();
+    let plain = spec.clear_env.iter().copied().filter(|e| !e.ends_with('*'));
+    let prefixed = owner_env
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .filter(|name| unset_prefixes.iter().any(|p| has_prefix(name, p)));
+    let mut unset: Vec<String> = Vec::new();
+    for name in plain.chain(prefixed) {
+        let kept = set.iter().any(|(k, _)| same_name(k, name));
+        if !kept && !unset.iter().any(|u| same_name(u, name)) {
+            unset.push(name.to_string());
+        }
+    }
+    ConnectionEnv {
+        set,
+        unset,
+        unset_prefixes,
+    }
 }
 
 /// The environment of a `Command` run for the connection.
-pub fn command_env(_env: &ConnectionEnv, _owner_env: &[(String, String)]) -> Vec<(String, String)> {
-    Vec::new()
+pub fn command_env(env: &ConnectionEnv, owner_env: &[(String, String)]) -> Vec<(String, String)> {
+    let removed = |name: &str| {
+        peroun_paths::is_nested_session_var(OsStr::new(name))
+            || env.unset.iter().any(|u| same_name(u, name))
+            || env.unset_prefixes.iter().any(|p| has_prefix(name, p))
+            || env.set.iter().any(|(k, _)| same_name(k, name))
+    };
+    owner_env
+        .iter()
+        .filter(|(name, _)| !removed(name))
+        .cloned()
+        .chain(env.set.iter().cloned())
+        .collect()
 }
 
 /// What the sign-in tab sets over Peroun's own environment.
-pub fn tab_env(_env: &ConnectionEnv) -> Vec<(String, String)> {
-    Vec::new()
+pub fn tab_env(env: &ConnectionEnv) -> Vec<(String, String)> {
+    env.set
+        .iter()
+        .cloned()
+        .chain(env.unset.iter().map(|name| (name.clone(), String::new())))
+        .collect()
 }
 
-pub fn write_fixed_config(_folder: &Path, _spec: &AccountSpec) -> Result<(), String> {
-    Err(crate::NOT_AVAILABLE.to_string())
+fn check_folder(folder: &Path) -> Result<(), String> {
+    let accounts = folder.parent().ok_or(WHY_NOT_OURS)?;
+    private_dir(folder, accounts)
 }
 
-pub fn read_answer(_spec: &StatusProbe, _code: i32, _out: &str) -> AccountState {
-    AccountState::Unknown
+pub fn write_fixed_config(folder: &Path, spec: &AccountSpec) -> Result<(), String> {
+    let Some(fixed) = spec.fixed_config else {
+        return Ok(());
+    };
+    check_folder(folder)?;
+    let path = folder.join(fixed.file);
+    let before = read_config(&path)?.unwrap_or_default();
+    write_private(&path, with_key(&before, &fixed).as_bytes())
+        .map_err(|_| TEXT_UNSAFE.to_string())?;
+    match read_config(&path)? {
+        Some(back) if config_is_safe(&back, &fixed) => Ok(()),
+        _ => Err(TEXT_UNSAFE.to_string()),
+    }
+}
+
+/// The file read through one handle opened without following a link: `None` when missing.
+fn read_config(path: &Path) -> Result<Option<String>, String> {
+    let refused = || TEXT_UNSAFE.to_string();
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(nix::libc::O_NOFOLLOW);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = match options.open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(refused()),
+    };
+    let meta = file.metadata().map_err(|_| refused())?;
+    if !meta.is_file() || is_link(&meta) || meta.len() > CONFIG_MAX {
+        return Err(refused());
+    }
+    let mut text = String::new();
+    file.take(CONFIG_MAX + 1)
+        .read_to_string(&mut text)
+        .map_err(|_| refused())?;
+    if text.len() as u64 > CONFIG_MAX {
+        return Err(refused());
+    }
+    Ok(Some(text))
+}
+
+fn is_header(line: &str) -> bool {
+    line.trim_start().starts_with('[')
+}
+
+/// A key/value line's key as written, quotes kept.
+fn key_of(line: &str) -> Option<&str> {
+    let t = line.trim();
+    if t.starts_with('#') || t.starts_with('[') {
+        return None;
+    }
+    t.split_once('=').map(|(key, _)| key.trim())
+}
+
+fn value_of(line: &str) -> Option<&str> {
+    key_of(line)?;
+    line.split_once('=').map(|(_, value)| value.trim())
+}
+
+/// The key's line before the first header replaced where it stands, else put first.
+fn with_key(text: &str, fixed: &FixedConfig) -> String {
+    let line = format!("{} = \"{}\"", fixed.key, fixed.value);
+    let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_string).collect();
+    let header = lines
+        .iter()
+        .position(|l| is_header(l))
+        .unwrap_or(lines.len());
+    match lines[..header]
+        .iter()
+        .position(|l| key_of(l) == Some(fixed.key))
+    {
+        Some(at) => {
+            let old = &lines[at];
+            let end = &old[old.trim_end_matches(['\r', '\n']).len()..];
+            lines[at] = format!("{line}{end}");
+        }
+        None => lines.insert(0, format!("{line}\n")),
+    }
+    lines.concat()
+}
+
+/// Only the bare key before the first header decides the store, and nothing can override it.
+fn config_is_safe(text: &str, fixed: &FixedConfig) -> bool {
+    let want = format!("\"{}\"", fixed.value);
+    let header = text.lines().position(is_header).unwrap_or(usize::MAX);
+    let mut ours = 0;
+    for (at, line) in text.lines().enumerate() {
+        let root = at < header;
+        let key = key_of(line);
+        if root && key == Some(fixed.key) && value_of(line) == Some(want.as_str()) {
+            ours += 1;
+            continue;
+        }
+        let t = line.trim();
+        let escaped =
+            key.is_some_and(|k| k.contains('\\')) || (is_header(line) && t.contains('\\'));
+        let profile = root && key.is_some_and(|k| k.trim_matches(['"', '\'']) == "profile");
+        let multi_line = root && (t.contains("\"\"\"") || t.contains("'''"));
+        if t.contains(fixed.key) || escaped || profile || multi_line {
+            return false;
+        }
+    }
+    ours == 1
+}
+
+fn marked(folder: &Path) -> bool {
+    fs::symlink_metadata(folder.join(CLEARING_MARKER)).is_ok()
+}
+
+/// Missing, or holding only the fixed file: a status run would write into it.
+fn fresh(folder: &Path, spec: &AccountSpec) -> bool {
+    let fixed = spec.fixed_config.map(|f| f.file);
+    match fs::read_dir(folder) {
+        Ok(entries) => entries
+            .flatten()
+            .all(|e| fixed.is_some_and(|f| e.file_name() == OsStr::new(f))),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+/// The folder checked and the fixed config written, before every run.
+pub(crate) fn prepare(deps: &AgentAccountDeps<'_>) -> Result<(), String> {
+    check_folder(deps.folder)?;
+    write_fixed_config(deps.folder, deps.spec)
+}
+
+fn run(deps: &AgentAccountDeps<'_>, args: &[&str]) -> Option<(i32, String)> {
+    let env = command_env(
+        &connection_env(deps.folder, deps.spec, deps.owner_env),
+        deps.owner_env,
+    );
+    let no_tab = |_: Option<&str>| Err(String::new());
+    let run_deps = AccountDeps {
+        program: deps.program,
+        env: &env,
+        open_url: &|_| {},
+        consent: deps.consent,
+        version: "",
+        now: &Instant::now,
+        open_tab: &no_tab,
+    };
+    account::run_answer(&run_deps, args, RUN_MS)
+}
+
+/// The signed-in answer, then the signed-out one, on lines with escapes and CR removed and
+/// leading spaces trimmed.
+pub fn read_answer(spec: &StatusProbe, code: i32, out: &str) -> AccountState {
+    let text = account::strip_escapes(out);
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|line| line.replace('\r', "").trim_start().to_string())
+        .collect();
+    let meets = |answer: &Answer| {
+        answer.exit == code
+            && answer
+                .line
+                .is_none_or(|want| lines.iter().any(|l| l.starts_with(want)))
+    };
+    if meets(&spec.signed_in) {
+        AccountState::SignedIn
+    } else if meets(&spec.signed_out) {
+        AccountState::SignedOut
+    } else {
+        AccountState::Unknown
+    }
 }
 
 /// A spec's companion: beside the row's found program first, then on `path`.
@@ -86,52 +386,311 @@ pub fn companion(
 #[cfg(unix)]
 fn runnable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]
 fn runnable(path: &Path) -> bool {
-    std::fs::metadata(path).is_ok_and(|m| m.is_file())
+    fs::metadata(path).is_ok_and(|m| m.is_file())
 }
 
-pub fn status_with(_deps: &AgentAccountDeps<'_>) -> AccountStatus {
+fn with_message(state: AccountState, message: &str) -> AccountStatus {
     AccountStatus {
-        state: AccountState::Unknown,
-        kind: None,
-        routed: None,
+        message: Some(message.to_string()),
+        ..AccountStatus::of(state)
     }
 }
 
-pub fn sign_in_tab_spec(_deps: &AgentAccountDeps<'_>) -> PtySpec {
-    PtySpec {
-        program: PathBuf::new(),
-        args: Vec::new(),
-        cwd: PathBuf::new(),
-        env: Vec::new(),
-        cols: 80,
-        rows: 24,
+pub fn status_with(deps: &AgentAccountDeps<'_>) -> AccountStatus {
+    if marked(deps.folder) {
+        return with_message(AccountState::Unknown, TEXT_NOT_FINISHED);
     }
+    if fresh(deps.folder, deps.spec) {
+        return AccountStatus::of(AccountState::SignedOut);
+    }
+    if !deps.consented {
+        return AccountStatus::of(AccountState::NotChecked);
+    }
+    if let Err(line) = prepare(deps) {
+        return with_message(AccountState::Unknown, &line);
+    }
+    match run(deps, deps.spec.status.args) {
+        Some((code, out)) => AccountStatus::of(read_answer(&deps.spec.status, code, &out)),
+        None => AccountStatus::unknown(),
+    }
+}
+
+/// The tab runs the program's sign-in in the owner's home, the connection's variables set and
+/// each cleared name blanked over the environment the tab inherits.
+pub fn sign_in_tab_spec(deps: &AgentAccountDeps<'_>) -> PtySpec {
+    let _ = prepare(deps);
+    let env = connection_env(deps.folder, deps.spec, deps.owner_env);
+    let mut tab = command_env(&env, deps.owner_env);
+    tab.extend(env.unset.iter().map(|name| (name.clone(), String::new())));
+    PtySpec {
+        program: deps.program.to_path_buf(),
+        args: deps.spec.sign_in.iter().map(|a| a.to_string()).collect(),
+        cwd: account::home_of(deps.owner_env).unwrap_or_else(std::env::temp_dir),
+        env: tab,
+        cols: 120,
+        rows: 40,
+    }
+}
+
+/// The connection a folder belongs to: its own name.
+fn profile_of(folder: &Path) -> String {
+    folder
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 pub fn sign_out_with(
-    _deps: &AgentAccountDeps<'_>,
-    _name: &str,
-    _live: &dyn Fn(&str) -> bool,
-) -> SignedOut {
-    SignedOut {
-        supported: false,
-        done: false,
+    deps: &AgentAccountDeps<'_>,
+    name: &str,
+    live: &dyn Fn(&str) -> bool,
+) -> AgentSignedOut {
+    if live(&profile_of(deps.folder)) {
+        return AgentSignedOut::refused(TEXT_SESSIONS.to_string());
+    }
+    let title = account::sign_out_title(name);
+    if !deps.consent.confirm_run(&title, account::TEXT_SIGN_OUT) {
+        return AgentSignedOut {
+            supported: true,
+            done: false,
+            message: None,
+        };
+    }
+    match sign_out_now(deps, name) {
+        Ok(()) => AgentSignedOut {
+            supported: true,
+            done: true,
+            message: None,
+        },
+        Err(line) => AgentSignedOut::refused(line),
     }
 }
 
+fn sign_out_now(deps: &AgentAccountDeps<'_>, name: &str) -> Result<(), String> {
+    let failed = |why: String| format!("Could not sign out of {name}: {why}");
+    let args = match deps.spec.sign_out {
+        SignOut::ClearFolder => return clear_folder(deps.folder).map_err(failed),
+        SignOut::Args(args) => args,
+    };
+    if fresh(deps.folder, deps.spec) {
+        return Ok(());
+    }
+    if !deps.consented {
+        return Err(TEXT_NOT_ALLOWED.to_string());
+    }
+    prepare(deps).map_err(failed)?;
+    match run(deps, args) {
+        Some((0, _)) => Ok(()),
+        Some((code, _)) => Err(failed(format!("the sign-out ended with code {code}"))),
+        None => Err(failed("the agent program did not answer".to_string())),
+    }
+}
+
+/// Removes every entry of the folder for good behind a marker, so a partial clear is never
+/// read as a state; the marker goes last.
+fn clear_folder(folder: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(folder) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.to_string()),
+        Ok(meta) if !meta.is_dir() || is_link(&meta) => return Err(WHY_NOT_OURS.to_string()),
+        Ok(_) => {}
+    }
+    let marker = folder.join(CLEARING_MARKER);
+    write_private(&marker, b"").map_err(|e| e.to_string())?;
+    let mut left = None;
+    for entry in fs::read_dir(folder).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if entry.file_name() == OsStr::new(CLEARING_MARKER) {
+            continue;
+        }
+        if let Err(e) = remove_for_good(&entry.path()) {
+            let shown = entry.file_name().to_string_lossy().into_owned();
+            left.get_or_insert(format!("{shown} could not be removed ({e})"));
+        }
+    }
+    if let Some(why) = left {
+        return Err(why);
+    }
+    fs::remove_file(&marker).map_err(|e| e.to_string())
+}
+
+/// A link goes as the link, a folder with everything in it; nothing outside is followed.
+fn remove_for_good(path: &Path) -> std::io::Result<()> {
+    let meta = fs::symlink_metadata(path)?;
+    if is_link(&meta) {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+            if meta.file_attributes() & FILE_ATTRIBUTE_DIRECTORY != 0 {
+                return fs::remove_dir(path);
+            }
+        }
+        return fs::remove_file(path);
+    }
+    if meta.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    }
+}
+
+fn real_dir(folder: &Path) -> bool {
+    fs::symlink_metadata(folder).is_ok_and(|m| m.is_dir() && !is_link(&m))
+}
+
+/// Asks, signs the connection out, removes its record, then its folder for good. A session on
+/// it, before or while the record is away, keeps both.
 pub fn delete_with(
-    _store: &ProfileStore,
-    _id: &str,
-    _deps: Option<&AgentAccountDeps<'_>>,
-    _consent: &dyn EditConsent,
-    _live: &dyn Fn(&str) -> bool,
+    store: &ProfileStore,
+    id: &str,
+    deps: Option<&AgentAccountDeps<'_>>,
+    consent: &dyn EditConsent,
+    live: &dyn Fn(&str) -> bool,
 ) -> Result<bool, String> {
-    Err(crate::NOT_AVAILABLE.to_string())
+    let profile = store.profile(id)?;
+    let ProfileKind::AgentAccount { agent } = &profile.kind else {
+        return Err(TEXT_NOT_AGENT.to_string());
+    };
+    let name = profile.name.clone();
+    if live(id) {
+        return Err(TEXT_SESSIONS.to_string());
+    }
+    if !consent.confirm_delete(&name, None) {
+        return Ok(false);
+    }
+    let folder = store.account_dir(id).ok_or(WHY_NOT_OURS)?;
+    let here = peroun_agents::table::row(agent)
+        .and_then(|row| peroun_agents::table::account_on(row, this_os()))
+        .is_some();
+    let why = if here {
+        account::WHY_NO_PROGRAM
+    } else {
+        WHY_NOT_HERE
+    };
+    match deps {
+        None if !account::confirm_anyway(consent, &name, why) => return Ok(false),
+        None => {}
+        Some(deps) if real_dir(deps.folder) => sign_out_now(deps, &name)?,
+        Some(deps) => {
+            let left = fs::symlink_metadata(deps.folder).is_ok();
+            let args = matches!(deps.spec.sign_out, SignOut::Args(_));
+            if left && args && !account::confirm_anyway(consent, &name, WHY_NOT_OURS) {
+                return Ok(false);
+            }
+        }
+    }
+    let (at, record) = store.take(id)?;
+    if live(id) {
+        store.put_back(at, record)?;
+        return Err(TEXT_SESSIONS.to_string());
+    }
+    if account::own_entry(&folder) {
+        remove_for_good(&folder)
+            .map_err(|e| format!("Could not remove the folder of {name}: {e}"))?;
+    }
+    Ok(true)
+}
+
+const TEXT_STARTING: &str = "Peroun is still starting";
+const TEXT_NO_PROGRAM: &str = "The agent program was not found";
+
+/// What a command finds for a connection: its row's spec here, its folder, the program it runs
+/// and whether that program may run unasked.
+struct Parts {
+    spec: &'static AccountSpec,
+    folder: PathBuf,
+    program: Option<PathBuf>,
+    consented: bool,
+}
+
+impl Parts {
+    fn deps<'a>(
+        &'a self,
+        program: &'a Path,
+        consent: &'a dyn EditConsent,
+        trash: &'a dyn Trash,
+    ) -> AgentAccountDeps<'a> {
+        AgentAccountDeps {
+            program,
+            folder: &self.folder,
+            spec: self.spec,
+            owner_env: account::owner_env(),
+            consent,
+            trash,
+            consented: self.consented,
+        }
+    }
+}
+
+/// `ask` puts the program's first-run question when it is not consented yet.
+fn parts(app: &AppHandle, connection: &str, agent: &str, ask: bool) -> Result<Parts, String> {
+    use super::settings::{ensure_consent, login_path, pathext};
+    use peroun_agents::resolve::{Launch, Resolved, resolve};
+    let row = peroun_agents::table::row(agent).ok_or(TEXT_NOT_HERE)?;
+    let spec = peroun_agents::table::account_on(row, this_os()).ok_or(TEXT_NOT_HERE)?;
+    let store = app.try_state::<ProfileStore>().ok_or(TEXT_STARTING)?;
+    let (_, folder) = store.agent_account(connection)?;
+    let agents = app.try_state::<super::AgentsState>().ok_or(TEXT_STARTING)?;
+    let path = login_path(false);
+    let settings = agents
+        .settings
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let found = match resolve(&settings, row.id, &path, pathext()) {
+        Resolved::Ready(launch) | Resolved::NeedsConsent(launch) => Some(launch.program),
+        _ => None,
+    };
+    let program = match spec.program {
+        Some(name) => companion(row, name, found.as_deref(), &path),
+        None => found,
+    };
+    let mut consented = program.as_deref().is_some_and(|p| settings.is_consented(p));
+    drop(settings);
+    if let Some(program) = program.as_ref().filter(|_| ask && !consented) {
+        let launch = Launch {
+            agent_id: row.id.to_string(),
+            name: peroun_agents::table::command(row),
+            program: program.clone(),
+            args: Vec::new(),
+        };
+        let consent = super::consent::NativeConsent::new(app.clone());
+        ensure_consent(&agents, &launch, &consent)?;
+        consented = true;
+    }
+    Ok(Parts {
+        spec,
+        folder,
+        program,
+        consented,
+    })
+}
+
+/// Whether a session still open runs on the connection `profile`.
+fn live_in(app: &AppHandle) -> impl Fn(&str) -> bool + '_ {
+    move |profile: &str| {
+        app.try_state::<crate::agent::commands::AgentState>()
+            .is_some_and(|state| {
+                state
+                    .host()
+                    .list()
+                    .iter()
+                    .any(|s| s.profile_id.as_deref() == Some(profile) && s.state != "closed")
+            })
+    }
+}
+
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// `account_auth_status` for a connection of `agent`.
@@ -139,15 +698,25 @@ pub(crate) async fn auth_status(
     app: AppHandle,
     connection: String,
     agent: String,
-    during: Option<bool>,
+    _during: Option<bool>,
     check: Option<bool>,
 ) -> Result<AccountStatus, String> {
-    let _ = (app, connection, agent, during, check);
-    Ok(AccountStatus {
-        state: AccountState::Unknown,
-        kind: None,
-        routed: None,
+    blocking(move || {
+        let parts = parts(&app, &connection, &agent, check == Some(true))?;
+        let Some(program) = parts.program.as_deref() else {
+            if fresh(&parts.folder, parts.spec) && !marked(&parts.folder) {
+                return Ok(AccountStatus::of(AccountState::SignedOut));
+            }
+            return Ok(with_message(AccountState::Unknown, TEXT_NO_PROGRAM));
+        };
+        let consent = crate::editor::consent::NativeConsent(app.clone());
+        Ok(status_with(&parts.deps(
+            program,
+            &consent,
+            &peroun_edit::files::SystemTrash,
+        )))
     })
+    .await
 }
 
 /// `account_sign_in_terminal` for a connection of `agent`.
@@ -156,8 +725,20 @@ pub(crate) async fn sign_in_terminal(
     connection: String,
     agent: String,
 ) -> Result<TerminalOpened, String> {
-    let _ = (app, connection, agent);
-    Err(crate::NOT_AVAILABLE.to_string())
+    blocking(move || {
+        let parts = parts(&app, &connection, &agent, true)?;
+        let program = parts.program.as_deref().ok_or(TEXT_NO_PROGRAM)?;
+        let state = app.try_state::<crate::AppState>().ok_or(TEXT_STARTING)?;
+        let consent = crate::editor::consent::NativeConsent(app.clone());
+        let deps = parts.deps(program, &consent, &peroun_edit::files::SystemTrash);
+        account::agent_sign_in_terminal_with(
+            &deps,
+            state.ptys(),
+            account::sign_in_tabs(),
+            &connection,
+        )
+    })
+    .await
 }
 
 /// `account_sign_out` for a connection of `agent`.
@@ -166,17 +747,68 @@ pub(crate) async fn sign_out(
     connection: String,
     agent: String,
 ) -> Result<SignedOut, String> {
-    let _ = (app, connection, agent);
-    Ok(SignedOut {
-        supported: false,
-        done: false,
+    blocking(move || {
+        let row = peroun_agents::table::row(&agent).ok_or(TEXT_NOT_HERE)?;
+        let runs = row
+            .account
+            .is_some_and(|spec| matches!(spec.sign_out, SignOut::Args(_)));
+        let parts = parts(&app, &connection, &agent, runs)?;
+        let program = match (&parts.program, runs) {
+            (Some(program), _) => program.clone(),
+            (None, false) => PathBuf::new(),
+            (None, true) => return Err(TEXT_NO_PROGRAM.to_string()),
+        };
+        let store = app.try_state::<ProfileStore>().ok_or(TEXT_STARTING)?;
+        let name = store.profile(&connection)?.name;
+        let state = app.try_state::<crate::AppState>().ok_or(TEXT_STARTING)?;
+        let consent = crate::editor::consent::NativeConsent(app.clone());
+        let deps = parts.deps(&program, &consent, &peroun_edit::files::SystemTrash);
+        let live = live_in(&app);
+        account::agent_sign_out_with(
+            &deps,
+            state.ptys(),
+            account::sign_in_tabs(),
+            &connection,
+            &name,
+            &live,
+        )
+        .answer()
     })
+    .await
 }
 
-/// `delete_account` for a connection of `agent`.
+/// `delete_account` for a connection of `agent`: off its systems, or with no program that may
+/// run, it asks the second question and removes the connection with no run.
 pub(crate) async fn delete(app: AppHandle, id: String, agent: String) -> Result<bool, String> {
-    let _ = (app, id, agent);
-    Err(crate::NOT_AVAILABLE.to_string())
+    blocking(move || {
+        let store = app.try_state::<ProfileStore>().ok_or(TEXT_STARTING)?;
+        let state = app.try_state::<crate::AppState>().ok_or(TEXT_STARTING)?;
+        let consent = account::DeleteConsent(crate::editor::consent::NativeConsent(app.clone()));
+        let live = live_in(&app);
+        let parts = parts(&app, &id, &agent, false).ok();
+        let clears = parts
+            .as_ref()
+            .is_some_and(|p| matches!(p.spec.sign_out, SignOut::ClearFolder));
+        let program = parts.as_ref().and_then(|p| match (&p.program, clears) {
+            (Some(program), _) if p.consented => Some(program.clone()),
+            (_, true) => Some(PathBuf::new()),
+            _ => None,
+        });
+        let deps = parts
+            .as_ref()
+            .zip(program.as_deref())
+            .map(|(p, program)| p.deps(program, &consent, &peroun_edit::files::SystemTrash));
+        account::agent_delete_with(
+            &store,
+            &id,
+            deps.as_ref(),
+            &consent,
+            &live,
+            state.ptys(),
+            account::sign_in_tabs(),
+        )
+    })
+    .await
 }
 
 #[cfg(all(test, unix))]
@@ -188,11 +820,11 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("fake:bin");
-        std::fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(&dir).unwrap();
         let write = |name: &str| {
             let file = dir.join(name);
-            std::fs::write(&file, "#!/bin/sh\n").unwrap();
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            fs::write(&file, "#!/bin/sh\n").unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
             file
         };
         let row_program = write("fake-row");
