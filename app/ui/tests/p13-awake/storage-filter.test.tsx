@@ -35,8 +35,15 @@ afterEach(() => {
   localStorage.clear();
 });
 
+const loaded = () =>
+  act(async () => {
+    await import("../../src/workspace/awakeReport");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
 test("other_keys_from_other_windows_do_not_rerender", async () => {
   render(<Host />);
+  await loaded();
   const before = renders;
   stored("peroun.fakeDraft");
   stored("peroun.fakeLayout");

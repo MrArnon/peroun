@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import type { PowerView } from "./agent-types";
 import { AgentBadge, AgentsContext, agentName } from "./agents/AgentBadge";
-import { type IndexStatus, indexStatus, onIndexUpdated, onPowerState, powerState } from "./api";
+import { type IndexStatus, indexStatus, onIndexUpdated } from "./api";
 import { Icon } from "./ui/icons";
 import { osName } from "./ui/platform";
 
@@ -27,18 +27,13 @@ export function StatusBar({ profile, agent, needYou = 0, onCycleNeedYou, onShowA
   const [power, setPower] = useState<PowerView | null>(null);
 
   useEffect(() => {
-    // null once unmounted; a pushed state wins over the first read.
+    // null once unmounted
     let off: (() => void) | null | undefined;
-    Promise.resolve()
-      .then(() => {
-        if (off === null) return;
-        off = onPowerState(setPower);
-        return powerState();
+    import("./workspace/awakeReport")
+      .then((m) => {
+        if (off !== null) off = m.watchPower(setPower);
       })
-      .then(
-        (v) => v && setPower((cur) => cur ?? v),
-        () => {},
-      );
+      .catch(() => {});
     return () => {
       off?.();
       off = null;
