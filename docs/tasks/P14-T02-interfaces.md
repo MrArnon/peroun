@@ -194,3 +194,17 @@ handler answers the start's promise); `the_p14_scenes_are_named`.
 
 `cargo xtask check --fast`; clippy; `cargo xtask windows-check`; `cd app/ui && npx vitest run &&
 npx tsc --noEmit`; `cd sidecar && npx vitest run`; the first chunk within its 100 B share.
+
+## Record
+
+- **First chunk** by the gate's encoder (`xtask::budget::measure`, from a scratch program):
+  173,202 B at the base `b9ab5360`, **173,181 B** after (−21 B of the 100 B share). Room under
+  173,610 B: 429 B.
+- **Lazy chunks**, base then after: `AccountSignIn` 3,641 / 3,649 B, `ProfileForm` 2,433 /
+  2,442 B, `SignInGuide` 2,518 / 2,518 B, `NewSessionDialog` 2,802 / 2,802 B, `accountApi`
+  428 / 484 B (its 1 KiB budget kept); `SignInChooser` not built yet.
+- **Budgets written**: `SignInChooser` 4 (new). `AccountSignIn` 4, `ProfileForm` 4,
+  `SignInGuide` 3 and `NewSessionDialog` 3 stay: earlier tests pin them (the `interfaces-10`,
+  `interfaces-11` and `p10-account` lazy tests, and `xtask/tests/lazy_budgets_dir.rs`), so the
+  raises to 5, 6, 4 and 4 wait for the controller's ruling on those tests. Every chunk is under
+  its kept budget today.
