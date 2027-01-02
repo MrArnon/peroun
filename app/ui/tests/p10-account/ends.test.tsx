@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ProfilesPanel } from "../../src/profiles/ProfilesPanel";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
+import { chooseWhere, offer, SIGN_IN } from "../helpers/chooser";
 import { mocks, resetApi } from "../workspace/helpers";
 import {
   account,
@@ -21,7 +22,7 @@ vi.mock("../../src/profiles/accountApi", async () => (await import("./helpers"))
 const AccountSignIn = (await import("../../src/profiles/AccountSignIn")).default;
 
 const opener = { open: vi.fn(), focus: vi.fn() };
-const signInButton = () => screen.queryByRole("button", { name: /^Sign in/ });
+const signInButton = () => screen.queryByRole("button", { name: SIGN_IN });
 
 const mount = (connection: string, place: "row" | "card") =>
   render(
@@ -32,6 +33,7 @@ const mount = (connection: string, place: "row" | "card") =>
 
 beforeEach(() => {
   resetApi();
+  offer("acct-fake-1");
   resetAccount();
   opener.open.mockReset();
   localStorage.clear();
@@ -110,6 +112,7 @@ test("open_again_restarts_the_sign_in_with_the_same_choice", async () => {
   await act(async () => {
     fireEvent.click(button);
   });
+  await chooseWhere();
   const choice = await screen.findByRole("button", { name: CHOICES[1].label });
   await act(async () => {
     fireEvent.click(choice);
@@ -152,12 +155,12 @@ test("each_row_says_whose_buttons_they_are", async () => {
   ]);
   mocks.profilesDefaultGet = account.profilesDefaultGet;
   render(<ProfilesPanel />);
-  await waitFor(() => expect(screen.getAllByRole("button", { name: /^Sign in/ })).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByRole("button", { name: SIGN_IN })).toHaveLength(2));
   const described = (name: RegExp) =>
     screen.getAllByRole("button", { name }).map((b) => b.getAttribute("aria-describedby"));
   const owners = (name: RegExp) =>
     described(name).map((id) => (id ? document.getElementById(id)?.textContent : null));
-  expect(owners(/^Sign in/)).toEqual(["Use my settings", "Fake subscription"]);
+  expect(owners(SIGN_IN)).toEqual(["Use my settings", "Fake subscription"]);
   expect(owners(/^Sign out/)).toEqual(["Use my settings", "Fake subscription"]);
   expect(owners(/Make default/)).toEqual(["Fake subscription"]);
 });

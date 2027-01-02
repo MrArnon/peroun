@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
+import { chooseWhere, offer } from "../helpers/chooser";
 import { resetApi } from "../workspace/helpers";
 import {
   ADDRESS,
@@ -25,12 +26,14 @@ const AccountSignIn = (await import("../../src/profiles/AccountSignIn")).default
 const opener = { open: vi.fn(), focus: vi.fn() };
 const WAITING = "Waiting for you to finish in the browser…";
 
-const row = (connection = "inherit") =>
-  render(
+const row = (connection = "inherit") => {
+  offer(connection);
+  return render(
     <TerminalOpener.Provider value={opener}>
       <AccountSignIn connection={connection} place="row" />
     </TerminalOpener.Provider>,
   );
+};
 
 const openPanel = async (connection = "inherit") => {
   row(connection);
@@ -38,6 +41,7 @@ const openPanel = async (connection = "inherit") => {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /^Sign in/ }));
   });
+  await chooseWhere();
   return screen.findByRole("dialog");
 };
 
@@ -103,6 +107,7 @@ test("no_choices_go_straight_to_a_terminal", async () => {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /^Sign in/ }));
   });
+  await chooseWhere();
   await waitFor(() => expect(account.accountSignInTerminal).toHaveBeenCalledTimes(1));
   expect(account.accountSignInTerminal).toHaveBeenCalledWith("acct-fake-tab", null);
   await waitFor(() => expect(opener.open).toHaveBeenCalledWith(FALLBACK.ptyId, FALLBACK.title));

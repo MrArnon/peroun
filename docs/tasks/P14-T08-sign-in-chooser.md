@@ -118,3 +118,24 @@ here loads lazily: the first chunk gets 0 B from this lane.
 
 `cd app/ui && npx vitest run && npx tsc --noEmit`; `cargo xtask check --fast` (the bundle
 budget: `SignInChooser` 4, `AccountSignIn` 5, `SignInGuide` 4 KiB; the first chunk unchanged).
+
+## Record
+
+- **First chunk** by the gate's encoder (`xtask::budget::measure`'s `Compression::best()`, from a
+  scratch program): 173,181 B at the base `d4211709`, 173,201 B after. The built file is the
+  same byte for byte once the lazy chunks' hashed names are masked: 0 B from this lane; the
+  +20 B are the new hashes. Room under 173,610 B: 409 B.
+- **Lazy chunks**, base then after: `AccountSignIn` 3,649 / **5,057 B** of 5 KiB (63 B left),
+  `SignInGuide` 2,518 / 3,095 B of 4 KiB, `SignInChooser` new, 2,419 B of 4 KiB (its CSS
+  313 B).
+- **Harness fix**: `tests/p14-sign-in/harness.tsx` imports the mocked `src/api` when it loads, so
+  the mock's factory (which resets its answers) runs before `resetAll` sets the world; without it
+  the first mount of each file read the default profile list. No assertion changed.
+- **Fix round 1** (gate encoder): first chunk 173,193 B, the same 550,327 raw bytes as before
+  the round (0 B from this lane). `AccountSignIn` 5,070 B of 5 KiB (50 B left), `SignInGuide`
+  3,093 B, `SignInChooser` 2,487 B. Lane tests for the round: `tests/p14-sign-in-fix/`.
+- **Fix round 2**: the earlier sign-in tests press "Sign in…" and then pick the chooser's focused
+  entry (`tests/helpers/chooser.ts`: `chooseWhere`, `offer` for the pressed connection, `SIGN_IN`
+  without "Sign in somewhere else…"); the shared account mock answers no agent rows when a case
+  sets none; the 1.1 and 1.1.1 demo sign-in steps pass through the chooser (`pickWhere`). No
+  expectation changed. First chunk 173,196 B (hash names only); `SignInChooser` 2,507 B.

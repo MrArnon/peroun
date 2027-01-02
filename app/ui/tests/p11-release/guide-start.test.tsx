@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCOUNT_STATUS_POLL_MS } from "../../src/releaseLimits";
+import { chooseWhere, offer } from "../helpers/chooser";
 import { account, flush, resetAccount, status } from "../p10-account/helpers";
 import { listeners, live } from "../workspace/helpers";
 import { ALPHA, mocks, renderApp, resetAll } from "./harness";
@@ -55,6 +56,7 @@ beforeEach(() => {
     code: null,
   });
   mocks.ptyList.mockResolvedValue([{ id: PTY, sessionId: "", exited: null, title: TITLE }]);
+  offer(CONNECTION);
 });
 
 afterEach(() => {
@@ -76,6 +78,7 @@ test("the_guide_starts_the_waiting_session_end_to_end", async () => {
   await act(async () => {
     fireEvent.click(signIn);
   });
+  await chooseWhere();
   await waitFor(() => expect(account.accountSignInTerminal).toHaveBeenCalledTimes(1));
   expect(account.accountSignInTerminal.mock.calls[0][0]).toBe(CONNECTION);
   expect(await screen.findByRole("tab", { name: new RegExp(TITLE) })).toBeInTheDocument();

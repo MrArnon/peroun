@@ -1,5 +1,6 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { chooseWhere } from "../helpers/chooser";
 import { account, flush, resetAccount, status, waitText } from "../p10-account/helpers";
 import { choose, dialog, signInButton, T } from "../p11-sign-in/harness";
 import { body, click, expectFolded, renderSettings, toggle } from "../p12-settings/helpers";
@@ -40,6 +41,7 @@ test("a_sign_in_in_settings_survives_a_fold_end_to_end", async () => {
   const row = (signInButton(connections) as HTMLElement).closest("li") as HTMLElement;
   expect(connections.contains(row)).toBe(true);
   await click(signInButton(connections) as HTMLElement);
+  await chooseWhere();
   await screen.findByRole("dialog");
   await choose();
   await waitText(T.waiting, dialog());

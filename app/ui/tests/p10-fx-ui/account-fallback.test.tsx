@@ -4,6 +4,7 @@ import type { PtyExit } from "../../src/api";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
 import NoticeSlot from "../../src/workspace/toast/NoticeSlot";
 import { type NoticeAsk, onNoticeAsked } from "../../src/workspace/toast/signal";
+import { chooseWhere, offer } from "../helpers/chooser";
 import {
   account,
   CHOICES,
@@ -87,11 +88,13 @@ afterEach(async () => {
 });
 
 async function fallBackFromTheRow(connection: string) {
+  offer(connection);
   mount("row", connection);
   await waitText("Not signed in");
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /^Sign in/ }));
   });
+  await chooseWhere();
   const choice = await screen.findByRole("button", { name: CHOICES[0].label });
   await act(async () => {
     fireEvent.click(choice);

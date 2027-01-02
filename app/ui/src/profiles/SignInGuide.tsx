@@ -1,9 +1,10 @@
 // The guide beside a sign-in that waits: its steps, the code field and the terminal's state.
 import { type FormEvent, type JSX, useContext, useEffect, useId, useRef, useState } from "react";
-import type { PtyExit } from "../api";
+import { agentsAuthStatus } from "../agents/agentsApi";
+import { onPtyExit, type PtyExit } from "../api";
 import { ACCOUNT_CODE_MAX, ACCOUNT_CODE_MIN, ACCOUNT_STATUS_POLL_MS } from "../releaseLimits";
 import { TerminalOpener } from "../workspace/terminalOpener";
-import { onTabExit, REFUSED } from "./AccountSignIn";
+import { OWN_UNKNOWN, onTabExit, ownLine, REFUSED } from "./AccountSignIn";
 import {
   accountAuthStatus,
   accountSignInCode,
@@ -282,23 +283,11 @@ function useTabState(connection: string, ptyId: string, done: () => void): Seen 
   return seen;
 }
 
-function TabGuide({
-  connection,
-  tab,
-  onEnd,
-}: {
-  connection: string;
-  tab: Tab;
-  onEnd: GuideProps["onEnd"];
-}) {
-  const opener = useContext(TerminalOpener);
-  const end = useRef(onEnd);
-  end.current = onEnd;
-  const seen = useTabState(connection, tab.ptyId, () => end.current("done"));
+// The default agent's steps in its terminal.
+function DefaultSteps({ tab, address }: { tab: Tab; address: string | null }) {
   const command = tab.title.startsWith(PREFIX) ? tab.title.slice(PREFIX.length) : null;
   return (
-    <section className="sign-in-guide" aria-label="Finish signing in">
-      <h2>Finish signing in in the terminal</h2>
+    <>
       {!tab.login && (
         <p>
           In the terminal, type <code>/login</code> and press Enter.
@@ -319,8 +308,8 @@ function TabGuide({
       <ol>
         <li>
           {STEP_1}
-          {seen.address && <Address url={seen.address} />} Use the newest page; an earlier one no
-          longer works.
+          {address && <Address url={address} />} Use the newest page; an earlier one no longer
+          works.
         </li>
         <li>If the page then shows a sign-in code, press its Copy button.</li>
         {tab.login ? (
@@ -337,6 +326,39 @@ function TabGuide({
           the terminal says the code was wrong or has expired, press Start again.
         </li>
       </ol>
+    </>
+  );
+}
+
+function TabGuide({
+  connection,
+  tab,
+  agent,
+  onEnd,
+}: {
+  connection: string;
+  tab: Tab;
+  agent?: string;
+  onEnd: GuideProps["onEnd"];
+}) {
+  const opener = useContext(TerminalOpener);
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  const seen = useTabState(connection, tab.ptyId, () => end.current("done"));
+  return (
+    <section className="sign-in-guide" aria-label="Finish signing in">
+      <h2>Finish signing in in the terminal</h2>
+      {agent ? (
+        <ol>
+          <li>
+            Open the address and enter the code the terminal shows.
+            {seen.address && <Address url={seen.address} />}
+          </li>
+          <li>Peroun sees the sign-in when the agent reports it.</li>
+        </ol>
+      ) : (
+        <DefaultSteps tab={tab} address={seen.address} />
+      )}
       {seen.refused && <p role="alert">{REFUSED}</p>}
       <p role="status" className="sign-in-guide-ended">
         {seen.failed && !seen.refused
@@ -358,15 +380,100 @@ function TabGuide({
   );
 }
 
+const OWN_FIRST =
+  "Follow what the agent shows in this terminal. It opens a page or prints an address; open it, enter the code it shows if any, and finish there.";
+
+// An agent's own sign-in in its tab: asked only on "Check sign-in" and at the tab's end.
+function OwnGuide({
+  id,
+  tab,
+  step,
+  onEnd,
+}: {
+  id: string;
+  tab: Tab;
+  step: string | null;
+  onEnd: GuideProps["onEnd"];
+}) {
+  const opener = useContext(TerminalOpener);
+  const [line, setLine] = useState("");
+  const close = useRef<HTMLButtonElement>(null);
+  const heading = useId();
+  const asks = useRef(0);
+  const ask = useRef(() => {});
+  ask.current = () => {
+    const n = ++asks.current;
+    setLine("Checking…");
+    agentsAuthStatus(id, true)
+      .catch(() => null)
+      .then((s) => {
+        if (n !== asks.current) return;
+        setLine(s ? ownLine(s) : "Unknown");
+        if (s?.state === "authenticated") close.current?.focus();
+      });
+  };
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    onPtyExit((p) => p.id === tab.ptyId && ask.current()).then(
+      (un) => {
+        if (gone) un();
+        else stop = un;
+      },
+      () => {},
+    );
+    return () => {
+      gone = true;
+      asks.current += 1;
+      stop?.();
+    };
+  }, [tab.ptyId]);
+  const command = tab.title.startsWith(PREFIX) ? tab.title.slice(PREFIX.length) : tab.title;
+  return (
+    <section className="sign-in-guide" aria-labelledby={heading}>
+      <h2 id={heading}>
+        Sign in to <code>{command}</code>
+      </h2>
+      <ol>
+        <li>{OWN_FIRST}</li>
+        {step && <li>{step}</li>}
+        <li>Close the terminal tab when the agent says you are signed in.</li>
+      </ol>
+      <p>
+        The agent keeps this sign-in in its own setup. Peroun does not read, copy or keep it. Type a
+        key only where the agent asks for one.
+      </p>
+      <p role="status" className="sign-in-guide-ended">
+        {line === "Unknown" ? `${line}. ${OWN_UNKNOWN}` : line}
+      </p>
+      <div className="sign-in-guide-buttons">
+        <button type="button" onClick={() => ask.current()}>
+          Check sign-in
+        </button>
+        <button type="button" onClick={() => opener.focus(tab.ptyId)}>
+          Show the terminal
+        </button>
+        <button ref={close} type="button" onClick={() => onEnd("closed")}>
+          Close
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export default function SignInGuide({
   connection,
   target,
   onEnd,
   onChecking,
+  agent,
+  own,
 }: GuideProps): JSX.Element {
-  return "loginId" in target ? (
-    <CodePart loginId={target.loginId} printed={target.printed} onChecking={onChecking} />
+  if ("loginId" in target)
+    return <CodePart loginId={target.loginId} printed={target.printed} onChecking={onChecking} />;
+  return own ? (
+    <OwnGuide id={connection} tab={target} step={own.step} onEnd={onEnd} />
   ) : (
-    <TabGuide connection={connection} tab={target} onEnd={onEnd} />
+    <TabGuide connection={connection} tab={target} agent={agent} onEnd={onEnd} />
   );
 }

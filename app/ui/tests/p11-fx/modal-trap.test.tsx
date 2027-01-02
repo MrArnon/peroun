@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
+import { chooseWhere } from "../helpers/chooser";
 import { emit, LOGIN_ID } from "../p10-account/helpers";
 import {
   choose,
@@ -32,6 +33,7 @@ const folded = async () => {
   );
   await waitFor(() => expect(signInButton()).not.toBeNull());
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await screen.findByRole("dialog");
   await choose();
   await waitText(T.waiting, dialog());

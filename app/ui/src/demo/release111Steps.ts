@@ -3,6 +3,7 @@ import { sendAgentEvent } from "./fake";
 import { dir } from "./parts";
 import { demoView } from "./release11Extra";
 import { FAKE_CODE, MCP_ROWS, type P11State } from "./release111";
+import { pickWhere } from "./release131Chooser";
 
 const section = (title: string) =>
   [...document.querySelectorAll<HTMLElement>(".settings-section")].find(
@@ -39,6 +40,7 @@ async function waitingPanel() {
   await until(() => document.querySelector(".composer textarea"));
   await openSettings("Connections");
   (await until(() => buttonIn(rowOf("Use my settings"), "Sign in…"))).click();
+  await pickWhere();
   (
     await until(() => buttonIn(dialog()?.querySelector(".account-choices"), "Subscription account"))
   ).click();

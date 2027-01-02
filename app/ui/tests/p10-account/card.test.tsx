@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ChatView } from "../../src/chat/ChatView";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
+import { chooseWhere, offer, SIGN_IN } from "../helpers/chooser";
 import { listeners, mocks, resetApi } from "../workspace/helpers";
 import {
   account,
@@ -91,12 +92,13 @@ const accountRequired = (connection: string) => ({
 const inlineChoices = () =>
   CHOICES.filter((c) => screen.queryByRole("button", { name: c.label }) !== null);
 
-const signInButton = () => screen.queryByRole("button", { name: /^Sign in/ });
+const signInButton = () => screen.queryByRole("button", { name: SIGN_IN });
 
 const restartsSince = (from: number) => calls.slice(from).filter((c) => RESTART.test(c.name));
 
 beforeEach(() => {
   resetApi();
+  offer("acct-fake-1");
   resetAccount();
   calls.length = 0;
   opener.open.mockReset();
@@ -119,6 +121,7 @@ test("the_card_signs_in_and_restarts", async () => {
   await act(async () => {
     fireEvent.click(button);
   });
+  await chooseWhere();
   const dialog = await screen.findByRole("dialog");
   expect(account.accountSignInChoices).toHaveBeenCalledWith("acct-fake-1");
   await act(async () => {
@@ -139,6 +142,7 @@ test("the_card_signs_in_and_restarts", async () => {
   await act(async () => {
     fireEvent.click(inCard);
   });
+  await chooseWhere();
   const panel = await screen.findByRole("dialog");
   await act(async () => {
     fireEvent.click(await within(panel).findByRole("button", { name: CHOICES[1].label }));

@@ -2,6 +2,7 @@ import { act, cleanup, render, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCOUNT_STATUS_POLL_MS } from "../../src/releaseLimits";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
+import { chooseWhere } from "../helpers/chooser";
 import { emit } from "../p10-account/helpers";
 import {
   account,
@@ -56,6 +57,7 @@ const joinLate = async (loginId = LATE) => {
   row(connection);
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await waitFor(() => expect(account.accountSignIn).toHaveBeenCalledWith(connection, "plain"));
   await waitText(T.waiting, dialog());
   return connection;
@@ -155,6 +157,7 @@ test("the_tab_guide_is_unchanged", async () => {
   row(fresh());
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await waitFor(() => expect(guide()).not.toBeNull());
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ACCOUNT_STATUS_POLL_MS + 100);

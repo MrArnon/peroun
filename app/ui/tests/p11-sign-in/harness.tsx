@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, type Mock, vi } from "vitest";
 import type { PtyExit } from "../../src/api";
+import { offer, SIGN_IN } from "../helpers/chooser";
 import {
   account,
   accountListeners,
@@ -80,6 +81,7 @@ let n = 0;
 // The page keeps a sign-in in progress per connection, so each case uses a connection of its own.
 export const fresh = (): string => {
   n += 1;
+  offer(`acct-fake-${n}`);
   return `acct-fake-${n}`;
 };
 
@@ -138,7 +140,7 @@ export const click = (el: Element) =>
 export const dialog = () => screen.getByRole("dialog");
 export const dialogGone = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 export const signInButton = (root: HTMLElement = document.body) =>
-  within(root).queryByRole("button", { name: /^Sign in/ });
+  within(root).queryByRole("button", { name: SIGN_IN });
 
 export const field = (root: HTMLElement = document.body) =>
   within(root).queryByRole("textbox", { name: T.field }) as HTMLInputElement | null;

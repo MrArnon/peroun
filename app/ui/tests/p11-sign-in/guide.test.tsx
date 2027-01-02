@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCOUNT_STATUS_POLL_MS } from "../../src/releaseLimits";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
 import { type NoticeAsk, onNoticeAsked } from "../../src/workspace/toast/signal";
+import { chooseWhere } from "../helpers/chooser";
 import { emit, LOGIN_ID, status } from "../p10-account/helpers";
 import {
   account,
@@ -61,6 +62,7 @@ const fromFallback = async () => {
   const mounted = mount(connection);
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await screen.findByRole("dialog");
   await choose();
   await emit({ loginId: LOGIN_ID, phase: "fallback", ptyId: PTY });
@@ -76,6 +78,7 @@ const fromTerminal = async (login = true) => {
   const mounted = mount(connection);
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await shown();
   return { connection, ...mounted };
 };

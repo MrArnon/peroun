@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
+import { chooseWhere } from "../helpers/chooser";
 import { emit, LOGIN_ID } from "../p10-account/helpers";
 import {
   account,
@@ -48,6 +49,7 @@ const startRun = async (connection = fresh()) => {
   row(connection);
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await screen.findByRole("dialog");
   await choose();
   await waitText(T.waiting, dialog());
@@ -109,6 +111,7 @@ test("one_choice_starts_at_once", async () => {
     row(connection);
     await waitText("Not signed in");
     await click(signInButton() as HTMLElement);
+    await chooseWhere();
     await waitFor(() => expect(account.accountSignIn).toHaveBeenCalledTimes(1));
     expect(account.accountSignIn).toHaveBeenCalledWith(connection, only.id);
     await waitText(T.waiting, dialog());
@@ -124,6 +127,7 @@ test("a_slow_agent_offers_try_again", async () => {
   row(connection);
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await waitText(T.slow);
   const retry = screen.getByRole("button", { name: "Try again" });
   expect(account.accountSignInTerminal).not.toHaveBeenCalled();

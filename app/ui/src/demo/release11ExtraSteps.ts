@@ -10,6 +10,7 @@ import {
   PLAN_ACCESS,
   reachedLimits,
 } from "./release11Extra";
+import { pickWhere } from "./release131Chooser";
 
 const paneAt = (n: number) => document.querySelectorAll<HTMLElement>(".pane")[n] ?? null;
 
@@ -72,6 +73,7 @@ async function accountSignIn() {
     () => rows.querySelector(".account-routed") && rows.querySelector(".profile-default"),
   );
   await click("Sign in…");
+  await pickWhere();
   const dialog = await until(() =>
     document.querySelector<HTMLElement>('[role="dialog"] .account-choices'),
   );
