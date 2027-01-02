@@ -116,7 +116,7 @@ export function ProfileForm({
       : chosenRow?.kind === "folder"
         ? "folder"
         : "default";
-  const showAgent = !savedAgent && listed.length > 0;
+  const showAgent = !profile && listed.length > 0;
   const reasons = listed.filter((r) => !r.ready && reason(r));
   const agentFieldId = useId();
   const reasonsId = useId();
@@ -197,7 +197,7 @@ export function ProfileForm({
   useEffect(() => {
     if (!focusFirst) return;
     const at = document.activeElement;
-    if (at && at !== document.body && at !== nameField.current) return;
+    if (at && at !== nameField.current && form.current?.contains(at)) return;
     (showAgent ? agentField.current : nameField.current)?.focus();
   }, [focusFirst, showAgent]);
 
