@@ -22,7 +22,7 @@ export const EXTRA_TITLES: Record<ExtraState, string> = {
   "p10-account-sign-in":
     "Connections: the routed line, Default, Make default and a sign-in waiting; ?view=first-run: the first-run card",
   "p10-terminal-notify":
-    "A terminal tab marked Needs you and the status bar's count; ?view=settings: the switch's two entries",
+    "A terminal tab marked Needs you and the status bar's count; ?view=settings: the switch's three entries",
 };
 
 /** The `view` of the page's address, for a scene shown in more than one view. */
@@ -146,6 +146,9 @@ const ENTRIES_AFTER = [
   "{",
   '  "theme": "dark",',
   '  "hooks": {',
+  '    "UserPromptSubmit": [',
+  `      { "hooks": [{ "type": "command", "command": "${HELPER} working" }] }`,
+  "    ],",
   '    "Notification": [',
   `      { "hooks": [{ "type": "command", "command": "${HELPER} waiting" }] }`,
   "    ],",
@@ -172,6 +175,7 @@ const hooks = (): NonNullable<Release11ExtraFake["hooks"]> => ({
   on: false,
   others: false,
   adding: preview("demo-hooks-add", ENTRIES_BEFORE, ENTRIES_AFTER, [
+    `hooks.UserPromptSubmit: ${HELPER} working`,
     `hooks.Notification: ${HELPER} waiting`,
     `hooks.Stop: ${HELPER} finished`,
   ]),

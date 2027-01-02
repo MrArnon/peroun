@@ -1,8 +1,5 @@
-import { emit } from "@tauri-apps/api/event";
 import type { SessionRef } from "../agent-types";
-import { QUIT_EVENT } from "../editor/dirty";
 import { COLLAPSE_DEFAULT_KEY } from "../groupPrefs";
-import { setInterrupted } from "../workspace/interruptedMarks";
 import { dir } from "./parts";
 import { TRANSCRIPT } from "./releaseData";
 import type { DemoScene } from "./scenes";
@@ -21,7 +18,7 @@ export const R130_QUIT_TITLES: Record<R130QuitState, string> = {
 export const isR130QuitState = (s: string): s is R130QuitState =>
   (R130_QUIT_STATES as readonly string[]).includes(s);
 
-const UNFINISHED: SessionRef[] = [
+export const UNFINISHED: SessionRef[] = [
   {
     key: "demo-alpha",
     name: "Make the config loader ignore blank lines",
@@ -33,20 +30,7 @@ const UNFINISHED: SessionRef[] = [
   { key: "demo-gamma", name: "Watch the tests", kind: "terminal", state: "working", at: null },
 ];
 
-const CUT_OFF = "Explain the cache eviction order";
-
-// Nothing a user does opens these, so the scene brings them up once the app listens.
-function drive(state: R130QuitState, tries = 100): void {
-  if (tries <= 0 || typeof document === "undefined") return;
-  if (state === "p13-quit-dialog") {
-    if (document.querySelector('[role="alertdialog"]')) return;
-    void emit(QUIT_EVENT, { dirty: 0, sessions: UNFINISHED }).catch(() => {});
-  } else {
-    if (document.querySelector(".interrupted-line")) return;
-    document.querySelector<HTMLElement>(`[role="option"][aria-label^="${CUT_OFF}"]`)?.click();
-  }
-  setTimeout(() => drive(state, tries - 1), 100);
-}
+export const CUT_OFF = "Explain the cache eviction order";
 
 export function r130QuitScene(
   state: R130QuitState,
@@ -54,9 +38,6 @@ export function r130QuitScene(
   chat: DemoScene,
   now: number,
 ): DemoScene {
-  // Each scene is a new window, which asks for its records again.
-  setInterrupted(() => undefined);
-  setTimeout(() => drive(state), 100);
   if (state === "p13-quit-dialog") return chat;
   return {
     ...chat,
