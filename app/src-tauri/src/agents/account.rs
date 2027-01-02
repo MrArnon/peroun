@@ -2691,12 +2691,15 @@ mod tests {
         store
             .save(profile("gw-fake-1", gateway), Some("fake-key".into()))
             .unwrap();
-        let agent = ProfileKind::AgentAccount {
-            agent: "codex-acp".into(),
-        };
-        store.save(profile("agent-fake-1", agent), None).unwrap();
+        // The row's folder kind is not offered on Windows, where its save is refused.
+        if cfg!(not(windows)) {
+            let agent = ProfileKind::AgentAccount {
+                agent: "codex-acp".into(),
+            };
+            store.save(profile("agent-fake-1", agent), None).unwrap();
+            assert!(is_account(&store, "agent-fake-1"));
+        }
         assert!(is_account(&store, "acct-fake-1"));
-        assert!(is_account(&store, "agent-fake-1"));
         assert!(!is_account(&store, "gw-fake-1"));
         assert!(!is_account(&store, INHERIT_ID));
         assert!(!is_account(&store, "none-fake"));
