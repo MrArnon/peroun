@@ -317,7 +317,6 @@ fn watch_echo(g: &mut Gate, bytes: &[u8]) {
 // The system terminal on Windows paints its whole screen again when the attach resizes it, the
 // echo included, so the first ECHO_LOOK bytes of live output are searched for it too. A read
 // that ends in the first part of the echo keeps that part back and matches it with the next.
-#[derive(Default)]
 struct Repaint {
     written: Vec<u8>,
     left: usize,
