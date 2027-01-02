@@ -42,8 +42,15 @@ export function NodeStart() {
       (s) => alive && s && setStatus(s),
       () => {},
     );
+    const take = (e: Event) => {
+      alive = false;
+      asked = null;
+      setStatus((e as CustomEvent<NodeStatus>).detail);
+    };
+    addEventListener("peroun-node-status", take);
     return () => {
       alive = false;
+      removeEventListener("peroun-node-status", take);
     };
   }, []);
   if (!status || !URGENT.has(status.state)) return null;
