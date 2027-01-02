@@ -2,6 +2,7 @@ import { act, cleanup, render, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCOUNT_STATUS_POLL_MS } from "../../src/releaseLimits";
 import { TerminalOpener } from "../../src/workspace/terminalOpener";
+import { chooseWhere } from "../helpers/chooser";
 import {
   account,
   click,
@@ -63,6 +64,7 @@ test("a_late_window_gets_the_url", async () => {
   row();
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await waitText(T.waiting, dialog());
   await waitFor(() => expect(mocks.accountSignInUrl).toHaveBeenCalledWith(LOGIN));
   await openCodePart();
@@ -82,6 +84,7 @@ test("a_late_window_gets_the_url", async () => {
   row();
   await waitText("Not signed in");
   await click(signInButton() as HTMLElement);
+  await chooseWhere();
   await waitFor(() => expect(guide()).not.toBeNull());
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ACCOUNT_STATUS_POLL_MS + 100);

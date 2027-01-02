@@ -3,6 +3,8 @@ import { vi } from "vitest";
 import { mocks } from "../workspace/helpers";
 
 export const CHOOSER = "Where do you want to sign in?";
+// A row's or a card's own Sign in, not the constant "Sign in somewhere else…".
+export const SIGN_IN = /^Sign in(?! somewhere else)/;
 
 // Every Sign in opens the chooser first; this picks an entry by its name, else the one it focuses
 // (the pressed connection's, or the default agent's).
