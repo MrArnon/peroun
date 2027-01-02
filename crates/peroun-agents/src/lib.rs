@@ -7,6 +7,7 @@ use serde_json as _;
 use tempfile as _;
 
 pub mod custom;
+pub mod own;
 pub mod resolve;
 pub mod rows;
 pub mod settings;

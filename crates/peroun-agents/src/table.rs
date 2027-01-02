@@ -1,6 +1,8 @@
 use std::ffi::OsStr;
 use std::path::PathBuf;
 
+use peroun_paths::Os;
+
 use crate::rows::rows;
 
 pub const AGENT_PATHEXT: &str = ".COM;.EXE;.BAT;.CMD";
@@ -12,6 +14,54 @@ pub struct AgentRow {
     pub args: &'static [&'static str],
     pub hint: &'static str,
     pub licence: &'static str,
+    pub account: Option<&'static AccountSpec>,
+}
+
+/// How a row signs in to a folder of its own, where the probe passed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AccountSpec {
+    /// The companion that signs in; None: the row's own program.
+    pub program: Option<&'static str>,
+    pub home_var: &'static str,
+    pub sign_in: &'static [&'static str],
+    pub status: StatusProbe,
+    pub sign_out: SignOut,
+    /// A name, or a prefix ending in `*`.
+    pub clear_env: &'static [&'static str],
+    pub fixed_env: &'static [(&'static str, &'static str)],
+    pub fixed_config: Option<FixedConfig>,
+    pub systems: &'static [Os],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StatusProbe {
+    pub args: &'static [&'static str],
+    pub signed_in: Answer,
+    pub signed_out: Answer,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Answer {
+    pub exit: i32,
+    /// A line that begins with this, once cleaned; None matches any output.
+    pub line: Option<&'static str>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignOut {
+    Args(&'static [&'static str]),
+    ClearFolder,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FixedConfig {
+    pub file: &'static str,
+    pub key: &'static str,
+    pub value: &'static str,
+}
+
+pub fn account_on(row: &AgentRow, os: Os) -> Option<&'static AccountSpec> {
+    row.account.filter(|spec| spec.systems.contains(&os))
 }
 
 pub fn row(id: &str) -> Option<&'static AgentRow> {
