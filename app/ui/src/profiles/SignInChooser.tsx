@@ -48,6 +48,8 @@ const FOLDER = "A folder of its own";
 const OWN = "Its own sign-in, one account, in your own setup";
 const SIGNED_IN_ALREADY = "This connection is signed in already";
 const NO_LOGOUT = "This agent does not sign out through Peroun; use its own command.";
+// The owner said no to the tab's question: a cancel, not a failure.
+const DECLINED = "The sign-in tab was not opened";
 
 const code = (s: string) => <code>{s}</code>;
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -214,7 +216,7 @@ export default function SignInChooser({ focus, onNewConnection, onPick, onClose 
         if (!alive.current) return;
         const line = text(err);
         setWorking(null);
-        setNote(line);
+        setNote(line === DECLINED ? "" : line);
         if (a.to === "tab" && line.startsWith(SIGNED_IN_ALREADY)) setOut(a.c);
         buttons.current.get(e.key)?.focus();
       },
