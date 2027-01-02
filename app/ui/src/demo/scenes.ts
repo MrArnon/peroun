@@ -41,6 +41,14 @@ import {
   type R130QuitState,
   r130QuitScene,
 } from "./release130Quit";
+import { isR131State, R131_STATES, R131_TITLES, type R131State, r131Scene } from "./release131";
+import {
+  isR131ChooserState,
+  R131_CHOOSER_STATES,
+  R131_CHOOSER_TITLES,
+  type R131ChooserState,
+  r131ChooserScene,
+} from "./release131Chooser";
 import { VIEWER_STATES, VIEWER_TITLES, type ViewerState, viewerScene } from "./viewers";
 
 export type DemoState =
@@ -71,7 +79,9 @@ export type DemoState =
   | P12State
   | R130State
   | R130QuitState
-  | R130DraftsState;
+  | R130DraftsState
+  | R131State
+  | R131ChooserState;
 
 /** Scenes of the Plugins and MCP manager. */
 export const MANAGER_STATES = [
@@ -158,6 +168,8 @@ export const DEMO_STATES: { id: DemoState; title: string }[] = [
   ...R130_STATES.map((id) => ({ id, title: R130_TITLES[id] })),
   ...R130_QUIT_STATES.map((id) => ({ id, title: R130_QUIT_TITLES[id] })),
   ...R130_DRAFTS_STATES.map((id) => ({ id, title: R130_DRAFTS_TITLES[id] })),
+  ...R131_STATES.map((id) => ({ id, title: R131_TITLES[id] })),
+  ...R131_CHOOSER_STATES.map((id) => ({ id, title: R131_CHOOSER_TITLES[id] })),
 ];
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -536,6 +548,8 @@ export function sceneFor(state: DemoState, now: number): DemoScene {
   if (isR130State(state)) return r130Scene(state, base, chat, now);
   if (isR130QuitState(state)) return r130QuitScene(state, base, chat, now);
   if (isR130DraftsState(state)) return r130DraftsScene(state, base, chat, now);
+  if (isR131State(state)) return r131Scene(state, base, chat);
+  if (isR131ChooserState(state)) return r131ChooserScene(state, base, chat);
   switch (state) {
     case "empty":
     case "new-session":

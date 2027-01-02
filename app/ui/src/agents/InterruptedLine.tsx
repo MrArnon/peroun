@@ -8,8 +8,8 @@ export type InterruptedLineProps = {
   row: SessionRow;
   canResume: boolean;
   /** `profileId`: the record's connection, which the resume keeps. */
-  onResume: (profileId?: string | null) => void;
-  onResumeAndFill: (text: string, profileId?: string | null) => void;
+  onResume: (profileId?: string | null) => void | Promise<unknown>;
+  onResumeAndFill: (text: string, profileId?: string | null) => void | Promise<unknown>;
 };
 
 const FILL = "Continue where you stopped.";

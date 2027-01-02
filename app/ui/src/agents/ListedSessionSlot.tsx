@@ -8,8 +8,8 @@ export const InterruptedLine = lazy(() => import("./InterruptedLine"));
 
 type Props = {
   row: SessionRow;
-  onResume(profileId?: string | null): unknown;
-  onResumeAndFill?(text: string, profileId?: string | null): unknown;
+  onResume(profileId?: string | null): void | Promise<unknown>;
+  onResumeAndFill?(text: string, profileId?: string | null): void | Promise<unknown>;
 };
 
 export function ListedSessionSlot({ row, onResume, onResumeAndFill }: Props) {

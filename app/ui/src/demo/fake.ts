@@ -1,6 +1,13 @@
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import type { AgentEvent, Interrupted, NodeStatus, PowerView } from "../agent-types";
+import type {
+  AgentAccountRow,
+  AgentEvent,
+  AuthStatus,
+  Interrupted,
+  NodeStatus,
+  PowerView,
+} from "../agent-types";
 import type {
   AgentHistoryEntry,
   LiveSession,
@@ -54,7 +61,34 @@ export type Scene = {
   power?: PowerView;
   /** Turns a quit or a crash cut off; none when not given. */
   interrupted?: Interrupted[];
+  /** The rows and the connection kind each offers; none when not given. */
+  accountRows?: AgentAccountRow[];
+  /** An own sign-in row's status, by row id. */
+  ownStatus?: Record<string, AuthStatus>;
 };
+
+const NOT_MINE = Symbol("not mine");
+const SIGNED_OUT = { state: "signedOut", kind: null, routed: null };
+
+// The connection rows, the own sign-in's tab and statuses, and an agent connection's status.
+function connectionsCommand(scene: Scene, cmd: string, args: Args, tabs: { n: number }): unknown {
+  switch (cmd) {
+    case "agents_account_rows":
+      return scene.accountRows ?? [];
+    case "agents_own_sign_in": {
+      const row = scene.accountRows?.find((r) => r.id === args?.id);
+      return { ptyId: `demo-own-${++tabs.n}`, title: `Sign in: ${row?.command ?? args?.id}` };
+    }
+    case "agents_auth_status":
+      return scene.ownStatus?.[String(args?.id)] ?? NOT_MINE;
+    case "account_auth_status": {
+      const p = scene.profiles.find((x) => x.id === args?.connection);
+      return p?.kind.type === "agentAccount" ? SIGNED_OUT : NOT_MINE;
+    }
+    default:
+      return NOT_MINE;
+  }
+}
 
 const NODE_OK: NodeStatus = {
   state: "ok",
@@ -71,6 +105,7 @@ type Args = Record<string, unknown> | undefined;
 export function installFake(scene: Scene): void {
   let started = 0;
   let seq = 1000;
+  const tabs = { n: 0 };
   const ext = scene.ext ?? structuredClone(EMPTY_EXT);
   const viewer = scene.viewer && makeViewerCommand(scene.viewer);
   const editor = scene.editor && makeEditorCommand(scene.editor);
@@ -92,6 +127,8 @@ export function installFake(scene: Scene): void {
   mockIPC(
     (cmd, payload) => {
       const args = payload as Args;
+      const connections = connectionsCommand(scene, cmd, args, tabs);
+      if (connections !== NOT_MINE) return connections;
       const own = release11?.(cmd, args);
       if (release11 && !release11NotHandled(own)) return own;
       switch (cmd) {

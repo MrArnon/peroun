@@ -151,6 +151,20 @@ export type AccountStatus = {
   routed: string | null;
 };
 export type AccountChoice = { id: string; label: string };
+/** A table row and the connection kind it offers on this system. */
+export type AgentAccountRow = {
+  id: string;
+  command: string;
+  kind: "folder" | "own" | null;
+  ready: boolean;
+  missing: string | null;
+  unavailable: string | null;
+  why: string | null;
+  step: string | null;
+  signOut: string | null;
+};
+export type ChooserFocus =
+  { to: "default" } | { to: "connection"; id: string } | { to: "agent"; id: string };
 export type SignInPhase = "url" | "done" | "failed" | "fallback" | "codeRefused";
 export type AccountSignInEvent = {
   loginId: string;

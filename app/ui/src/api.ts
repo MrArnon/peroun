@@ -346,7 +346,8 @@ export type ProfileKind =
   | { type: "bedrock"; region: string; awsProfile: string | null }
   | { type: "vertex"; projectId: string; region: string }
   | { type: "gateway"; baseUrl: string }
-  | { type: "account"; signIn: "subscription" | "organization" };
+  | { type: "account"; signIn: "subscription" | "organization" }
+  | { type: "agentAccount"; agent: string };
 export type Models = { opus: string | null; sonnet: string | null; haiku: string | null };
 export type Profile = {
   id: string;

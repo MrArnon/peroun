@@ -4,7 +4,7 @@ import { useFieldText } from "../ui/field";
 import { Icon } from "../ui/icons";
 
 type KindType =
-  | Exclude<ProfileKind["type"], "inherit" | "account">
+  | Exclude<ProfileKind["type"], "inherit" | "account" | "agentAccount">
   | "account:subscription"
   | "account:organization";
 
@@ -51,7 +51,7 @@ function field(kind: ProfileKind, name: string): string {
 
 function initialType(kind: ProfileKind | undefined, account: boolean): KindType {
   if (kind?.type === "account") return `account:${kind.signIn}`;
-  if (kind && kind.type !== "inherit") return kind.type;
+  if (kind && kind.type !== "inherit" && kind.type !== "agentAccount") return kind.type;
   return account ? "account:subscription" : "anthropicApiKey";
 }
 

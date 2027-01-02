@@ -1,7 +1,12 @@
 // The default agent's account: its state line and "Sign in…" in Settings, the panel in the card.
 import { lazy, Suspense, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { AccountChoice, AccountSignInEvent, AccountStatus } from "../agent-types";
+import type {
+  AccountChoice,
+  AccountSignInEvent,
+  AccountStatus,
+  ChooserFocus,
+} from "../agent-types";
 import { accountSignInUrl, onPtyExit, type PtyExit, ptyClose, ptyList } from "../api";
 import { TerminalOpener } from "../workspace/terminalOpener";
 import { useModal } from "../workspace/useModal";
@@ -20,8 +25,13 @@ import "./account.css";
 const SignInGuide = lazy(() => import("./SignInGuide"));
 
 export type AccountSignInProps = {
-  connection: string;
-  place: "row" | "card";
+  // Neither `connection` nor `own` with `place="list"`: the chooser on its first entry.
+  connection?: string;
+  place: "row" | "card" | "form" | "list";
+  // An own sign-in row's id.
+  own?: string;
+  focus?: ChooserFocus;
+  onNewConnection?: (agent: string) => void;
   onSignedIn?: () => void;
   // A row's "Add a subscription account" when "Use my settings" routes elsewhere.
   onAddAccount?: () => void;
@@ -395,7 +405,7 @@ function Panel({
 }
 
 export function AccountSignIn({
-  connection,
+  connection = "inherit",
   place,
   onSignedIn,
   onAddAccount,

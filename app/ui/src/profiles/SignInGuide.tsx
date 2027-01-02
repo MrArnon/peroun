@@ -22,6 +22,10 @@ export type GuideProps = {
   onEnd: (how: "done" | "closed" | "again") => void;
   // The panel's status line reads "Checking the code…" while this holds.
   onChecking?: (on: boolean) => void;
+  // Another agent's connection: the command's name.
+  agent?: string;
+  // An own sign-in row: its step in the guide.
+  own?: { step: string | null };
 };
 type Tab = Extract<GuideProps["target"], { ptyId: string }>;
 

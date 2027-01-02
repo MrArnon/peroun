@@ -1349,10 +1349,10 @@ export function Workspace() {
                 row={row}
                 canResume={canResume(row.agent)}
                 onResume={(profileId) =>
-                  void continueInChat(t.sessionId, t.cwd, paneId, undefined, profileId)
+                  continueInChat(t.sessionId, t.cwd, paneId, undefined, profileId)
                 }
                 onResumeAndFill={(text, profileId) =>
-                  void continueInChat(t.sessionId, t.cwd, paneId, text, profileId)
+                  continueInChat(t.sessionId, t.cwd, paneId, text, profileId)
                 }
               />
             </Suspense>
