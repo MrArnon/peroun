@@ -199,7 +199,7 @@ accepts lanes B, F and G together at about +1,690 B; the cap of 173,610 B is the
 | --- | --- | --- | --- |
 | Initial JavaScript, gate's encoder | 173,610 B | 169,727 B | to be filled at release |
 | Initial CSS, `gzip -9` | 20 KiB | 10,644 B | to be filled at release |
-| Grown and new lazy chunks | `SettingsView` 7 KiB (was 6), `PlanLimits` 4 KiB (was 3), `NodePanel` 4, `QuitDialog` 2, `InterruptedLine` 2, `limitContinue` 2, `needYouNav` 2, `awakeReport` 2, `draftsPrune` 1 KiB | `SettingsView` 5,050 B | to be filled at release |
+| Grown and new lazy chunks | `SettingsView` 7 KiB (was 6), `PlanLimits` 4 KiB (was 3), `NodePanel` 4, `QuitDialog` 2, `InterruptedLine` 2, `limitContinue` 2, `needYouNav` 2, `awakeReport` 2, `draftsPrune` 1 KiB, `continuesList` 1 KiB (the continue list shared by `awakeReport` and `limitContinue`) | `SettingsView` 5,050 B | to be filled at release |
 | Lazy chunks without a budget | none | none | to be filled at release |
 | The installers, per target, file sizes only | within +2 % of 1.2.0's | the published v1.2.0 files ([plan-12.md](plan-12.md#bundle-and-binary)) | to be filled at release |
 
