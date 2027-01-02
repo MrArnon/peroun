@@ -801,9 +801,10 @@ What Plan 10 added for 1.1.0. The design and its decisions are in the
   --latest` carries the token ([publishing.md](publishing.md#the-latest-release)).
 - **Terminal agent notifications.** `PtyHub::open` sets `PEROUN_TERMINAL_TAB` to each pty's id,
   and the sidecar sets `PEROUN_SESSION=1` for the agents it starts itself, which the helper skips.
-  With the switch on, `config/notify_hooks.rs` adds two entries to the agent's user hooks
-  (`Notification` runs `peroun-notify waiting`, `Stop` runs `peroun-notify finished`) through Plan
-  8's reviewed save and code confirmation, and removes only those entries again. The helper sends
+  With the switch on, `config/notify_hooks.rs` adds three entries to the agent's user hooks
+  (`UserPromptSubmit` runs `peroun-notify working`, `Notification` runs `peroun-notify waiting`,
+  `Stop` runs `peroun-notify finished`) through Plan 8's reviewed save and code confirmation, and
+  removes only those entries again. The helper sends
   one line of at most `NOTIFY_MSG_MAX` (256 B) to `notify_channel.rs`: a Unix socket in Peroun's
   data folder (a short one under the temporary folder when that path is too long), or on Windows
   a named pipe from `peroun-winproc` that refuses remote clients and admits only the user. The

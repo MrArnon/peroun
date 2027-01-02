@@ -36,7 +36,9 @@ fast and stays light. Everything stays on your machine.
 - **Plan limits.** On a subscription, the chat shows the plan limit with the least left beside the
   message box, warns when one is nearly used or reached, and lists every limit with its reset
   time. They come from what the agent already reports after each reply, never from a request of
-  Peroun's; usage-based access says "Usage-based: no plan limit".
+  Peroun's; usage-based access says "Usage-based: no plan limit". When a turn stops on a reached
+  limit, "Continue at" sends the message box's text (or "Continue.") once, a minute after the
+  limit resets; closing the tab cancels it.
 - **Other agents.** Run any installed agent program that speaks the Agent Client Protocol in the
   same chat. Pick it in the new session dialog: one of the seven Peroun finds by their command,
   listed in Settings → Agents with the tool that installs each, or one you add with its own
@@ -118,8 +120,25 @@ fast and stays light. Everything stays on your machine.
   failed, and a system notification tells you while Peroun is in the background. Turn on "Also
   notify while Peroun is in front" to hear about sessions out of view, with a notice inside the
   window too. With "Also notify for agent sessions in terminals", an agent run in one of Peroun's
-  terminal tabs marks the tab and notifies when it waits or finishes, through two hook entries
-  Peroun shows you before it writes them.
+  terminal tabs marks the tab and notifies when it waits or finishes, through three hook entries
+  (working, waiting and finished) Peroun shows you before it writes them. ⌘⇧J (Ctrl+Shift+J)
+  goes to the next session that needs you, oldest first, then to finished ones you have not seen;
+  the status bar's button cycles the same way. Each kind of notification ("Needs you",
+  "Finished", "Failed") can play the system's own sound, where the system supports it.
+- **Stays awake while sessions work.** While a chat turn runs, a terminal agent session works or a
+  continue waits, Peroun keeps the computer from sleeping and lets the display sleep (turn "Let
+  the display sleep" off to keep it on too); it lets go within seconds after the last one ends.
+  An icon in the status bar says how many sessions work. A closed lid, a low battery or Sleep
+  still put the computer to sleep, and the switch is in Settings → Sessions.
+- **Long runs that survive.** Quitting while sessions work, wait on you or have a continue queued
+  asks first, with "Keep working" as the default; a logout or a shutdown is never held. A session
+  cut off by a quit or a crash is marked "Interrupted", and where it opens you can "Resume",
+  "Resume and continue" or "Dismiss". A message you typed but did not send survives a restart,
+  comes back when the session opens and shows a pencil on its row; "Forget unsent drafts" in
+  Settings clears them.
+- **Node.js guided.** When Node.js is missing, too old or out of security fixes, the start area
+  and Settings → Agents say so, show the folders Peroun looked in and give this system's install
+  line to copy; "Check again" finds a new install without a restart. Peroun downloads nothing.
 - **Connection profiles.** Use your agent's own settings as they are, or a profile with an API
   key, a gateway or a cloud provider. Keys live in the system keychain. Settings → Connections
   shows whether the agent is signed in and signs it in or out on any agent version that offers its
@@ -157,8 +176,9 @@ fast and stays light. Everything stays on your machine.
   last choice in every window. Settings always stays, and Plugins and MCP comes back while it has
   a problem.
 - **Settings in categories.** Settings is grouped into categories, Appearance to Agents, that fold
-  and unfold like the session list's groups; "Fold all" folds them in one step, and every window
-  remembers which are folded. A sign-in or a half-filled form in a folded category keeps going.
+  and unfold like the session list's groups and start folded; "Fold all" folds them in one step,
+  and every window remembers which are folded. A sign-in or a half-filled form in a folded
+  category keeps going.
 - **Local only.** Peroun makes no network calls of its own and collects no telemetry. It never
   downloads or updates a language server.
 - Light and dark themes, keyboard shortcuts, macOS, Windows and Linux.
@@ -177,6 +197,9 @@ one that failed, light theme](docs/images/mcp-sign-in-light.png)
 ![Settings in folded categories, Chat and Notifications folded, Fold all on top, light
 theme](docs/images/settings-folds-light.png)
 
+![The status bar's keep-awake icon while two sessions work, light
+theme](docs/images/keep-awake-light.png)
+
 ![A table in the file viewer, filtered by two columns, light theme](docs/images/viewer-light.png)
 
 ![The Changes view with the commit box, the branch menu open, two commits to push and one to
@@ -186,9 +209,10 @@ pull, and a commit hook's output, light theme](docs/images/source-control-light.
 
 ## Prerequisites
 
-- **Node.js 22 or later**, which runs Peroun's agent bridge. Peroun looks for `node` on your
-  `PATH`, on your login shell's `PATH`, and in the folders that common Node.js version managers
-  use.
+- **Node.js 22 or later**, which runs Peroun's agent bridge. The Homebrew cask, Scoop and winget
+  install it with Peroun, and the `.deb` and `.rpm` packages recommend it; if it is still missing,
+  the first start guides you. Peroun looks for `node` on your `PATH`, on your login shell's
+  `PATH`, and in the folders that common Node.js version managers use.
 - **A supported AI agent command-line tool**, installed on this machine and signed in, by itself
   or from Settings → Connections, which runs its own sign-in. Peroun starts it for you and never
   stores your login; if it finds none, it tells you where it looked.
