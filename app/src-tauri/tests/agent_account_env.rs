@@ -163,7 +163,7 @@ fn nested_session_variables_never_pass() {
         assert!(value(&run, name).is_empty(), "{name} in command_env");
         for seen in &runs {
             assert!(
-                !seen.env.contains_key(&name.to_string()),
+                !seen.env.contains_key(name),
                 "{name} reached {:?}",
                 seen.args
             );
