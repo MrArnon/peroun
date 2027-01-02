@@ -102,7 +102,7 @@ keep-awake child on Linux). One wave of fixes; a re-review of what changed.
 
 - Gates on `lane/p13-int`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`,
   each with result and duration; the hosted runners' results.
-- Bundle table: initial JS within 173,610 B and the spec's +900 B over 1.2.0's 169,727 B; every
+- Bundle table: initial JS within 173,610 B (the spec's LR4, R15) over 1.2.0's 169,727 B; every
   grown chunk against its budget; no lazy chunk without one. Binary table from the published
   installers (file sizes only; nothing run).
 - Product-name sweep over every line added since `ce96ff92`.

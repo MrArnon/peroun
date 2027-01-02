@@ -73,8 +73,8 @@ Plan 1's and Plan 2's Global Constraints apply unchanged, plus the owner rules:
 - **Quit never blocked by a shutdown**; the two dialogs in order; Escape keeps working.
 - **Accessibility**: the indicator has a name; fold toggles' names without chevrons (L3); the
   quit dialog's default; the Node panel's copy buttons named by what they copy.
-- **Budgets** as the spec's table (first chunk +1,200 B in all); **blind tests unchanged**:
-  `git diff <test_commit> HEAD --
+- **Budgets** as the spec's table and LR4 (the first chunk within the 173,610 B cap);
+  **blind tests unchanged**: `git diff <test_commit> HEAD --
   <test paths>` is empty per lane.
 
 ## Lanes and file ownership
