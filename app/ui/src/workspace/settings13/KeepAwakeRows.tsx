@@ -1,8 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { PowerView } from "../../agent-types";
+import { onPowerState, powerState } from "../../api";
 import { osName } from "../../ui/platform";
 import { readSwitch, refusedSwitches, SWITCH_EVENT } from "../activityReport";
-import { watchPower } from "../awakeReport";
 
 const KEEP = "peroun.keepAwake";
 const DISPLAY = "peroun.keepAwakeDisplaySleep";
@@ -38,7 +38,26 @@ export function KeepAwakeRows() {
   const display = useSwitch(DISPLAY);
   const [view, setView] = useState<PowerView | null>(null);
   const linux = osName() === "linux";
-  useEffect(() => watchPower(setView), []);
+  // A pushed state wins over the first read.
+  useEffect(() => {
+    let alive = true;
+    let off: (() => void) | undefined;
+    try {
+      off = onPowerState((v) => alive && setView(v));
+    } catch {
+      // Without the push the first read still shows.
+    }
+    Promise.resolve()
+      .then(() => powerState())
+      .then(
+        (v) => alive && v && setView((cur) => cur ?? v),
+        () => {},
+      );
+    return () => {
+      alive = false;
+      off?.();
+    };
+  }, []);
   const note = view?.note;
   return (
     <>
