@@ -2,8 +2,9 @@
 
 The features, the tasks, the lanes' reviews, the dependency updates and the rulings were filled
 in from `lane/p13-int` at `a91bb45d`, after lanes A to H and the bot's three pull requests had
-merged. The rows marked "to be filled at release" come from the release gates, the hosted
-runners, the final review, the dry run, the tag, the release workflow and the published files.
+merged. P13-T11's rows, the gates, the hosted runners, the final review, the dry run and the tag
+were filled in from `lane/p13-int` at `e8de4e0c`, the commit the tag `v1.3.0` names. The rows
+still marked "to be filled at release" come from the release workflow and the published files.
 
 - Date: 2027-01-02
 - Machine: a macOS arm64 machine; Linux in the `cargo xtask linux` container and on the hosted
@@ -17,8 +18,8 @@ runners, the final review, the dry run, the tag, the release workflow and the pu
   `73bdb536`, and `68f5537f`), lanes E, D, C, H and A merged into `lane/p13-int` (E `40394c0d`,
   D `bc8e1c58`, C `d445949a`, H `5074fadd`, A `fa3f43e7`), the fix of three hosted failures
   `ea4a6fba`, lanes B, F and G (B `9ef12d03`, F `2557ebbc`, G `0eebced8`), the bot's CI action
-  (merged `a91bb45d`), then P13-T11's commits (to be filled at release), which the tag `v1.3.0`
-  names
+  (merged `a91bb45d`), then P13-T11's commits on `lane/p13-int` (`181c4ad7` to the release
+  commit `d0c08a78` and `e8de4e0c`, in [Tasks](#tasks)), which the tag `v1.3.0` names
 - Plan: [plan-13-release-1-3-0.md](../plans/plan-13-release-1-3-0.md); spec:
   [release 1.3.0](../specs/2027-01-01-release-1-3-0.md); tasks P13-S1 and P13-T02 to P13-T11
   under the umbrella P13-T01
@@ -79,7 +80,7 @@ lane A after H (the hosted runs decided when each was ready). Commits in the ord
 | P13-T08 The quit guard and interrupted sessions | F | `d0a5253b`, `c274c97f`, `264bfcc2`, `15bfba0e`, `c29d16aa`, `0e490cab`, `5f3a3cfc` (merged `198f77f2`) | `88b29de6`, `8736fc7f`, `8eba1b6d`, `09074e9f`, `ac3d69b3`, `3e797e29` | `95bb9be5` (I1); merged `2557ebbc` |
 | P13-T09 The limit continue, drafts and sounds | G | `a4af1bfe`, `db0ca704`, `38302f59`, `440e1636`, `56342302` (merged `9db4cd87`) | `a7ea3fc9`, `45d46efc`, `0daca105`, `e03836f3`, `981c8249`, `6b66754c` | `77ed1173` (Important 1), `4bf06f44` (Important 2), `8dd4a486` (Minor 6), `9b4c159d` (Important 3, R13), `fd09c170` (the new lazy chunk's budget), `82eed8d5` (Important 4), `93db4e6f` (Minors 2 and 5); merged `0eebced8` |
 | P13-T10 Known limits and drifts | H | `e6e5c81e`, `f179b958` (merged `daf95aab`) | `43e5da68`, `bcb618b7`, `96676e9d` | `3bd17797` (Minor 3), `d4ee33a6` (the re-review's Minor 1), `cec3f7c2` (Important 1, R12); merged `5074fadd` |
-| P13-T11 Verification and 1.3.0 | — | — | `ea4a6fba` (three hosted failures on the merged lanes: output painted on an echo's line stays in the backlog, no key for the previous needs-you item off macOS, `SettingsView`'s lazy budget at 7 KiB); the bot's CI action merged `a91bb45d`; `c8e36e99` (the Windows repaint keeps no echo, and test mechanics for the hosted runners, R16); the hosted-runner stability fixes, no assertion changed: `27ed5200` (the continue's focus hand-over survives a store that answers a render later), `8d19a9d0` (no sign-in state set after an unmount; the demo seed test lets the demo's lazy parts land and unmounts it); `7ad0c135` (the final UI re-review's Minors 1 and 2: the fill selected, drafts kept while storage refuses writes); the cross-lane tests, this record and the release commit: to be filled at release | Final review: to be filled at release |
+| P13-T11 Verification and 1.3.0 | — | — | `ea4a6fba` (three hosted failures on the merged lanes: output painted on an echo's line stays in the backlog, no key for the previous needs-you item off macOS, `SettingsView`'s lazy budget at 7 KiB); the bot's CI action merged `a91bb45d`; `181c4ad7` (the hosted failures on Windows and Linux: Node folders judged absolute by the system they are for, the agent lookup test allowing a runner's own Node; `zbus` 5.19.3 and 6.12.0 for RUSTSEC-2026-0752); part A on `lane/p13-t11-a`: `b1b50297` (the resume ability, the quit guard's report, the continues' names), `b9bbb3c8` (the cross-lane tests), `447465c3` (the sound ticks follow the notifications switch by prop), merged `72b4d204`; part C on `lane/p13-t11-c`: `b1383b45` (this record's draft, P2-T16, CONTEXT.md and the README), merged `928cd45d`; part B on `lane/p13-t11-b`: `4aa8b447` (the browser checks' fix), `334ffb2c` (the README's shot), merged `b2cf631e`; `8e8d619d` (the known limits follow part A's fixes); `c8e36e99` (the Windows repaint: the first 4 KiB of live output after the attach keep no echo; test mechanics for the hosted runners, R16); the hosted-runner stability fixes, no assertion changed: `27ed5200` (the continue's focus hand-over survives a store that answers a render later), `8d19a9d0` (no sign-in state set after an unmount; the demo seed test lets the demo's lazy parts land and unmounts it); `c0c37537` (the test setup unmounts what a file leaves mounted, an unhandled error on the Linux gate and the hosted runners); `3eb7f122` (R17: the help time-out test waits for a slow fake); the release commit `d0c08a78`; `e8de4e0c` (a repaint before the attach: at the attach every echo in the held output is cut, not only the first), which the tag names | The final review's wave on `lane/p13-int`, from `c8e36e99`: `4793575b` (UI Important 1), `365eaa81` (UI Important 2 and 3), `58fbf000` (core I1), `8c6ae37b` (spec Important 2, LR5), `21b39949` (spec Important 1 and 4, Minor 8), `60829f75` (security M1, LR6), `79544661` (spec Important 3, Minor 9; LR4 to LR6), `3185967e` (spec Minors 5 to 7), `12bd355f` (core M3), `9dbb26b4` (UI M4); after the re-review `7ad0c135` (the UI's new Minors 1 and 2: the fill selected, drafts kept while storage refuses writes) and `7f226a5d` (the spec's Minors 2 to 4); the spec's Important 1 closed by R16 |
 
 ## Lane reviews
 
@@ -179,12 +180,12 @@ mechanics or fixture changes its report names.
 
 | Check | Commit | Result |
 | --- | --- | --- |
-| `cargo xtask check` (macOS) | to be filled at release | to be filled at release |
-| `cargo xtask linux` | to be filled at release | to be filled at release |
-| `cargo xtask windows-check` | to be filled at release | to be filled at release; also passed in each Rust lane |
+| `cargo xtask check` (macOS) | `3eb7f122` | Pass in 941.0 s (15 min) with `NEXTEST_TEST_THREADS=6`: nextest 2,604 passed, 54 skipped, then 180 passed (150 in the coverage pass), then the page policy run's 3; Vitest 806 files, 2,753 tests; sidecar 83 files (1 skipped), 522 passed, 6 skipped; bundle budget ok (the first chunk 169.1 KB); `cargo-deny`, `references`, `notices`, `license lists`, `agent tests` and `brand files` ok; coverage floors met (`app/src-tauri` 81.7 %, `peroun-git` 92.8 %, `peroun-notify` 95.0 %, `peroun-edit` 86.3 %, `peroun-paths` 96.3 %, `peroun-pty` 96.5 %, `app/ui` 95.7 % lines, sidecar 97.7 % lines). With the default thread count on this machine two timed tests failed under load: `a_help_time_out_is_asked_again` (R17, fixed in `3eb7f122`) and `a_step_past_its_time_ends_its_process_group` (a known load flake that passes alone) |
+| `cargo xtask linux` | `c0c37537` | Pass in 1,078.5 s (18 min): nextest 2,605 passed, 54 skipped, then 181 passed (150 in the coverage pass), then the page policy run's 3; Vitest 806 files, 2,753 tests; sidecar 522 passed, 6 skipped; every coverage floor met (`app/src-tauri` 81.9 %, `peroun-notify` 95.3 %, `peroun-edit` 87.9 %, `peroun-paths` 96.6 %). An earlier run found the mounted tree a test file left behind, an unhandled error, fixed in `c0c37537` |
+| `cargo xtask windows-check` | `7f226a5d` and `e8de4e0c` | Pass at both; also passed in each Rust lane |
 | `cargo xtask check --fast` | every commit | The commit hook passed on each lane's, P13-T02's and P13-T11's commits |
-| Hosted CI, Linux, Windows and macOS: lanes A, C, F and H, the keep-awake holds (`power_windows`, `peroun-winproc`'s thread test, `power_linux`, the macOS hold), the Windows-only tests | `ci/p13-*` and `lane/p13-int` | The merged lanes' run found three failures, fixed in `ea4a6fba`; three UI tests failing only on the loaded hosted runners fixed in `27ed5200` and `8d19a9d0` (R16); the run numbers and the final results: to be filled at release |
-| Product-name sweep of every line added since `ce96ff92` | to be filled at release | to be filled at release |
+| Hosted CI, Linux, Windows and macOS: lanes A, C, F and H, the keep-awake holds (`power_windows`, `peroun-winproc`'s thread test, `power_linux`, the macOS hold), the Windows-only tests | `ci/p13-*`; the last on `ci/p13-final` at `e8de4e0c` | The merged lanes' run found three failures, fixed in `ea4a6fba`; later runs found the failures fixed in `181c4ad7`, `c8e36e99`, `c0c37537`, `27ed5200`, `8d19a9d0` (the three UI tests failing only on the loaded runners, R16) and `e8de4e0c`. One Windows run failed once on the sidecar's old shim probe (`taskkill` found a child already gone) and one Linux run once on `tests/p10-file-actions/focus-after.test.tsx` `escape_in_the_toolbar_field_focuses_its_button`; neither repeated on `e8de4e0c`. The run on `e8de4e0c`: Linux, Windows, macOS and the language servers all green |
+| Product-name sweep of every line added since `ce96ff92` | `d0c08a78` | Pass: no hit in prose, UI text, the changelog, the README or CONTEXT.md, in 19,462 added lines of 269 files (`git diff -U0 ce96ff92..d0c08a78`, the lock files left out) and 161 commit messages (657 non-blank lines). Names appear only inside code spans, as commands, environment variables and package names (the probe, P11-T10, P13-S1, the spec, P13-T08 and P13-T09), and as code identifiers (the agent id, the tests' own brand guards, a runtime's installer id); in the commit messages only the required co-author trailer and a dependency's repository link in the bot's body. `e8de4e0c` adds core code only |
 | `brew style` on the rendered cask (PR10), on a machine with Homebrew's gems | to be filled at release | to be filled at release |
 
 ## Bundle and binary
@@ -198,38 +199,138 @@ The lanes measured with the gate's encoder against their bases (R10 to R15): P13
 noise, R12); lanes A, C, D and E 0 B (lane E −8 B from a patch release of the list view). R15
 accepts lanes B, F and G together at about +1,690 B; the cap of 173,610 B is the gate.
 
+The release measurement: the gate's build (`vite build app/ui`) of `d0c08a78`, the tag's page
+code, since `e8de4e0c` changes only the core, against the same build of v1.2.0, measured with
+the gate's own encoder and budget code. The first chunk grew +121 B after the UI re-review's
+173,081 B, from the fill selection and the refused store (`7ad0c135`).
+
 | Part | Budget | 1.2.0 | 1.3.0 |
 | --- | --- | --- | --- |
-| Initial JavaScript, gate's encoder | 173,610 B | 169,727 B | to be filled at release |
-| Initial CSS, `gzip -9` | 20 KiB | 10,644 B | to be filled at release |
-| Grown and new lazy chunks | `SettingsView` 7 KiB (was 6), `PlanLimits` 4 KiB (was 3), `NodePanel` 4, `QuitDialog` 2, `InterruptedLine` 2, `limitContinue` 2, `needYouNav` 2, `awakeReport` 2, `draftsPrune` 1 KiB, `continuesList` 1 KiB (the continue list shared by `awakeReport` and `limitContinue`) | `SettingsView` 5,050 B | to be filled at release |
-| Lazy chunks without a budget | none | none | to be filled at release |
+| Initial JavaScript, gate's encoder | 173,610 B | 169,727 B | The first chunk at 173,202 B (169.1 KB in the gate's line), +3,475 B over 1.2.0, accepted by R11, R13 and R15, and 408 B under the cap; the runtime chunk 651 B, as 1.2.0 |
+| Initial CSS, `gzip -9` | 20 KiB | 10,644 B | 10,697 B (+53 B; the gate's encoder 10,711 B, 10.5 KB in the gate's line) |
+| Grown and new lazy chunks | `SettingsView` 7 KiB (was 6), `PlanLimits` 4 KiB (was 3), `NodePanel` 4, `QuitDialog` 2, `InterruptedLine` 2, `limitContinue` 2, `needYouNav` 2, `awakeReport` 2, `draftsPrune` 1 KiB, `continuesList` 1 KiB (the continue list shared by `awakeReport` and `limitContinue`) | `SettingsView` 5,050 B | The gate's encoder: `SettingsView` 5,971 B (1.2.0 5,054 B), `PlanLimits` 2,377 B (was 2,038), `NodePanel` 1,610, `QuitDialog` 701, `InterruptedLine` 958, `limitContinue` 661, `needYouNav` 936, `awakeReport` 707, `draftsPrune` 251, `continuesList` 129 B. Grown within their budgets: `notify` 979 of 2 KiB, `PdfView` 6,228 of 11 KiB, `terminalNotify` 1,957 of 2 KiB (91 B left), `AccountSignIn` 3,641 of 4 KiB, `edits` 923 of 1 KiB (101 B left); every other budgeted chunk within 20 B of 1.2.0 |
+| Lazy chunks without a budget | none | none | none: 108 budgets (100 at 1.2.0), `bundle budget` passed on `c0c37537` and `3eb7f122` |
 | The installers, per target, file sizes only | within +2 % of 1.2.0's | the published v1.2.0 files ([plan-12.md](plan-12.md#bundle-and-binary)) | to be filled at release |
 
 ## Browser checks
 
-On the demo build, served from `127.0.0.1` in the test browser driver's headless engine with the
-framework's served page policy as a response header: every `p13-*` scene, `settings`, `chat` and
-the 1.2.0 scenes, in light and dark, at 1280×800, 900×700 and 1280×1200. To be filled at
-release: the assertions and their results, the findings and their one wave of fixes, a fresh
-`chat` load fetching no `NodePanel`, `QuitDialog` or `SettingsView`, no request outside the app's
-origin (also while the Node panel's "Check again" and Copy are pressed), and the README's shot
-`keep-awake-light.png` (`p13-keep-awake`, light, 1280×800, under 300 KB). Review shots stay
-outside the repository (`/tmp/peroun-1-3-0-shots/`).
+On the demo build of `lane/p13-t11-b` (from `a91bb45d`), served from `127.0.0.1` in the test
+browser driver's headless engine (under `/tmp`, nothing installed globally) with the framework's
+served page policy as a response header: every `p13-*` scene, `settings`, `chat` and the 1.2.0
+scenes, in light and dark, at 1280×800, 900×700 and 1280×1200, each a fresh browser context,
+every check a DOM assertion.
+
+- 694 of 694 assertions pass after the fix (622 of 628 before it; the checks of each scene's
+  extra parts came after the first round, so the later rounds count more per cell).
+- Each cell: no console error; no page scroll; no visible element outside the view except inside
+  a scroller; the scene's key part (the keep-awake indicator, the Node panel, the quit dialog,
+  the interrupted line, the limit notice's continue, the draft pencil, "Fold all") inside its
+  parent and the view, its colour, background and border a resolved app token, its icon a token
+  colour within the line; and the extra parts: the history row's interrupted mark, at least two
+  pencils, the Node panel inside Settings in `p13-node-old`, three items in the quit dialog's list.
+- A fresh `chat` load fetches no `NodePanel`, `QuitDialog` or `SettingsView`.
+- No request left the app's origin in any round; pressing the Node panel's "Check again" and Copy
+  (`p13-node-missing` and `p13-node-old`, both themes, 1280×800) sent no request and logged no
+  console error.
+- The findings, fixed in one wave and checked again (`4aa8b447`): `p13-drafts` showed no pencil in
+  all six cells, since the history groups start folded at a first start (the document-model scene
+  test had passed regardless); the scene now stores the groups unfolded, as the interrupted scene
+  does. The quit and interrupted scenes' driver moved into the demo's steps, so building a scene
+  starts no timer (lane F's M1), and the terminal notice preview lists the core's three entries.
+  `tests/demo/release130-fixes.test.ts` pins the three.
+- The README's shot: `keep-awake-light.png`, `p13-keep-awake` in light at 1280×800, 156,673 B,
+  under 300 KB (`334ffb2c`). Review shots stay outside the repository
+  (`/tmp/peroun-1-3-0-shots/`).
 
 ## Cross-lane tests
 
-New in `app/ui/tests/p13-release/`, each to be checked against a one-line break of the code it
-crosses: `a_queued_continue_keeps_awake_and_guards_quit` (lanes G, B and F),
-`settings_rows_of_four_lanes` (B, F and G), `an_interrupted_tab_with_a_draft` (F and G),
-`the_node_panel_in_settings` (B) and `a_late_window_gets_the_url` (C). Commits and results: to be
-filled at release. The core tests of lanes A, C and H run on the hosted runners of all three
-systems.
+New in `app/ui/tests/p13-release/` (`b9bbb3c8`, merged `72b4d204`), green in both full gates and
+on the hosted runners of all three systems (`e8de4e0c`):
+
+- `a_queued_continue_keeps_awake_and_guards_quit` (lanes G, B and F): a continue scheduled at the
+  reset reaches the activity report with its time, the session's name, keep-awake and the quit
+  guard on, and the quit dialog given that report lists the session and its continue time.
+- `settings_rows_of_four_lanes` (B, F and G): at a first start every category is folded; Sessions
+  unfolds to the two keep-awake ticks, the quit guard tick and "Forget unsent drafts";
+  Notifications to the "Play a sound" group (Needs you, Finished, Failed).
+- `an_interrupted_tab_with_a_draft` (F and G): in the real App the history row is described by
+  both marks; "Resume and continue" resumes, the box keeps its draft and gets no fill, nothing is
+  sent, and the interrupted line goes.
+- `the_node_panel_in_settings` (B): with Node missing, Settings → Agents shows "Node.js is needed"
+  above "Default agent", and Connections' "New profile" form still opens.
+- `a_late_window_gets_the_url` (C): a late window's code part for a running native sign-in shows
+  the printed address; a terminal sign-in's guide still shows its tab's address and never asks
+  for the printed one.
+
+The core tests of lanes A, C and H ran on the hosted runners of all three systems, all green on
+`e8de4e0c`.
 
 ## Final review
 
-Four reviewers, fresh: UI, core, spec and security (the task's Final review). Verdicts, findings,
-the fix wave and the re-review: to be filled at release.
+Four reviewers, fresh: UI, core, spec and security (the task's Final review), read
+`v1.2.0..8e8d619d` against the spec and the plan, read-only, each with its targeted tests run
+(the UI's 1.3.0, interfaces, integration, release and demo tests in a copy of the tree, with the
+gate's build measured; the core's 81 keep-awake, quit, interrupted, pty, sound and Node tests and
+23 path and step tests, `cargo clippy` and `cargo xtask windows-check`).
+
+| Lens | Verdict | Critical | Important | Minor |
+| --- | --- | --- | --- | --- |
+| UI | Changes needed | 0 | 3 | 5 |
+| Rust core | Changes needed | 0 | 1 | 4 |
+| Spec and docs | Changes needed | 0 | 4 | 5 |
+| Security | Approved | 0 | 0 | 3 |
+
+- UI Important 1: the lazy `continuesList` chunk, shared by `awakeReport` and `limitContinue`, had
+  no budget, so the gate's bundle step would fail. Important 2: "Resume and continue" never filled
+  an empty box, in both mounts, since the fill ran before the new chat's box was shown.
+  Important 3: one window's drafts overwrote another's. Minors 1 to 5: the start area keeps the
+  first Node answer, the record dismissed before the resume runs, the keep-awake note read once,
+  the quit guard tick blind to another window, a description naming a missing element.
+- Core I1: a failed or timed-out launch read of the login shell was reused for the whole run, so
+  a program under a version manager stayed unfound until a restart. M1: the chat count race; M2:
+  an echo past 4 KiB without a line feed; M3: a deleted connection's address cleared before the
+  delete; M4: Ctrl+Q does nothing off macOS.
+- Spec Important 1 to 4: product names in the probe's prose, N5's unreadable Node not shown in the
+  start area, first-chunk budgets the rulings exceed, a changelog line promising more than the
+  code does for the sign-in code. Minors 5 to 9: stale record lines, a P2-T16 row that fails a
+  correct macOS build, the `zbus` move missing here, gaps in the changelog, crate drift.
+- Security M1: the Linux hold ran `cat` through the inherited PATH; M2: dictionary pages bounded
+  by bytes, not by decoded size, as in 1.2.0; M3: freed unzeroed copies of the echo while
+  matching, hygiene only.
+
+One wave of fixes on `lane/p13-int`, from `c8e36e99` to `9dbb26b4`; each code fix has a test
+that failed first, except where noted:
+
+- `4793575b` (UI Important 1): `continuesList` at 1 KiB.
+- `365eaa81` (UI Important 2 and 3): a fill with no box of its key waits, 30 s at most, and is
+  applied when an empty box with no draft mounts; a save reads storage again and merges its own
+  key (`tests/p13-t11/interrupted-fill.test.tsx`, `drafts-windows.test.tsx`).
+- `58fbf000` (core I1): only a finished read is reused, a failed one is read again
+  (`crates/peroun-paths/tests/login_read_retry.rs`).
+- `8c6ae37b` (spec Important 2): the unreadable Node shows its panel in the start area, the
+  interfaces test listing it among the shown states (LR5, R16).
+- `21b39949` (spec Important 1 and 4, Minor 8), `79544661` (spec Important 3, Minor 9; LR4 to
+  LR6), `3185967e` (spec Minors 5 to 7): wording, amendments and record lines.
+- `60829f75` (security M1, LR6): the Linux hold runs `/bin/cat`; no new test, the frozen Linux
+  test accepts the path.
+- `12bd355f` (core M3): the waiting run is cancelled and its address cleared only after the
+  delete; no new test, since it needs a waiting native run of a deleted connection.
+- `9dbb26b4` (UI M4): the quit guard tick follows other windows
+  (`tests/p13-t11/quit-guard-row.test.tsx`).
+
+A re-review of `8e8d619d..9dbb26b4` by the same four lenses, read-only. The UI lens ran 87 files,
+399 tests and the gate's build (the first chunk 173,081 B); the core lens 106 path, pty and
+account tests and `cargo xtask windows-check`; the spec lens the fix wave's tests and a product
+name sweep of every line the wave added.
+
+| Lens | Verdict | Closed | Left, or new |
+| --- | --- | --- | --- |
+| UI | Approved | Important 1 to 3, Minor 4 | Minors 1, 2, 3 and 5; new Minors 1 (the fill not selected) and 2 (drafts lost while storage refuses writes), fixed in `7ad0c135` |
+| Rust core | Approved | I1, M3 | M1, M2, M4; new N1 (the attach's repaint landing in the held output before the flip, and a repainted echo split across two reads); its first part fixed in `e8de4e0c` |
+| Spec and docs | Changes needed | 1, 3 to 9 | Important 1 (three blind-test hunks changed in verification without a ruling), closed by R16; Minors 2 to 4 (record lines), fixed in `7f226a5d` |
+| Security | Approved | M1 | M2, M3; new Minor: the Linux hold's fixed `/bin/cat` fails where `/bin` has no `cat` |
+
+The Minors left are listed for 1.3.1 in [Known limits](#known-limits).
 
 ## Dependency updates
 
@@ -263,7 +364,7 @@ subject:
 ## Rulings
 
 Made by the controller while the design and the lanes ran, under the owner's delegation
-(`R1` to `R16`, short; the spec's amendments hold their details):
+(`R1` to `R17`, short; the spec's amendments hold their details):
 
 - R1: no new core settings store; the new Settings ticks stay in window storage and reach the
   core with the activity report or the notification call.
@@ -301,6 +402,10 @@ Made by the controller while the design and the lanes ran, under the owner's del
   with their intent unchanged (the interfaces test's `unreadable`, confirming LR5; the Node
   discovery test's Linux folder read by its root; the account fallback test's settle before the
   page goes); later hosted-runner stability fixes follow the same rule, named in this record.
+- R17: the core's `past_the_help` test helper waits 4 s (was 1.5 s) before each move of the
+  manual clock, so a fake help that starts slowly on a busy machine notes its run before it is
+  timed out; intent and assertions unchanged (`a_help_time_out_is_asked_again` failed 2 of 2 in
+  the full local check and passed 5 of 5 alone; `3eb7f122`).
 
 ## Manual checks added
 
@@ -351,31 +456,51 @@ tool rows; and "About Peroun shows 1.3.0" once at its end.
 - Files nested deeper than 32 groups are refused by the Parquet guard, about ten nested lists
   (lane D); a delta binary-packed chunk is decompressed twice (Minor 2).
 - A code written to a sign-in tab is kept in memory until its echo, 4 KiB of output, the attach
-  or the tab's close, and zeroed then; on Windows a copy stays until 4 KiB of live output after
-  the attach (`c8e36e99`, the repaint watch), and an echo split across two reads is not dropped;
-  the reader's own buffer holds the echo until overwritten, and a second secret write replaces an
-  unmatched watch (lane H).
+  or the tab's close, and zeroed then; on Windows the code's copy is kept past the attach until
+  4 KiB of live output (`c8e36e99`, the repaint watch; at the attach every echo in the held output
+  is cut, `e8de4e0c`), and a repaint split across two reads keeps its echo, since the cut works
+  per read; the reader's own buffer holds the echo until overwritten, and a second secret write
+  replaces an unmatched watch (lane H).
 - Account connections for other agents left 1.3.0 by R8: none can pass A1 without runs the owner
   has not allowed ([P11-T10](../tasks/P11-T10-account-connections-for-other-agents.md), with the
   probe's documentation findings).
 - From the lanes' second re-reviews, not changing what a user sees: lane B's lazy report can send
   one stale report after an unmount and its import has no catch.
-- The final review's left Minors: to be filled at release.
+- The final review's left Minors, for 1.3.1:
+  - UI M1: the start area keeps the first Node answer for the run; Settings shows the current
+    state.
+  - UI M2: an interrupted record is dismissed before its resume runs, so a failed resume loses
+    the line.
+  - UI M3: Settings reads the keep-awake note once, so a hold that fails later shows no note there.
+  - UI M5: a history row's description names a missing interrupted mark's id, which assistive
+    technology ignores.
+  - Core M1: a race in the chat count can keep the hold, and the indicator, with nothing running
+    until the next turn change.
+  - Core M2: an echo on a line without a line feed past the 4 KiB look stays in the held output.
+  - Core M4: Ctrl+Q does nothing on Windows and Linux, though Q1 names it (the owner's choice:
+    add the shortcut or drop it from Q1).
+  - Core N1: on Windows a repainted echo split across two reads is kept (the repaint before the
+    attach is cut since `e8de4e0c`).
+  - Security M2: the Parquet guard bounds dictionary pages by bytes, not by decoded size, as in
+    1.2.0; such a file ends unreadable or at the 1 GiB cap.
+  - Security M3: freed copies of the echo made while matching are not zeroed (hygiene only).
+  - Security, re-review: the Linux hold's fixed `/bin/cat` fails where `/bin` has no `cat`, so
+    every hold there reports "The system ended the keep-awake hold."
 - 1.2.0's known limits hold unless this list replaces them ([plan-12.md](plan-12.md#known-limits)).
 
 ## Release
 
 | Step | Result |
 | --- | --- |
-| Gates on `lane/p13-int`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`, the hosted runners' results | to be filled at release |
-| Bundle and binary tables, the product-name sweep, `brew style` on the rendered cask | to be filled at release |
-| The bot's pull requests | #13, #14 and #15 merged with their commits (see [Dependency updates](#dependency-updates)); any opened later: to be filled at release |
-| Browser checks, one wave of fixes, the README's shot | to be filled at release |
-| Cross-lane tests, green, on the hosted runners too | to be filled at release |
-| Final review (UI, core, spec, security), one wave of fixes, re-review | to be filled at release |
-| `cargo xtask changelog 1.3.0`, the fragments deleted, version 1.3.0, task statuses | to be filled at release |
-| Dry run on `release-dry/1.3.0`, then the branch and the finished `ci/p13-*` branches deleted | to be filled at release |
-| `release/1.3.0` pushed, `v1.3.0` tagged on it | to be filled at release |
+| Gates on `lane/p13-int`: `cargo xtask check`, `cargo xtask linux`, `cargo xtask windows-check`, the hosted runners' results | Passed: the full check at `3eb7f122`, the Linux check at `c0c37537`, the Windows check at `7f226a5d` and `e8de4e0c`, the hosted runners on `e8de4e0c` (see [Gates](#gates)) |
+| Bundle and binary tables, the product-name sweep, `brew style` on the rendered cask | The bundle rows and the sweep passed (see [Bundle and binary](#bundle-and-binary) and [Gates](#gates)); the installers' sizes and `brew style` on the rendered cask: to be filled at release |
+| The bot's pull requests | #13, #14 and #15 merged with their commits (see [Dependency updates](#dependency-updates)); none opened since |
+| Browser checks, one wave of fixes, the README's shot | 694 of 694 after the fix `4aa8b447`; `docs/images/keep-awake-light.png`, 156,673 B (`334ffb2c`) |
+| Cross-lane tests, green, on the hosted runners too | Five tests (`b9bbb3c8`), green here and on the hosted runners |
+| Final review (UI, core, spec, security), one wave of fixes, re-review | Security Approved; core and UI Approved after the re-review; spec Changes needed, closed by R16; the Minors left are for 1.3.1 (see [Final review](#final-review)) |
+| `cargo xtask changelog 1.3.0`, the fragments deleted, version 1.3.0, task statuses | Done in the release commit `d0c08a78`: the 1.3.0 changelog, the fragments deleted, version 1.3.0, every Plan 13 task done (P11-T10 stays planned) |
+| Dry run on `release-dry/1.3.0`, then the branch and the finished `ci/p13-*` branches deleted | Passed at `d0c08a78`; that branch and every `ci/p13-*` branch deleted by their full refs |
+| `release/1.3.0` pushed, `v1.3.0` tagged on it | `release/1.3.0` at `e8de4e0c`, the tag `v1.3.0` on it |
 | Release workflow publishes "Peroun 1.3.0" | to be filled at release |
 | The release is a pre-release and not the latest; `releases/latest` still answers v1.2.0 | to be filled at release |
 | The remote `main`, the tap, the bucket and the README's download links | Stay on 1.2.0 until the owner checks and merges (the release rule) |
