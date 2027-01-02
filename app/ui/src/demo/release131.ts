@@ -1,4 +1,4 @@
-import type { AgentAccountRow, AgentEvent, AuthStatus } from "../agent-types";
+import type { AccountStatus, AgentAccountRow, AgentEvent, AuthStatus } from "../agent-types";
 import type { AgentInfo, HostEntry, LiveSession, Profile } from "../api";
 import type { Layout } from "../workspace/store";
 import { chatTab, history, live, ready } from "./parts";
@@ -7,12 +7,13 @@ import type { DemoScene } from "./scenes";
 type Base = Omit<DemoScene, "live" | "history" | "layout">;
 
 /** Scenes of the 1.3.1 release: an agent connection and agents side by side. */
-export const R131_STATES = ["p14-agent-connection", "p14-side-by-side"] as const;
+export const R131_STATES = ["p14-agent-connection", "p14-side-by-side", "p14-needs-codex"] as const;
 export type R131State = (typeof R131_STATES)[number];
 
 export const R131_TITLES: Record<R131State, string> = {
   "p14-agent-connection": "Another agent's connection in a folder of its own",
   "p14-side-by-side": "Sessions of four agents side by side, each with its own sign-in",
+  "p14-needs-codex": "The connection form when an agent's companion program is missing",
 };
 
 export const isR131State = (s: string): s is R131State =>
@@ -52,10 +53,19 @@ const ROWS: AgentAccountRow[] = [
   row({ id: "kimi", kind: "folder", ready: false, unavailable: "Not installed", why: FOLDER_WHY }),
 ];
 
+// A system with the agent's program but not the companion that signs it in.
+const NEEDS_COMPANION: AgentAccountRow[] = ROWS.map((r) =>
+  r.id === "codex-acp" ? { ...r, ready: false, missing: "codex" } : r,
+);
+
 const OWN_STATUS: Record<string, AuthStatus> = {
   copilot: { state: "unknown", account: null },
   gemini: { state: "notChecked", account: null },
 };
+
+const SIGNED_OUT: AccountStatus = { state: "signedOut", kind: null, routed: null };
+// Not signed in yet, so each connection's row offers "Sign in…".
+export const SIGNED_OUT_CONNECTIONS = { inherit: SIGNED_OUT, "demo-subscription": SIGNED_OUT };
 
 const profile = (id: string, name: string, kind: Profile["kind"]): Profile => ({
   id,
@@ -114,7 +124,10 @@ const grid: Layout = {
 export function r131Scene(state: R131State, base: Base, chat: DemoScene): DemoScene {
   const profiles = [...base.profiles, ...CONNECTIONS];
   const seeds = { accountRows: ROWS, ownStatus: OWN_STATUS };
-  if (state === "p14-agent-connection") return { ...chat, ...seeds, profiles };
+  const connectionStatus = SIGNED_OUT_CONNECTIONS;
+  if (state === "p14-agent-connection") return { ...chat, ...seeds, profiles, connectionStatus };
+  if (state === "p14-needs-codex")
+    return { ...chat, ...seeds, accountRows: NEEDS_COMPANION, connectionStatus };
   return {
     ...base,
     ...seeds,

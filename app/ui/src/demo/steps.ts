@@ -13,6 +13,7 @@ import { FOLLOW_UP_STEPS } from "./followUpSteps";
 import { RELEASE11_STEPS } from "./release11Steps";
 import { P11_STEPS } from "./release111Steps";
 import { CUT_OFF, UNFINISHED } from "./release130Quit";
+import { R131_STEPS } from "./release131Steps";
 import { RELEASE_STEPS } from "./releaseSteps";
 import type { CheckState, DemoState, ManagerState } from "./scenes";
 import { VIEWER_STEPS } from "./viewerSteps";
@@ -225,6 +226,7 @@ export const STEPS: Partial<Record<DemoState, () => Promise<void>>> = {
   ...RELEASE11_STEPS,
   ...P11_STEPS,
   ...QUIT_STEPS,
+  ...R131_STEPS,
   settings: async () => (await until(() => button("Settings"))).click(),
   "p12-settings-folds": async () => (await until(() => button("Settings"))).click(),
   "p12-activity-ticks": P11_STEPS["p11-activity-menu"],

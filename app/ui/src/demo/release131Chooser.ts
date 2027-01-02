@@ -1,5 +1,6 @@
 import type { AgentAccountRow, AuthStatus } from "../agent-types";
 import { until } from "./drive";
+import { SIGNED_OUT_CONNECTIONS } from "./release131";
 import type { DemoScene } from "./scenes";
 
 type Base = Omit<DemoScene, "live" | "history" | "layout">;
@@ -60,6 +61,15 @@ const FOLDER_CONNECTION = {
   hasSecret: false,
 };
 
+// What the agent's sign-in prints in its terminal, the address the guide then shows with Copy.
+const GUIDE_URL = "https://sign-in.example.test/device";
+const GUIDE_TAB = {
+  title: "Sign in: codex-acp",
+  login: true,
+  text: `Open this address and enter the code below:\r\n${GUIDE_URL}\r\nCode: DEMO-0000\r\n`,
+  url: GUIDE_URL,
+};
+
 export function r131ChooserScene(state: R131ChooserState, _base: Base, chat: DemoScene): DemoScene {
   const chooser = state === "p14-sign-in-chooser";
   return {
@@ -67,6 +77,8 @@ export function r131ChooserScene(state: R131ChooserState, _base: Base, chat: Dem
     profiles: [...chat.profiles, FOLDER_CONNECTION],
     accountRows: chooser ? [FOLDER_ROW, ...OWN_ROWS] : [FOLDER_ROW],
     ownStatus: chooser ? OWN_STATUS : {},
+    connectionStatus: SIGNED_OUT_CONNECTIONS,
+    ...(chooser ? {} : { release11: { signInTab: GUIDE_TAB } }),
   };
 }
 

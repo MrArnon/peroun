@@ -505,6 +505,12 @@ button {
   padding: 2px 0;
 }
 
+/* A hint's lines run as text, so a code span keeps its spacing. */
+.settings .profiles-panel .settings-hint li {
+  display: list-item;
+  padding: 0;
+}
+
 .profile-item,
 .profile-delete {
   padding: var(--space-1) var(--space-2);
