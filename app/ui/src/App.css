@@ -2274,13 +2274,25 @@ button {
   align-self: flex-start;
 }
 
-/* Empty alternative text keeps the chevron out of the toggle's name. */
+/* Empty alternative text keeps the chevron out of the name; the plain value serves older engines. */
 .group-toggle::before,
 .settings-fold-toggle::before {
+  content: "▾ ";
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the fallback above */
   content: "▾ " / "";
 }
 
 .group-toggle[aria-expanded="false"]::before,
+.settings-fold-toggle[aria-expanded="false"]::before {
+  content: "▸ ";
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the fallback above */
+  content: "▸ " / "";
+}
+
+.settings-fold-toggle::before {
+  content: "▾ " / "";
+}
+
 .settings-fold-toggle[aria-expanded="false"]::before {
   content: "▸ " / "";
 }
