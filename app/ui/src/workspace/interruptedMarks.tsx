@@ -48,6 +48,12 @@ export function dismissInterrupted(k: Key): void {
   void interruptedDismiss(k.agentId, k.folder, k.agentSessionId).catch(() => {});
 }
 
+/** A new window's start, for the demo that shows several in one page. */
+export function forgetInterrupted(): void {
+  asked = false;
+  records = [];
+}
+
 export function InterruptedMark({ id, ...k }: InterruptedMarkProps) {
   return useInterrupted(k) ? (
     <span id={id} className="interrupted-mark">
