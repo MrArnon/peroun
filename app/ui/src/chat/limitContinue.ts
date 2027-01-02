@@ -1,5 +1,5 @@
 import { setContinues } from "../workspace/continuesList";
-import { boxes } from "./drafts";
+import { boxes, subscribeDrafts } from "./drafts";
 
 type Send = (text: string) => void;
 type Entry = {
@@ -93,6 +93,11 @@ export function cancelToBox(key: string): void {
   const box = boxes.get(key);
   if (back && box) box.set(box.get() ? `${box.get()}\n\n${back}` : back);
 }
+
+// The session ended: its continue goes, and the text comes back to the box.
+subscribeDrafts(() => {
+  for (const key of [...entries.keys()]) if (boxes.get(key)?.off) cancelToBox(key);
+});
 
 export const continueOf = (key: string): number | null => entries.get(key)?.at ?? null;
 

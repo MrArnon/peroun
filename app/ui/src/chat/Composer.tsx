@@ -269,7 +269,7 @@ export function Composer({
   const box = useRef<HTMLTextAreaElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const [pending] = usePendingAttachments(sessionKey);
-  const lost = useDraft(sessionKey, draftKey, value, onChange, pending.length > 0);
+  const lost = useDraft(sessionKey, draftKey, value, onChange, pending.length > 0, disabled);
   const [status, setStatus] = useState("");
   const [modeSaid, setModeSaid] = useState("");
   // Quick presses go on from the mode asked for; a report or a refusal ends the wait.
@@ -414,13 +414,7 @@ export function Composer({
   }, [has]);
 
   useEffect(() => {
-    if (!disabled) return;
-    clearPendingAttachments(sessionKey);
-    // The session ended: a continue waiting for a limit's reset goes, and its text comes back.
-    import("./limitContinue").then(
-      (l) => l.cancelToBox(sessionKey),
-      () => {},
-    );
+    if (disabled) clearPendingAttachments(sessionKey);
   }, [disabled, sessionKey]);
 
   const send = () => {

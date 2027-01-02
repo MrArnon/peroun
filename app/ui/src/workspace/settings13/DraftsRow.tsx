@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { forgetDrafts } from "../../chat/drafts";
+import { writeDrafts } from "../../chat/drafts";
 
 export function DraftsRow() {
   const [done, setDone] = useState(false);
@@ -8,7 +8,8 @@ export function DraftsRow() {
       <button
         type="button"
         onClick={() => {
-          forgetDrafts();
+          writeDrafts("a", {});
+          writeDrafts("l", {});
           setDone(true);
         }}
       >

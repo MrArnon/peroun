@@ -39,7 +39,8 @@ function read(k: Area): Drafts {
   return got;
 }
 
-function write(k: Area, d: Drafts): void {
+/** Replaces the drafts of one area. */
+export function writeDrafts(k: Area, d: Drafts): void {
   // The 200 newest are kept.
   kept[k] = Object.fromEntries(
     Object.entries(d)
@@ -61,17 +62,12 @@ function save(key: string, text = "", attachments = false): void {
   const { [key]: had, ...d } = read(areaOf(key));
   if (text && new Blob([text]).size <= 65_536) d[key] = { text, at: Date.now(), attachments };
   else if (!had) return;
-  write(areaOf(key), d);
+  writeDrafts(areaOf(key), d);
 }
 
 export const hasDraft = (key: string): boolean => !!read(areaOf(key))[key];
 
 export const clearDraft = (key: string) => save(key);
-
-export function forgetDrafts(): void {
-  write("a", {});
-  write("l", {});
-}
 
 export function subscribeDrafts(fn: () => void): () => void {
   listeners.add(fn);
@@ -87,6 +83,8 @@ type Box = {
   set: (text: string) => void;
   /** Text the store puts in the box, which is not an edit. */
   fill: (text: string) => void;
+  /** The session ended. */
+  off?: boolean;
 };
 
 /** The mounted message boxes by session key. */
@@ -107,6 +105,7 @@ export function useDraft(
   value: string,
   set: (text: string) => void,
   attached: boolean,
+  off: boolean,
 ): boolean {
   const [lost, setLost] = useState(false);
   const [m] = useState(() => {
@@ -116,6 +115,7 @@ export function useDraft(
       last: value,
       loaded: "",
       from: "",
+      off,
       set,
       get: () => m.shown,
       fill: (text: string) => {
@@ -142,6 +142,7 @@ export function useDraft(
     if (moving) save(from);
   }, [key, m]);
   useEffect(() => {
+    m.off = off;
     boxes.set(sessionKey, m);
     changed();
     return () => {
@@ -152,7 +153,7 @@ export function useDraft(
         if (key && [...boxes.values()].every((b) => b.key !== key)) save(key);
       }, 1_000);
     };
-  }, [sessionKey, key, m]);
+  }, [sessionKey, key, m, off]);
   useEffect(() => {
     if (!key || m.last === value) return;
     m.last = value;
