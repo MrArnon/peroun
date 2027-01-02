@@ -28,10 +28,12 @@ const watch = (f: () => void) => {
   told.add(f);
   if (!records) {
     records = [];
-    interruptedList().then(
-      (r) => setInterrupted(() => r),
-      () => {},
-    );
+    Promise.resolve()
+      .then(() => interruptedList())
+      .then(
+        (r) => setInterrupted(() => r ?? []),
+        () => {},
+      );
   }
   return () => {
     told.delete(f);
