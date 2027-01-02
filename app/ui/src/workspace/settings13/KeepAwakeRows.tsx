@@ -1,12 +1,36 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { powerState } from "../../api";
 import { osName } from "../../ui/platform";
-import { readSwitch, subscribeSwitches, writeSwitch } from "../activityReport";
+import { readSwitch, refusedSwitches, SWITCH_EVENT } from "../activityReport";
 
 const KEEP = "peroun.keepAwake";
 const DISPLAY = "peroun.keepAwakeDisplaySleep";
 
-const useSwitch = (key: string) => useSyncExternalStore(subscribeSwitches, () => readSwitch(key));
+// Another window's write ends this window's refused value.
+addEventListener("storage", (e) => {
+  for (const k of e.key === null ? [KEEP, DISPLAY] : [e.key]) delete refusedSwitches[k];
+});
+
+function writeSwitch(key: string, on: boolean) {
+  try {
+    localStorage.setItem(key, on ? "1" : "0");
+    delete refusedSwitches[key];
+  } catch {
+    refusedSwitches[key] = on;
+  }
+  dispatchEvent(new Event(SWITCH_EVENT));
+}
+
+const subscribe = (fn: () => void) => {
+  addEventListener(SWITCH_EVENT, fn);
+  addEventListener("storage", fn);
+  return () => {
+    removeEventListener(SWITCH_EVENT, fn);
+    removeEventListener("storage", fn);
+  };
+};
+
+const useSwitch = (key: string) => useSyncExternalStore(subscribe, () => readSwitch(key));
 
 export function KeepAwakeRows() {
   const keep = useSwitch(KEEP);

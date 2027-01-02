@@ -27,25 +27,21 @@ export function StatusBar({ profile, agent, needYou = 0, onCycleNeedYou, onShowA
   const [power, setPower] = useState<PowerView | null>(null);
 
   useEffect(() => {
-    let alive = true;
-    let pushed = false;
-    let off: (() => void) | undefined;
+    // null once unmounted; a pushed state wins over the first read.
+    let off: (() => void) | null | undefined;
     Promise.resolve()
       .then(() => {
-        if (!alive) return;
-        off = onPowerState((v) => {
-          pushed = true;
-          setPower(v);
-        });
+        if (off === null) return;
+        off = onPowerState(setPower);
         return powerState();
       })
       .then(
-        (v) => alive && v && !pushed && setPower(v),
+        (v) => v && setPower((cur) => cur ?? v),
         () => {},
       );
     return () => {
-      alive = false;
       off?.();
+      off = null;
     };
   }, []);
   const n = power?.working ?? 0;
