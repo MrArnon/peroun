@@ -412,12 +412,13 @@ export function AccountSignIn({
   const signedIn = useRef(onSignedIn);
   signedIn.current = onSignedIn;
 
-  // Only the latest question's answer is shown.
+  const alive = useRef(true);
+  // Only the latest question's answer is shown, and none once unmounted.
   const asks = useRef(0);
   const ask = useCallback(() => {
     const n = ++asks.current;
     const shown = (s: AccountStatus) => {
-      if (n !== asks.current) return s;
+      if (n !== asks.current || !alive.current) return s;
       setStatus(s);
       if (s.state !== "signedOut") setOut(false);
       return s;
@@ -431,7 +432,6 @@ export function AccountSignIn({
 
   const opener = useContext(TerminalOpener);
   const [mine] = useState(() => Symbol());
-  const alive = useRef(true);
   const [, bump] = useState(0);
   // A sign-in another row or card of this connection ended: this one asks again.
   useEffect(() => {
@@ -497,7 +497,7 @@ export function AccountSignIn({
       .then(() => accountSignInTerminal(connection, choiceId))
       .then(
         (t) => startTab({ ...t, login: t.login !== false, choiceId }, ptyId),
-        (e) => setNote(text(e)),
+        (e) => alive.current && setNote(text(e)),
       );
   };
 
@@ -505,6 +505,7 @@ export function AccountSignIn({
     setNote(null);
     accountSignOut(connection).then(
       (r) => {
+        if (!alive.current) return;
         if (r.done) setOut(true);
         else if (!r.supported) {
           setNoLogout(true);
@@ -512,7 +513,7 @@ export function AccountSignIn({
         }
         void ask();
       },
-      (e) => setNote(text(e)),
+      (e) => alive.current && setNote(text(e)),
     );
   };
 

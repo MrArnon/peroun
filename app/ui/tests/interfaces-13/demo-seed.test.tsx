@@ -1,11 +1,39 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { act, waitFor } from "@testing-library/react";
+import ReactDOM, { type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { stubLayout } from "../helpers/editor";
 import { stubObservers } from "../media-viewer/helpers";
 import { installMatchMedia, tauri } from "../theme/harness";
 
 const KEY = "peroun.settingsFolded";
+const roots: Root[] = [];
+
+// The app goes on loading its lazy parts after the check; they land before it unmounts.
+async function settled() {
+  await waitFor(
+    () => {
+      expect(document.documentElement.dataset.demoStep).toBeDefined();
+      expect(document.body.textContent).not.toMatch(/Loading/);
+    },
+    { timeout: 15_000 },
+  );
+  await new Promise<void>((done) => {
+    let quiet = setTimeout(end, 300);
+    const cap = setTimeout(end, 10_000);
+    const seen = new MutationObserver(() => {
+      clearTimeout(quiet);
+      quiet = setTimeout(end, 300);
+    });
+    seen.observe(document.body, { subtree: true, childList: true, characterData: true });
+    function end() {
+      seen.disconnect();
+      clearTimeout(quiet);
+      clearTimeout(cap);
+      done();
+    }
+  });
+}
 
 type Scene = { storage: Record<string, string> };
 
@@ -39,6 +67,7 @@ const boot = async (id: string) => {
   window.history.replaceState(null, "", `/demo.html?state=${encodeURIComponent(id)}`);
   localStorage.setItem(KEY, JSON.stringify(["chat", "agents"]));
   vi.resetModules();
+  delete document.documentElement.dataset.demoStep;
   await act(async () => {
     await import("../../src/demo/main");
   });
@@ -53,9 +82,20 @@ beforeEach(() => {
   stubObservers();
   Element.prototype.scrollIntoView = vi.fn();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const create = ReactDOM.createRoot;
+  vi.spyOn(ReactDOM, "createRoot").mockImplementation((...a) => {
+    const root = create(...a);
+    roots.push(root);
+    return root;
+  });
 });
 
 afterEach(async () => {
+  await settled();
+  await act(async () => {
+    for (const root of roots.splice(0)) root.unmount();
+    await new Promise((r) => setTimeout(r, 50));
+  });
   document.getElementById("root")?.remove();
   await new Promise((r) => setTimeout(r, 0));
   clearMocks();
