@@ -832,3 +832,53 @@ On every system:
 
 - [ ] Tool rows in a narrow chat view (about 120 px): each name shows at least its first letters,
   the counts' tooltip holds them.
+- [ ] Keep-awake through a long turn (at least twice the system's idle sleep time), "Keep the
+  computer awake while sessions work" on and "Let the display sleep" on: the computer stays
+  awake while the display may sleep; with "Let the display sleep" off (macOS and Windows), the
+  display stays on too. The status bar's indicator names the working sessions and opens Settings
+  at Sessions.
+- [ ] The hold released within about 2 s after the turn ends: `pmset -g assertions` (macOS),
+  `powercfg /requests` (Windows, in an administrator's terminal) and `systemd-inhibit --list`
+  (Linux) list Peroun's hold while the turn runs and not after.
+- [ ] A closed lid still sleeps while a session works (unless a Mac is on power with an external
+  display).
+- [ ] The Node panel on a machine without Node.js: the start area and Settings → Agents show it,
+  with the folders looked in and this system's install line; after installing Node.js, "Check
+  again" closes it and a chat starts without a restart.
+- [ ] Quitting with a working session (⌘Q or Ctrl+Q, the window's close, the menu's Quit): the
+  dialog lists it, "Keep working" keeps Peroun open, "Quit" quits; with "Ask before quitting
+  while sessions work" off, it quits at once.
+- [ ] A crash during a turn (kill Peroun's process): after the restart the session's history row
+  reads "Interrupted", and where it opens "Interrupted: Peroun stopped unexpectedly" with Resume,
+  "Resume and continue" and Dismiss.
+- [ ] A continue at a real reset: a turn that ends on a reached plan limit offers "Continue at";
+  pressed, the message box's text goes out once at that time.
+- [ ] A draft after a restart: an unsent message typed in a session is back in its box after
+  Peroun quits and starts again, and its row shows the pencil.
+- [ ] ⌘⇧J (macOS) or Ctrl+Shift+J goes to the next session that needs you, oldest first; on macOS
+  ⌘⌥⇧J goes back.
+- [ ] Each sound tick in Settings → Notifications ("Needs you", "Finished", "Failed"): on, its
+  notification plays the system's sound; off, it is silent.
+- [ ] A late second window's sign-in address: with a native sign-in already printing its address
+  in one window, a second window's code part shows the same address.
+- [ ] Logging out and shutting down with a working session: neither is held by Peroun (on Linux
+  a desktop that closes windows at logout may be held; record it as a known limit if so).
+
+On macOS:
+
+- [ ] The Homebrew cask installs Node.js when it is missing.
+
+On Windows:
+
+- [ ] A Scoop and a winget install pull in Node.js.
+- [ ] Ctrl+Shift+J with the webview's developer tools off (the app gets the key) and on.
+
+On Linux:
+
+- [ ] A `.deb` and an `.rpm` install recommend Node.js 22 or later.
+- [ ] `kill -9` of Peroun while it holds, then `systemd-inhibit --list` lists no hold of
+  Peroun's.
+
+Last, once:
+
+- [ ] About Peroun shows 1.3.0, and the release badge reads 1.3.0 once merged.
