@@ -50,6 +50,7 @@ pub enum AccountSignIn {
 const ACCOUNTS_DIR: &str = "accounts";
 const TEXT_FOLDER_REFUSED: &str = "This connection's folder is a link or not Peroun's own";
 pub(crate) const TEXT_OTHER_AGENT: &str = "This connection is for another agent";
+const TEXT_NO_KIND: &str = "This agent has no account connection on this system";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Models {
@@ -491,6 +492,14 @@ impl ProfileStore {
         if let Some(model) = &p.default_model {
             check_model(model)?;
         }
+        if let ProfileKind::AgentAccount { agent } = &p.kind {
+            let here = peroun_agents::table::row(agent).and_then(|row| {
+                peroun_agents::table::account_on(row, crate::agents::agent_account::this_os())
+            });
+            if here.is_none() {
+                return Err(TEXT_NO_KIND.to_string());
+            }
+        }
         if matches!(
             p.kind,
             ProfileKind::Account { .. } | ProfileKind::AgentAccount { .. }
@@ -614,10 +623,36 @@ impl ProfileStore {
             .collect()
     }
 
-    /// An agent connection's agent and its folder.
-    #[allow(dead_code, reason = "called once the connection's runs are in")]
-    pub(crate) fn agent_account(&self, _id: &str) -> Result<(String, PathBuf), String> {
-        Err(crate::NOT_AVAILABLE.to_string())
+    /// An agent connection's agent and its folder, made private and empty at first use.
+    pub(crate) fn agent_account(&self, id: &str) -> Result<(String, PathBuf), String> {
+        let _g = self.guard();
+        match self.find(id)?.kind {
+            ProfileKind::AgentAccount { agent } => Ok((agent, self.account_folder(id)?)),
+            _ => Err("Not an agent connection".to_string()),
+        }
+    }
+
+    /// Removes a connection's record and answers it with its place, so it can be put back.
+    pub(crate) fn take(&self, id: &str) -> Result<(usize, Profile), String> {
+        let _g = self.guard();
+        check_id(id)?;
+        let (mut all, default) = self.read_all()?;
+        let at = all
+            .iter()
+            .position(|p| p.id == id)
+            .ok_or_else(|| "Unknown profile".to_string())?;
+        let taken = all.remove(at);
+        self.write(&all, default.as_deref())?;
+        Ok((at, taken))
+    }
+
+    pub(crate) fn put_back(&self, at: usize, p: Profile) -> Result<(), String> {
+        let _g = self.guard();
+        let (mut all, default) = self.read_all()?;
+        if !all.iter().any(|x| x.id == p.id) {
+            all.insert(at.min(all.len()), p);
+        }
+        self.write(&all, default.as_deref())
     }
 
     /// Where an account's folder is, made or not.
@@ -647,8 +682,12 @@ impl ProfileStore {
     pub fn set_default_id(&self, id: &str) -> Result<(), String> {
         let _g = self.guard();
         let (all, _) = self.read_all()?;
-        if id != INHERIT_ID && !all.iter().any(|p| p.id == id) {
-            return Err("Unknown profile".to_string());
+        match all.iter().find(|p| p.id == id) {
+            None if id != INHERIT_ID => return Err("Unknown profile".to_string()),
+            Some(p) if matches!(p.kind, ProfileKind::AgentAccount { .. }) => {
+                return Err(TEXT_OTHER_AGENT.to_string());
+            }
+            _ => {}
         }
         self.write(&all, Some(id))
     }
@@ -657,7 +696,9 @@ impl ProfileStore {
     pub fn default_on_sign_in(&self, id: &str) -> Result<(), String> {
         let _g = self.guard();
         let (all, default) = self.read_all()?;
-        if default.is_some() || (id != INHERIT_ID && !all.iter().any(|p| p.id == id)) {
+        let other_agent = |p: &Profile| matches!(p.kind, ProfileKind::AgentAccount { .. });
+        let usable = id == INHERIT_ID || all.iter().any(|p| p.id == id && !other_agent(p));
+        if default.is_some() || !usable {
             return Ok(());
         }
         self.write(&all, Some(id))
@@ -666,7 +707,7 @@ impl ProfileStore {
 
 /// Makes `dir` with mode 0700, or checks the one there is a real folder of the owner of `app`.
 /// On Windows only links and reparse points are refused; the folder's owner is not checked.
-fn private_dir(dir: &Path, app: &Path) -> Result<(), String> {
+pub(crate) fn private_dir(dir: &Path, app: &Path) -> Result<(), String> {
     match fs::symlink_metadata(dir) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             #[cfg(unix)]
@@ -729,7 +770,7 @@ impl std::fmt::Debug for ProfileStore {
     }
 }
 
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let _ = fs::remove_file(path);
     let mut opts = fs::OpenOptions::new();
     opts.write(true).create_new(true);
@@ -933,6 +974,43 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let err = safe_helper(&dir.path().join("peroun-key")).unwrap_err();
         assert!(err.contains("cargo build -p peroun-secrets"), "{err}");
+    }
+
+    fn agent(id: &str, agent: &str) -> Profile {
+        Profile {
+            id: id.into(),
+            name: "Fake agent".into(),
+            kind: ProfileKind::AgentAccount {
+                agent: agent.into(),
+            },
+            models: None,
+            default_model: None,
+            has_secret: false,
+        }
+    }
+
+    #[test]
+    fn an_agent_connection_is_never_the_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        assert_eq!(
+            s.save(agent("conn-fake", "no-such-agent"), None),
+            Err(TEXT_NO_KIND.to_string())
+        );
+        if s.save(agent("conn-fake", "codex-acp"), None).is_err() {
+            return;
+        }
+        let (row, folder) = s.agent_account("conn-fake").unwrap();
+        assert_eq!(row, "codex-acp");
+        assert!(folder.is_dir() && folder.ends_with("accounts/conn-fake"));
+        assert_eq!(
+            s.set_default_id("conn-fake"),
+            Err(TEXT_OTHER_AGENT.to_string())
+        );
+        s.default_on_sign_in("conn-fake").unwrap();
+        assert_eq!(s.default_id(), INHERIT_ID);
+        s.save(gateway("gw-fake"), Some("FAKE-key".into())).unwrap();
+        assert!(s.agent_account("gw-fake").is_err());
     }
 
     #[test]

@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use super::agent_account;
+use super::agent_account::{self, AgentAccountDeps, AgentSignedOut};
 use super::signin::{SignInTabState, SignedOut, TerminalOpened};
 use crate::config::confirm::{confirm_fits, shown};
 use crate::config::consent::ask;
@@ -85,6 +85,9 @@ const CHOICES: [Choice; 3] = [
 
 const PLAIN_LABEL: &str = "Sign in";
 
+const TEXT_IN_A_TERMINAL: &str = "This agent signs in in a terminal";
+const TEXT_NO_CODE: &str = "This sign-in takes no code here";
+const AGENT_KEY: &str = "agent:";
 const TEXT_NO_LOGIN: &str = "This agent offers no sign-in Peroun can run; sign in from a terminal";
 const TEXT_NO_ANSWER: &str = "The agent did not answer; try again.";
 const TEXT_STILL_ENDING: &str = "The last sign-in is still ending; try again.";
@@ -98,13 +101,15 @@ const TEXT_TOO_LONG: &str = "Signing in took too long";
 const TEXT_NOT_FINISHED: &str = "The sign-in did not finish";
 const TEXT_NOT_STARTED: &str = "The agent program could not be started";
 const TEXT_NOT_ACCOUNT: &str = "Not an account connection";
-const TEXT_SIGN_OUT: &str = "Its sessions stop working until you sign in again.";
+pub(crate) const TEXT_SIGN_OUT: &str = "Its sessions stop working until you sign in again.";
 const TEXT_NO_PROGRAM: &str = "The agent program was not found";
 const TEXT_NO_FOLDER: &str = "This connection's folder cannot be used";
-const WHY_NO_PROGRAM: &str = "the agent program was not found";
+pub(crate) const WHY_NO_PROGRAM: &str = "the agent program was not found";
 const WHY_NO_FOLDER: &str = "its folder cannot be used";
-const TEXT_ANYWAY: &str = "If it is still signed in, sign it out in a terminal first. Delete the \
-                           connection and move its folder to the Trash anyway?";
+const TEXT_ANYWAY: &str = "If it is still signed in, sign it out in a terminal first.";
+const TRASH_ANYWAY: &str = "Delete the connection and move its folder to the Trash anyway?";
+pub(crate) const FOR_GOOD_ANYWAY: &str =
+    "Delete the connection and remove its folder for good anyway?";
 const DELETE_ANYWAY: &str = "Delete anyway";
 const TEXT_STARTING: &str = "Peroun is still starting";
 const TEXT_NOT_A_CODE: &str = "This does not look like a sign-in code.";
@@ -136,14 +141,22 @@ pub struct AccountStatus {
     pub state: AccountState,
     pub kind: Option<AccountKind>,
     pub routed: Option<String>,
+    /// What to do about a state that reads as no answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 impl AccountStatus {
-    fn unknown() -> AccountStatus {
+    pub(crate) fn unknown() -> AccountStatus {
+        AccountStatus::of(AccountState::Unknown)
+    }
+
+    pub(crate) fn of(state: AccountState) -> AccountStatus {
         AccountStatus {
-            state: AccountState::Unknown,
+            state,
             kind: None,
             routed: None,
+            message: None,
         }
     }
 }
@@ -250,11 +263,20 @@ impl Kill {
 }
 
 fn spawn(deps: &AccountDeps<'_>, args: &[&str], interactive: bool) -> Option<Run> {
+    spawn_io(deps, args, interactive, interactive)
+}
+
+fn spawn_io(deps: &AccountDeps<'_>, args: &[&str], interactive: bool, errors: bool) -> Option<Run> {
     // The login waits on stdin for a pasted code; a closed stdin would end it at once.
-    let (stdin, stderr) = if interactive {
-        (Stdio::piped(), Stdio::piped())
+    let stdin = if interactive {
+        Stdio::piped()
     } else {
-        (Stdio::null(), Stdio::null())
+        Stdio::null()
+    };
+    let stderr = if errors {
+        Stdio::piped()
+    } else {
+        Stdio::null()
     };
     let mut command = Command::new(deps.program);
     command
@@ -357,9 +379,18 @@ struct Quiet {
 
 impl Quiet {
     fn start(deps: &AccountDeps<'_>, args: &[&str], limit_ms: u64) -> Option<Quiet> {
+        Quiet::start_io(deps, args, limit_ms, false)
+    }
+
+    fn start_io(
+        deps: &AccountDeps<'_>,
+        args: &[&str],
+        limit_ms: u64,
+        errors: bool,
+    ) -> Option<Quiet> {
         let start = (deps.now)();
         Some(Quiet {
-            run: spawn(deps, args, false)?,
+            run: spawn_io(deps, args, false, errors)?,
             out: Vec::new(),
             start,
             limit_ms,
@@ -394,7 +425,19 @@ impl Quiet {
 /// A run that only answers: its exit code and output, or `None` when it could not start or
 /// outlived `limit_ms` on the deps' clock.
 fn run_quiet(deps: &AccountDeps<'_>, args: &[&str], limit_ms: u64) -> Option<(i32, String)> {
-    let mut quiet = Quiet::start(deps, args, limit_ms)?;
+    wait_quiet(deps, Quiet::start(deps, args, limit_ms)?)
+}
+
+/// [`run_quiet`] with what the program writes to its error output read too.
+pub(crate) fn run_answer(
+    deps: &AccountDeps<'_>,
+    args: &[&str],
+    limit_ms: u64,
+) -> Option<(i32, String)> {
+    wait_quiet(deps, Quiet::start_io(deps, args, limit_ms, true)?)
+}
+
+fn wait_quiet(deps: &AccountDeps<'_>, mut quiet: Quiet) -> Option<(i32, String)> {
     loop {
         if let Some(answer) = quiet.poll(deps) {
             return answer;
@@ -416,11 +459,7 @@ fn keep_tail(kept: &mut Vec<u8>, chunk: &[u8]) {
 /// run, since a status run would write into it.
 pub fn status_with(deps: &AccountDeps<'_>) -> AccountStatus {
     if fresh_folder(deps.env) {
-        return AccountStatus {
-            state: AccountState::SignedOut,
-            kind: None,
-            routed: None,
-        };
+        return AccountStatus::of(AccountState::SignedOut);
     }
     status_during_with(deps)
 }
@@ -466,9 +505,8 @@ fn read_status(out: &str) -> AccountStatus {
         _ => return AccountStatus::unknown(),
     };
     AccountStatus {
-        state,
         kind,
-        routed: None,
+        ..AccountStatus::of(state)
     }
 }
 
@@ -718,7 +756,7 @@ pub fn sign_out_with(deps: &AccountDeps<'_>, connection_name: &str) -> SignedOut
     }
 }
 
-fn sign_out_title(connection_name: &str) -> String {
+pub(crate) fn sign_out_title(connection_name: &str) -> String {
     format!("Sign out of {}?", shown(connection_name, true))
 }
 
@@ -826,10 +864,20 @@ fn account_name(store: &ProfileStore, id: &str) -> Result<String, String> {
     Ok(profile.name)
 }
 
-fn confirm_anyway(consent: &dyn EditConsent, name: &str, why: &str) -> bool {
+pub(crate) fn confirm_anyway(consent: &dyn EditConsent, name: &str, why: &str) -> bool {
+    confirm_anyway_then(consent, name, why, TRASH_ANYWAY)
+}
+
+/// The second question, `closing` saying what happens to the folder.
+pub(crate) fn confirm_anyway_then(
+    consent: &dyn EditConsent,
+    name: &str,
+    why: &str,
+    closing: &str,
+) -> bool {
     let name = shown(name, true);
     let title = format!("Delete {name} without signing out?");
-    let text = format!("Peroun could not sign {name} out: {why}. {TEXT_ANYWAY}");
+    let text = format!("Peroun could not sign {name} out: {why}. {TEXT_ANYWAY} {closing}");
     consent.confirm_run(&title, &text)
 }
 
@@ -908,7 +956,7 @@ pub async fn delete_account(app: AppHandle, id: String) -> Result<bool, String> 
 }
 
 // The delete-anyway question names its own button.
-struct DeleteConsent(NativeConsent);
+pub(crate) struct DeleteConsent(pub(crate) NativeConsent);
 
 impl EditConsent for DeleteConsent {
     fn confirm_delete(&self, name: &str, folder_items: Option<(u32, bool)>) -> bool {
@@ -1385,7 +1433,7 @@ fn good_address(text: &str) -> bool {
 }
 
 /// Removes escape sequences only, so the address check still sees every other character.
-fn strip_escapes(text: &str) -> String {
+pub(crate) fn strip_escapes(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -1835,9 +1883,15 @@ struct TabRead {
     interrupted: bool,
     alive_at: Instant,
     signed_in_at: Option<(Instant, u32)>,
+    /// An agent tab's unfinished line, read for its first address.
+    agent_line: Vec<u8>,
 }
 
 impl Tab {
+    fn is_agent(&self) -> bool {
+        self.key.starts_with(AGENT_KEY)
+    }
+
     /// Reads what the tap handed on since the last read.
     fn read(&self) -> MutexGuard<'_, TabRead> {
         let (chunks, alive_at) = {
@@ -1849,8 +1903,15 @@ impl Tab {
         if let Some(at) = alive_at {
             read.alive_at = read.alive_at.max(at);
         }
+        let agent = self.key.starts_with(AGENT_KEY);
         for (at, chunk) in chunks {
+            if agent {
+                read.agent_address(&chunk);
+            }
             for seen in read.out.push(&chunk, at) {
+                if agent {
+                    continue;
+                }
                 match seen {
                     Seen::Address(url) => read.address = Some(url),
                     Seen::BadAddress => read.address = None,
@@ -1867,6 +1928,21 @@ impl Tab {
 }
 
 impl TabRead {
+    /// Keeps the first good `https` token of an agent tab's finished lines.
+    fn agent_address(&mut self, chunk: &[u8]) {
+        let mut parts = chunk.split(|&b| b == b'\n').peekable();
+        while let Some(part) = parts.next() {
+            keep_tail(&mut self.agent_line, part);
+            if parts.peek().is_none() {
+                break;
+            }
+            let line = std::mem::take(&mut self.agent_line);
+            if self.address.is_none() {
+                self.address = first_address(&line);
+            }
+        }
+    }
+
     fn state(&self, exit: Option<Option<i32>>) -> SignInTabState {
         let failed = matches!(exit, Some(Some(code)) if code != 0);
         SignInTabState {
@@ -1877,6 +1953,15 @@ impl TabRead {
             code: exit.flatten(),
         }
     }
+}
+
+/// A token ends at a space; a trailing `.`, `,` or `)` is not part of it.
+fn first_address(raw: &[u8]) -> Option<String> {
+    let text = strip_escapes(&String::from_utf8_lossy(raw)).replace('\r', " ");
+    text.split_whitespace()
+        .map(|token| token.trim_end_matches(['.', ',', ')']))
+        .find(|token| good_address(token))
+        .map(str::to_string)
 }
 
 /// The sign-in tab's spec, its title, and whether it runs a login command: the login of the
@@ -1913,7 +1998,7 @@ pub fn terminal_spec_with(
     (spec, format!("Sign in: {name}"), login)
 }
 
-fn home_of(env: &[(String, String)]) -> Option<PathBuf> {
+pub(crate) fn home_of(env: &[(String, String)]) -> Option<PathBuf> {
     let names = if cfg!(windows) {
         ["USERPROFILE", "HOME"]
     } else {
@@ -1947,6 +2032,92 @@ pub fn sign_in_terminal_with(
     open_tab_with(deps, hub, tabs, folder, choice)
 }
 
+fn agent_key(profile_id: &str) -> String {
+    format!("{AGENT_KEY}{profile_id}")
+}
+
+/// Opens an agent connection's sign-in tab, keyed by its profile, or answers its live one; a
+/// connection that reads signed in is refused, since a started sign-in signs it out.
+pub fn agent_sign_in_terminal_with(
+    deps: &AgentAccountDeps<'_>,
+    hub: &PtyHub,
+    tabs: &SignInTabs,
+    profile_id: &str,
+) -> Result<TerminalOpened, String> {
+    tabs.sweep(hub);
+    let key = agent_key(profile_id);
+    if let Some(open) = tabs.live(hub, &key) {
+        return Ok(open);
+    }
+    if !deps.consented {
+        return Err(agent_account::TEXT_NOT_ALLOWED.to_string());
+    }
+    let status = agent_account::status_with(deps);
+    if status.state == AccountState::SignedIn {
+        return Err(TEXT_SIGNED_IN.to_string());
+    }
+    if let Some(line) = status
+        .message
+        .filter(|m| m == agent_account::TEXT_NOT_FINISHED)
+    {
+        return Err(line);
+    }
+    agent_account::prepare(deps)?;
+    // The status may take its whole limit, so the tabs are held only from here.
+    let _opening = lock(&tabs.opening);
+    if let Some(open) = tabs.live(hub, &key) {
+        return Ok(open);
+    }
+    let spec = agent_account::sign_in_tab_spec(deps);
+    let name = deps
+        .program
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    cancel_waiting(&key);
+    open_spec_with(hub, tabs, spec, format!("Sign in: {name}"), false, key)
+}
+
+/// Ends the connection's sign-in tab and forgets its address.
+pub(crate) fn end_agent_tab(hub: &PtyHub, tabs: &SignInTabs, profile_id: &str) {
+    let key = agent_key(profile_id);
+    let _opening = lock(&tabs.opening);
+    for (pty_id, tab) in tabs.all() {
+        if tab.key == key {
+            lock(&tab.read).address = None;
+            hub.close(&pty_id);
+            tabs.forget(&pty_id);
+        }
+    }
+    cancel_waiting(&key);
+    forget_urls(&key);
+}
+
+pub fn agent_sign_out_with(
+    deps: &AgentAccountDeps<'_>,
+    hub: &PtyHub,
+    tabs: &SignInTabs,
+    profile_id: &str,
+    name: &str,
+    live: &dyn Fn(&str) -> bool,
+) -> AgentSignedOut {
+    end_agent_tab(hub, tabs, profile_id);
+    agent_account::sign_out_with(deps, name, live)
+}
+
+pub fn agent_delete_with(
+    store: &ProfileStore,
+    id: &str,
+    deps: Option<&AgentAccountDeps<'_>>,
+    consent: &dyn EditConsent,
+    live: &dyn Fn(&str) -> bool,
+    hub: &PtyHub,
+    tabs: &SignInTabs,
+) -> Result<bool, String> {
+    end_agent_tab(hub, tabs, id);
+    agent_account::delete_with(store, id, deps, consent, live)
+}
+
 pub(crate) fn open_tab_with(
     deps: &AccountDeps<'_>,
     hub: &PtyHub,
@@ -1955,16 +2126,29 @@ pub(crate) fn open_tab_with(
     choice: Option<&str>,
 ) -> Result<TerminalOpened, String> {
     let (spec, title, login) = terminal_spec_with(deps, folder, choice);
+    let key = connection_key(deps.env);
+    open_spec_with(hub, tabs, spec, title, login, key)
+}
+
+fn open_spec_with(
+    hub: &PtyHub,
+    tabs: &SignInTabs,
+    spec: PtySpec,
+    title: String,
+    login: bool,
+    key: String,
+) -> Result<TerminalOpened, String> {
+    let (program, env) = (spec.program.clone(), spec.env.clone());
     let tapped = Arc::new(Mutex::new(Tapped::default()));
     let (into, clock) = (Arc::clone(&tapped), Arc::clone(&tabs.clock));
     let tap = Box::new(move |bytes: &[u8]| lock(&into).take(Instant::now(), clock(), bytes));
     let pty_id = hub.open_command_tapped(spec, title.clone(), Runs::Agent, tap)?;
     let tab = Tab {
         login,
-        key: connection_key(deps.env),
+        key,
         title: title.clone(),
-        program: deps.program.to_path_buf(),
-        env: deps.env.to_vec(),
+        program,
+        env,
         tapped,
         read: Mutex::new(TabRead {
             out: Output::new(),
@@ -1974,6 +2158,7 @@ pub(crate) fn open_tab_with(
             interrupted: false,
             alive_at: (tabs.clock)(),
             signed_in_at: None,
+            agent_line: Vec::new(),
         }),
     };
     lock(&tabs.tabs).insert(pty_id.clone(), Arc::new(tab));
@@ -1993,6 +2178,9 @@ pub fn tab_code_with(
     code: &str,
 ) -> Result<(), String> {
     tabs.sweep(hub);
+    if tabs.get(pty_id).is_some_and(|t| t.is_agent()) {
+        return Err(TEXT_NO_CODE.to_string());
+    }
     let refuse = || TEXT_PASTE_IN_TERMINAL.to_string();
     let tab = tabs.get(pty_id).filter(|t| t.login).ok_or_else(refuse)?;
     let mut read = tab.read();
@@ -2027,7 +2215,12 @@ pub fn tab_state_with(
     let mut read = tab.read();
     let exit = tab_exit(hub, pty_id);
     let now = (tabs.clock)();
-    let state = read.state(exit);
+    let mut state = read.state(exit);
+    // An agent tab's address lives only while its program runs.
+    if tab.is_agent() && exit.is_some() {
+        read.address = None;
+        state.address = None;
+    }
     if exit.is_none() {
         read.alive_at = now;
         return Ok(state);
@@ -2052,6 +2245,9 @@ pub fn tab_state_during_with(
     pty_id: &str,
 ) -> Result<SignInTabState, String> {
     let tab = tabs.get(pty_id).ok_or_else(|| TEXT_NOT_A_TAB.to_string())?;
+    if tab.is_agent() {
+        return tab_state_with(hub, tabs, pty_id);
+    }
     let waits = |read: &TabRead| {
         !read.interrupted && read.out.settled() == Some(true) && tab_exit(hub, pty_id).is_none()
     };
@@ -2090,6 +2286,11 @@ struct Owner {
     env: Vec<(String, String)>,
     program: Option<PathBuf>,
     config: PathBuf,
+}
+
+/// The owner's environment, as the agent's own runs take it.
+pub(crate) fn owner_env() -> &'static [(String, String)] {
+    &owner().env
 }
 
 fn owner() -> &'static Owner {
@@ -2183,7 +2384,7 @@ fn program_version(program: &Path, env: &[(String, String)]) -> String {
 }
 
 /// The app's sign-in tabs.
-fn sign_in_tabs() -> &'static SignInTabs {
+pub(crate) fn sign_in_tabs() -> &'static SignInTabs {
     static TABS: OnceLock<SignInTabs> = OnceLock::new();
     TABS.get_or_init(SignInTabs::default)
 }
@@ -2311,7 +2512,7 @@ pub async fn account_sign_in(
     choice_id: String,
 ) -> Result<LoginStarted, String> {
     if agent_connection(&app, &connection).is_some() {
-        return Err(TEXT_NO_LOGIN.to_string());
+        return Err(TEXT_IN_A_TERMINAL.to_string());
     }
     let (tx, rx) = std::sync::mpsc::channel::<Result<String, String>>();
     let ended = tx.clone();
@@ -2357,6 +2558,9 @@ pub fn account_sign_in_url(login_id: String) -> Option<String> {
 
 #[tauri::command]
 pub fn account_sign_in_code(login_id: String, code: String) -> Result<(), String> {
+    if sign_in_tabs().get(&login_id).is_some_and(|t| t.is_agent()) {
+        return Err(TEXT_NO_CODE.to_string());
+    }
     sign_in_code_with(&login_id, &code)
 }
 
